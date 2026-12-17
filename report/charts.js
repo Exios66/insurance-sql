@@ -288,7 +288,7 @@
       stat(verdict, thou(b.estimated_reserve), `Estimated reserve, ${VY} ($000)`);
       stat(verdict, `${thou(b.reserve_p02_5)}–${thou(b.reserve_p97_5)}`, "95% interval (Mack, lognormal)");
       stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
-      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)} · coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
+      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
         inside ? "hit-ok" : "miss");
       table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
         b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),

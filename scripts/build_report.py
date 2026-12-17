@@ -1,8 +1,9 @@
 """Build the published report, docs/index.html, from the pipeline's outputs.
 
 Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
-(shown verbatim, before dbt fills in ref() and var()). Output: one self-contained HTML
-page with its CSS, data and chart code inlined, plus docs/.nojekyll for GitHub Pages.
+(shown verbatim, before dbt fills in ref() and var()). Output: one HTML page with its CSS,
+data and chart code inlined, the web fonts it loads (copied from report/fonts/ to docs/fonts/),
+and docs/.nojekyll for GitHub Pages.
 
 Every number on the page is a [[placeholder]] filled from those inputs. The narrative
 guards below fail the build if the data stops supporting a sentence the page makes.
@@ -14,12 +15,14 @@ import html
 import json
 import pathlib
 import re
+import shutil
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "report"
 RESULTS = ROOT / "results"
 OUT = ROOT / "docs" / "index.html"
+FONTS = ASSETS / "fonts"
 MODELS = ROOT / "dbt" / "models"
 
 AUTHOR = "Jack J. Burleson"
@@ -227,6 +230,9 @@ def context(res: dict) -> dict:
         "valuation_year": res["valuation_year"],
         "n_total": funnel[1], "n_scored": total["triangles"],
         "cov95": pct(total["coverage_95"]), "cov50": pct(total["coverage_50"]),
+        # the hero's shortfall, in points, from the rounded figures it sits under
+        "short95": 95 - round(100 * total["coverage_95"]),
+        "short50": 50 - round(100 * total["coverage_50"]),
         "above95": pct(total["share_above_95"]), "below95": pct(total["share_below_95"]),
         "med_err_res": signed_pct(total["median_error_pct_of_reserve"]),
         "comauto_err": pct(abs(lob["comauto"]["median_error_pct_of_reserve"]), 1),
@@ -353,6 +359,10 @@ def main() -> int:
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
     (OUT.parent / ".nojekyll").touch()
+    fonts = OUT.parent / "fonts"
+    if fonts.exists():
+        shutil.rmtree(fonts)
+    shutil.copytree(FONTS, fonts)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB)")
     return 0
 

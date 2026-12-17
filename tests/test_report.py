@@ -67,3 +67,13 @@ def test_chart_bands_hold_the_books_the_warehouse_put_in_them(warehouse):
         select triangle_id, ntile(4) over (order by mack_cv, triangle_id)
         from fct_reserve_backtest where is_scored""").fetchall())
     assert shown == expected
+
+
+def test_published_fonts_match_the_report_fonts():
+    # the page loads its fonts from docs/fonts/, copied there by `make report`
+    src = {p.name: p.read_bytes() for p in (ROOT / "report" / "fonts").iterdir()}
+    out = {p.name: p.read_bytes() for p in (ROOT / "docs" / "fonts").iterdir()}
+    assert src == out, "docs/fonts is stale: run `make report` and commit the result"
+    page = build_report.render()
+    used = set(re.findall(r'url\("fonts/([^"]+)"\)', page)) | set(re.findall(r'href="fonts/([^"]+)"', page))
+    assert used and used <= set(out)

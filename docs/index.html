@@ -3,173 +3,237 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loss Ledger · Do actuarial reserve intervals mean what they say?</title>
+<title>Loss Ledger: do actuarial reserve intervals mean what they say?</title>
 <meta name="description" content="Chain-ladder reserves and Mack intervals rebuilt in SQL for 332 real US insurer books, then scored against what they actually paid nine years later: nominal 95% intervals captured 76% of outcomes.">
 <meta name="author" content="Jack J. Burleson">
-<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Loss Ledger: do actuarial reserve intervals mean what they say?">
 <meta property="og:description" content="Across 332 real insurer books, Mack's nominal 95% reserve intervals captured 76% of what was actually paid, and the most confident quarter only 64%.">
 <meta property="og:url" content="https://exios66.github.io/insurance-sql/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M8 9h16M8 16h11M8 23h6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
 try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
-<style>/* Shared with the Telematics Risk Model report. Tokens: reference data-viz palette;
-   dark values are their own validated steps. */
+<style>/* Loss Ledger report. The look is an actuary's ledger: ruled paper, blue-black register ink,
+   bottle-green binding, and red ink kept for one meaning, a shortfall or a miss. Type is shared
+   with the portfolio (Newsreader for reading, Inter for figures and controls, JetBrains Mono for
+   SQL), self-hosted in docs/fonts/. Every chart colour is a token below; charts.js names none. */
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2215; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: italic; font-display: swap;
+  src: url("fonts/newsreader-italic.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400 700; font-style: normal; font-display: swap;
+  src: url("fonts/inter-latin-wght.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0102, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2215; }
+
 :root {
   color-scheme: light;
-  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #474747;
-  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11, 11, 11, 0.10);
-  --s1: #257de0; --s2: #f47230; --s3: #00b894;
-  --up: #dc3c3d; --down: #257de0;
-  --up-text: #c42f30; --down-text: #1b68c0;
-  --ord1: #84b9f3; --ord2: #519ced; --ord3: #2370cd; --ord4: #1757ac; --ord5: #0e3d7e;
-  --seq-lo: #cce3fd; --seq-hi: #0e3d7e;
-  --accent-wash: rgba(37, 125, 224, 0.08);
-  --link: #1b68c0; --cta: #1b68c0; --cta-ink: #ffffff; --shadow: rgba(16, 24, 40, 0.07); --tip-shadow: rgba(16, 24, 40, 0.18);
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* paper and ink */
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  /* data: blue-black ink for "inside", red ink for "missed", green for a third series */
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
 }
+/* the same ledger at night: green cloth, pale ink */
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
     color-scheme: dark;
-    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #c2c2c2;
-    --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
-    --s1: #338ced; --s2: #e76624; --s3: #00a888;
-    --up: #eb6263; --down: #338ced;
-    --up-text: #eb6263; --down-text: #338ced;
-    --ord1: #1757ac; --ord2: #2370cd; --ord3: #338ced; --ord4: #6aabf1; --ord5: #b6d5f8;
-    --seq-lo: #1757ac; --seq-hi: #b6d5f8;
-    --accent-wash: rgba(51, 140, 237, 0.12);
-  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5); --tip-shadow: rgba(0, 0, 0, 0.5);
+    --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+    --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+    --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+    --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+    --up: #f08a7e; --down: #8db1ee;
+    --up-text: #f4a196; --down-text: #a9c4f2;
+    --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+    --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+    --accent-wash: rgba(134, 195, 168, 0.1);
+    --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #c2c2c2;
-  --grid: #303030; --axis: #474747; --border: rgba(255, 255, 255, 0.10);
-  --s1: #338ced; --s2: #e76624; --s3: #00a888;
-  --up: #eb6263; --down: #338ced;
-  --up-text: #eb6263; --down-text: #338ced;
-  --ord1: #1757ac; --ord2: #2370cd; --ord3: #338ced; --ord4: #6aabf1; --ord5: #b6d5f8;
-  --seq-lo: #1757ac; --seq-hi: #b6d5f8;
-  --accent-wash: rgba(51, 140, 237, 0.12);
-  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5); --tip-shadow: rgba(0, 0, 0, 0.5);
+  --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+  --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+  --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+  --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+  --up: #f08a7e; --down: #8db1ee;
+  --up-text: #f4a196; --down-text: #a9c4f2;
+  --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+  --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+  --accent-wash: rgba(134, 195, 168, 0.1);
+  --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
 }
 
+/* ---------- page ---------- */
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0; background: var(--page); color: var(--ink);
-  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 18px/1.65 var(--serif); font-optical-sizing: auto;
+  font-kerning: normal; text-rendering: optimizeLegibility;
 }
-.wrap { max-width: 820px; margin: 0 auto; padding: 40px 16px 80px; }
-::selection { background: color-mix(in srgb, var(--s1) 28%, transparent); }
-:focus-visible { outline: 2px solid var(--s1); outline-offset: 2px; }
+/* one column: prose holds a ~70-character measure, figures and tables take the full width */
+.wrap { max-width: 800px; margin: 0 auto; padding: 56px 20px 96px; }
+main > p, main > ul, main > h3, section.hero > p, .glance-list { max-width: 36em; }
+::selection { background: color-mix(in srgb, var(--s1) 26%, transparent); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .skip { position: absolute; left: -9999px; top: 8px; z-index: 40; background: var(--surface);
-  color: var(--ink); padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); }
+  color: var(--ink); padding: 8px 14px; border: 1px solid var(--border); font: 600 15px var(--sans); }
 .skip:focus { left: 12px; }
 
-/* top bar: brand, section links, theme toggle (sticky on wide screens only) */
-header.bar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--page) 86%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(10px); backdrop-filter: saturate(1.4) blur(10px); }
-.bar-in { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center;
-  gap: 16px; }
+/* ---------- top bar: name, sections, theme ---------- */
+header.bar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--page) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-family: var(--sans); }
+.bar-in { max-width: 1080px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 20px; }
 .brand { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink);
-  font-weight: 700; font-size: 15px; text-decoration: none; letter-spacing: -.01em; }
-.brand-mark { width: 20px; height: 20px; border-radius: 6px;
-  background: linear-gradient(135deg, var(--s1), var(--ord5)); }
-.toc { display: flex; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  font: 600 19px/1 var(--serif); text-decoration: none; }
+/* the mark is a loss triangle: known cells form a staircase */
+.brand-mark { width: 18px; height: 18px; flex: none; color: var(--green); }
+.toc { display: flex; gap: 18px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .toc::-webkit-scrollbar { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped */
+.toc { padding: 4px; margin: -4px 0; }
+.toc a:focus-visible { outline-offset: 1px; }
 .toc a { color: var(--ink2); font-size: 14px; text-decoration: none; white-space: nowrap;
-  padding: 6px 10px; border-radius: 999px; transition: background .15s, color .15s; }
-.toc a:hover, .toc a[aria-current="true"] { color: var(--ink); background: var(--accent-wash); }
+  padding: 6px 0; border-bottom: 2px solid transparent; }
+.toc a:hover { color: var(--ink); }
+.toc a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--green); }
+#theme-toggle { font: 500 14px var(--sans); color: var(--ink); background: transparent;
+  border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer;
+  flex: none; margin-left: auto; min-height: 36px; }
+#theme-toggle:hover { border-color: var(--green); }
 @media (max-width: 860px) {
   header.bar { position: static; }
-  .bar-in { flex-wrap: wrap; row-gap: 4px; }
-  .toc { order: 3; flex-basis: 100%; margin: 0 -10px; }
+  .bar-in { flex-wrap: wrap; row-gap: 2px; }
+  .toc { order: 3; flex-basis: 100%; }
 }
 
-.kicker { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--down-text); margin: 0; }
-h1 { font-size: clamp(30px, 5.4vw, 46px); line-height: 1.1; margin: 10px 0 14px; letter-spacing: -.025em;
-  text-wrap: balance; }
-h2 { display: flex; align-items: center; gap: 12px; font-size: 25px; line-height: 1.25;
-  margin: 64px 0 14px; letter-spacing: -.015em; scroll-margin-top: 72px; }
-h2 .num { flex: none; display: inline-grid; place-items: center; width: 32px; height: 32px;
-  border-radius: 10px; background: var(--accent-wash); color: var(--down-text); font-size: 15px;
-  font-weight: 700; font-variant-numeric: tabular-nums; }
-h3 { font-size: 18px; margin: 32px 0 8px; }
+/* ---------- type ---------- */
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; color: var(--ink); text-wrap: balance; }
+h1 { font-size: clamp(38px, 6.6vw, 62px); line-height: 1.04; letter-spacing: -.018em;
+  margin: 0 0 24px; max-width: 13em; }
+h2 { position: relative; font-size: clamp(27px, 3.4vw, 33px); line-height: 1.18; letter-spacing: -.01em;
+  margin: 80px 0 16px; padding-top: 18px; border-top: 1px solid var(--rule); scroll-margin-top: 72px; }
+/* section numbers: the argument runs in order, so its steps are numbered, in the margin where there is room */
+h2 .num { color: var(--green); font-variant-numeric: lining-nums tabular-nums; margin-right: .5em; }
+@media (min-width: 1000px) {
+  h2 .num { position: absolute; right: calc(100% + 22px); top: 18px; margin: 0; }
+}
+h3 { font-size: 22px; line-height: 1.3; margin: 40px 0 8px; }
 p, li { color: var(--ink); }
-.lede { font-size: 19px; color: var(--ink2); margin-top: 0; }
-a { color: var(--link); text-underline-offset: 2px; }
-code { font-size: .92em; background: var(--accent-wash); padding: 1px 5px; border-radius: 4px; }
+p { margin: 0 0 1em; }
+ul { padding-left: 1.2em; }
+li { margin: .4em 0; }
+li::marker { color: var(--green); }
+.lede { max-width: 32em; font-size: 21px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; margin-bottom: 20px; }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font-family: var(--mono); font-size: .8em; background: var(--accent-wash); padding: 1px 5px; border-radius: 3px; }
+sup { line-height: 0; }
 .muted { color: var(--ink2); }
-#theme-toggle { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
-  border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; cursor: pointer;
-  flex: none; margin-left: auto; min-height: 36px; }
 
-/* hero: byline, calls to action, headline numbers */
-.lede { text-wrap: pretty; }
-.byline { font-size: 14px; color: var(--ink2); margin: 16px 0 0; }
-.byline b { color: var(--ink); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
-.btn { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 16px;
-  border-radius: 999px; border: 1px solid var(--border); background: var(--surface);
-  color: var(--ink); font-size: 14.5px; font-weight: 600; text-decoration: none;
-  transition: border-color .15s, transform .15s, box-shadow .15s; }
-.btn:hover { border-color: var(--s1); transform: translateY(-1px);
-  box-shadow: 0 6px 16px -8px var(--shadow); }
-.btn.primary { background: var(--cta); border-color: var(--cta); color: var(--cta-ink); }
-@media (prefers-reduced-motion: reduce) { .btn, .btn:hover { transition: none; transform: none; } }
-.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 32px 0 8px; }
-.tile { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 14px;
-  padding: 18px 16px 16px;
-  background: linear-gradient(180deg, var(--accent-wash), transparent 70%), var(--surface);
-  box-shadow: 0 1px 2px var(--shadow); }
-.tile::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px;
-  background: linear-gradient(90deg, var(--s1), var(--ord5)); }
-.tile .v { font-size: clamp(30px, 4.6vw, 38px); font-weight: 700; line-height: 1.1; letter-spacing: -.02em;
-  font-variant-numeric: tabular-nums; }
-.tile .k { font-size: 13.5px; line-height: 1.45; color: var(--ink2); margin-top: 8px; }
+/* ---------- hero ---------- */
+.byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
+.byline b { color: var(--ink); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
+  font: 500 15px var(--sans); }
+section.hero > p.actions { max-width: none; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px;
+  border-radius: 4px; background: var(--cta); color: var(--cta-ink); font-weight: 600; text-decoration: none; }
+.btn:hover { background: color-mix(in srgb, var(--cta) 86%, var(--ink)); }
 
-/* in 30 seconds: what I built and the skills it shows */
-.glance { margin: 32px 0 0; padding: 20px 22px; border: 1px solid var(--border); border-radius: 14px;
-  background: var(--surface); box-shadow: 0 1px 2px var(--shadow); }
-h2.glance-h { display: block; margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .08em;
-  text-transform: uppercase; color: var(--ink2); }
-.glance-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 24px; }
-.glance-list { margin: 0; padding-left: 18px; }
-.glance-list li { margin: 6px 0; font-size: 15px; line-height: 1.55; }
-.chips { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px;
-  align-content: flex-start; }
-.chips li { font-size: 13px; padding: 4px 11px; border-radius: 999px; background: var(--accent-wash);
-  border: 1px solid var(--border); color: var(--ink); }
-.callout { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--s2);
-  border-radius: 8px; padding: 14px 18px; margin: 20px 0; }
-.callout p { margin: 4px 0; }
+/* the statement: promised against delivered, set as a ledger page. This is the page's one loud element. */
+.statement { margin: 44px 0 14px; padding: 6px 0 4px; background: var(--surface);
+  border: 1px solid var(--rule); border-top: 3px solid var(--green); }
+.ledger { width: 100%; border-collapse: collapse; margin: 0; font-family: var(--serif);
+  font-variant-numeric: lining-nums tabular-nums; }
+.ledger caption { caption-side: top; text-align: left; padding: 12px 20px 10px; font: 15px/1.45 var(--sans);
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.ledger caption b { color: var(--ink); font-weight: 600; }
+.ledger th, .ledger td { padding: 10px 20px; border: 0; white-space: normal; vertical-align: baseline; }
+.ledger thead th { font: 600 14px/1.3 var(--sans); color: var(--ink2); text-align: right; padding-top: 14px; padding-bottom: 4px; }
+.ledger tbody th { font: 500 17px/1.3 var(--sans); color: var(--ink); text-align: left; }
+.ledger tbody th small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink2); margin-top: 3px; }
+/* money columns sit behind a double red rule, as on accounting paper */
+.ledger td, .ledger thead th:not(:first-child) { text-align: right; width: 30%; }
+/* each row sits on a ruled line, as on ledger paper */
+.ledger tbody tr > * { border-bottom: 1px solid var(--grid); }
+.ledger tr > :nth-child(2) { border-left: 4px double var(--red-rule); }
+.ledger td { font-size: clamp(36px, 7vw, 60px); line-height: 1; font-weight: 500; letter-spacing: -.01em; }
+.ledger tr.promised td { color: var(--ink2); font-weight: 400; }
+.ledger td small { display: block; font: 400 13.5px/1.4 var(--sans); color: var(--ink2); letter-spacing: 0; margin-top: 6px; }
+/* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
+.ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.short td { color: var(--up-text); font-weight: 600; }
+.statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
+.statement-note b { color: var(--ink); font-weight: 600; }
+@media (max-width: 560px) {
+  .ledger th, .ledger td { padding-left: 12px; padding-right: 12px; }
+  .ledger caption { padding-left: 12px; padding-right: 12px; }
+  .ledger tbody th { font-size: 15px; }
+  .ledger td, .ledger thead th:not(:first-child) { width: 33%; }
+}
 
-/* figures */
-figure { margin: 28px 0; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 14px; padding: 18px 18px 12px; box-shadow: 0 1px 2px var(--shadow); }
-figure.feature { border-color: color-mix(in srgb, var(--s1) 45%, var(--border));
-  box-shadow: 0 0 0 3px var(--accent-wash), 0 12px 32px -20px var(--shadow); scroll-margin-top: 72px; }
-figcaption { margin: 0 0 10px; }
-figcaption b { display: block; font-size: 17px; }
-figcaption span { color: var(--ink2); font-size: 14px; }
+/* ---------- in 30 seconds: what was built, and the skills it shows ---------- */
+.glance { margin: 48px 0 0; font-family: var(--sans); }
+h2.glance-h { margin: 0 0 12px; font-size: 22px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.glance-grid { display: grid; grid-template-columns: minmax(0, 1fr) 13em; gap: 32px; }
+.glance-list { margin: 0; padding-left: 1.1em; }
+.glance-list li { margin: 8px 0; font-size: 15.5px; line-height: 1.55; }
+.chips { list-style: none; margin: 8px 0 0; padding: 0 0 0 18px; border-left: 1px solid var(--rule);
+  font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.chips li { color: var(--ink2); margin: 0 0 5px; }
+.chips-h { font: 600 14px var(--sans); color: var(--ink); margin: 0 0 6px; }
+.callout { background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--green);
+  padding: 14px 20px; margin: 24px 0; font: 15.5px/1.6 var(--sans); }
+.callout p { margin: 4px 0; max-width: none; }
+
+/* ---------- figures: exhibits on the ledger, sans-set for reading numbers ---------- */
+figure { margin: 32px 0; background: var(--surface); border: 1px solid var(--rule);
+  padding: 18px 20px 14px; font-family: var(--sans); }
+figure.feature { border-top: 3px solid var(--green); scroll-margin-top: 72px; }
+figcaption { margin: 0 0 12px; line-height: 1.5; }
+figcaption b { display: block; font: 600 20px/1.3 var(--serif); margin-bottom: 4px; }
+figcaption span { display: block; max-width: 46em; color: var(--ink2); font-size: 14px; }
 .panel-title { color: var(--ink2); font-size: 13px; font-weight: 600; margin: 18px 0 4px; }
-svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-family: var(--sans); }
 .multiples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .multiples.two { grid-template-columns: repeat(2, 1fr); gap: 16px; }
 .multiples.four { grid-template-columns: repeat(4, 1fr); }
 @media (max-width: 720px) {
+  body { font-size: 17px; }
   .multiples, .multiples.two { grid-template-columns: 1fr; }
   .multiples.four { grid-template-columns: repeat(2, 1fr); }
-  .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .glance-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .wrap { padding-top: 28px; }
-  .lede { font-size: 17px; }
+  .glance-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .chips { padding-left: 0; border-left: 0; columns: 2; column-gap: 20px; }
+  .wrap { padding: 32px 16px 72px; }
+  .lede { font-size: 19px; }
+  figure { padding: 14px 12px 10px; margin-left: -4px; margin-right: -4px; }
+  h2 { margin-top: 64px; }
 }
 .grid { stroke: var(--grid); stroke-width: 1; }
 .axis { stroke: var(--axis); stroke-width: 1; }
@@ -177,7 +241,7 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 .tick { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
 .tick.small { font-size: 11px; }
 .axis-label { fill: var(--ink2); font-size: 12.5px; }
-.direct { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+.direct { fill: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .line.s1, .whisker.s1 { stroke: var(--s1); } .line.s2, .whisker.s2 { stroke: var(--s2); }
 .line.s3 { stroke: var(--s3); } .line.ink { stroke: var(--ink); stroke-width: 1.5; }
@@ -194,14 +258,13 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 .swarm { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
 .crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
 .hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
-.hit:focus-visible { stroke: var(--s1); stroke-width: 2; }
+.hit:focus-visible { stroke: var(--green); stroke-width: 2; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2);
-  margin: 4px 0 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
 .key { display: inline-block; flex: none; }
-.key.line { width: 18px; height: 2px; border-radius: 1px; }
-.key.box { width: 11px; height: 11px; border-radius: 3px; }
+.key.line { width: 18px; height: 2px; }
+.key.box { width: 11px; height: 11px; border-radius: 2px; }
 .key.dot { width: 9px; height: 9px; border-radius: 50%; }
 .key.ring { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--s2); }
 .key.diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--ink); }
@@ -209,117 +272,94 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 .key.ink { background: var(--ink); } .key.up { background: var(--up); } .key.down { background: var(--down); }
 .key.ord3 { background: var(--ord3); }
 .key.ring.s2 { background: transparent; }
-.scale-legend { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2);
-  justify-content: flex-end; }
-.scale-legend .ramp { width: 120px; height: 8px; border-radius: 4px;
-  background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+.scale-legend { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); justify-content: flex-end; }
+.scale-legend .ramp { width: 120px; height: 8px; background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
 
 .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
-.controls button, .controls select { font: inherit; font-size: 13.5px; color: var(--ink);
-  background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
-  padding: 5px 12px; cursor: pointer; max-width: 100%; }
-.controls select { border-radius: 8px; }
-.controls button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--s1);
-  font-weight: 600; }
+.controls button, .controls select { font: 500 13.5px var(--sans); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 6px 12px; min-height: 34px; cursor: pointer; max-width: 100%; }
+.controls button:hover, .controls select:hover { border-color: var(--green); }
+.controls button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--green);
+  box-shadow: inset 0 -2px 0 var(--green); font-weight: 600; }
 .controls label { font-size: 13.5px; color: var(--ink2); display: flex; gap: 8px; align-items: center; }
-.ctl-label { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2);
-  margin: 0 2px 0 8px; }
+.ctl-label { font-size: 13.5px; font-weight: 600; color: var(--ink2); margin: 0 4px 0 8px; }
 .ctl-label:first-child { margin-left: 0; }
-.chart-note { font-size: 14px; color: var(--ink2); margin: 6px 0; }
-.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px;
-  margin: 12px 0; }
-.stat { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
-.stat-v { font-size: 20px; font-weight: 650; }
-.stat-k { font-size: 12.5px; color: var(--ink2); }
+.chart-note { font: 14px/1.55 var(--sans); color: var(--ink2); margin: 6px 0; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 12px 0; }
+.stat { border-top: 1px solid var(--rule); padding: 10px 12px 6px 0; }
+.stat-v { font: 500 22px/1.25 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.stat-k { font-size: 12.5px; line-height: 1.45; color: var(--ink2); margin-top: 2px; }
 
 .tooltip { position: fixed; display: none; z-index: 10; pointer-events: none; max-width: 300px;
-  background: var(--surface); color: var(--ink); border: 1px solid var(--border);
-  border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45;
-  box-shadow: 0 6px 24px var(--tip-shadow); }
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-top: 2px solid var(--green);
+  padding: 8px 10px; font: 13px/1.45 var(--sans); box-shadow: 0 8px 24px var(--tip-shadow); }
 .tooltip .key { margin-right: 6px; vertical-align: middle; }
 
+/* ---------- tables ---------- */
 details.table-view { margin-top: 6px; font-size: 13.5px; }
 details.table-view summary { cursor: pointer; color: var(--ink2); }
-.table-scroll { overflow-x: auto; }
+.table-scroll { overflow-x: auto; margin: 20px 0; }
 details.table-view .table-scroll { margin: 4px 0; }
-.table-scroll:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
-table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 13.5px;
+.table-scroll:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font: 14px/1.5 var(--sans);
   font-variant-numeric: tabular-nums; }
-th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
-th { color: var(--ink2); font-weight: 600; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+thead th { color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
 table.metrics td:not(:first-child), table.metrics th:not(:first-child) { text-align: right; }
-.table-scroll { margin: 16px 0; }
-footer { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px;
-  color: var(--ink2); }
+table.metrics td.num, table.metrics th.num { text-align: right; }
+.wrap-cells td, .wrap-cells th { white-space: normal; }
+.wrap-cells td:first-child { font-weight: 600; min-width: 11em; }
+
+footer { margin-top: 80px; padding-top: 22px; border-top: 3px double var(--rule); font: 14px/1.6 var(--sans); color: var(--ink2); }
+footer p { max-width: 52em; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .foot-author b { color: var(--ink); }
 
-/* rating exhibit, glossary, reproduce-it */
-.exhibit { margin: 24px 0; padding: 16px 18px 8px; border: 1px solid var(--border); border-radius: 14px;
-  background: var(--surface); box-shadow: 0 1px 2px var(--shadow); }
-.exhibit-h { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--ink2); }
-.formula { margin: 6px 0 4px; font-size: 15px; }
-.exhibit table.metrics td:first-child { font-weight: 600; }
-/* headers wrap so all eight columns fit the text column; the tier column stays put on phones */
-.exhibit th { white-space: normal; vertical-align: bottom; line-height: 1.3; min-width: 5.5em; }
-.exhibit th:last-child { min-width: 9em; }
-.scroll-hint { margin: 8px 0 -8px; font-size: 13px; color: var(--ink2); }
-.scroll-hint[hidden] { display: none; }
-.exhibit th, .exhibit td { padding: 6px 8px; }
-.exhibit th:first-child, .exhibit td:first-child { position: sticky; left: 0; background: var(--surface); }
-h2.appendix { font-size: 21px; }
-.glossary { display: grid; grid-template-columns: minmax(150px, 13em) minmax(0, 1fr); gap: 10px 20px;
-  margin: 16px 0; }
-.glossary dt { font-weight: 650; }
+/* ---------- glossary, reproduce-it ---------- */
+h2.appendix { font-size: 24px; }
+.glossary { display: grid; grid-template-columns: minmax(150px, 12em) minmax(0, 1fr); gap: 12px 24px;
+  margin: 16px 0; font-size: 17px; }
+.glossary dt { font-weight: 600; }
 .glossary dd { margin: 0; color: var(--ink); }
 @media (max-width: 560px) {
   .glossary { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .glossary dd { margin-bottom: 10px; }
+  .glossary dd { margin-bottom: 12px; }
 }
-pre.repro { margin: 12px 0; padding: 14px 16px; overflow-x: auto; border-radius: 12px;
-  border: 1px solid var(--border); background: var(--surface); font-size: 14px; line-height: 1.6; }
+pre.repro { margin: 12px 0; padding: 14px 18px; overflow-x: auto; border: 1px solid var(--rule);
+  border-left: 3px solid var(--green); background: var(--surface); font: 13.5px/1.7 var(--mono); }
 pre.repro code { background: none; padding: 0; font-size: inherit; }
-@media print {
-  header.bar, .skip, .actions, #theme-toggle { display: none !important; }
-  figure, .tile, .glance { box-shadow: none; break-inside: avoid; }
-  h2 { break-after: avoid; }
-}
+.scroll-hint { margin: 8px 0 -8px; font: 13px var(--sans); color: var(--ink2); }
+.scroll-hint[hidden] { display: none; }
 .halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-/* ---------- Loss Ledger additions ---------- */
-/* the dbt models behind each step: collapsible, highlighted at build time */
-details.more { margin: 16px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-details.more > summary { cursor: pointer; padding: 10px 16px; font-size: 14.5px; font-weight: 600; }
-details.more[open] > summary { border-bottom: 1px solid var(--border); }
-details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px; }
-details.sql { margin: 16px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
-  box-shadow: 0 1px 2px var(--shadow); }
-details.sql > summary { cursor: pointer; padding: 10px 16px; font-size: 14.5px; font-weight: 600;
-  list-style-position: inside; }
-details.sql > summary code { font-weight: 500; }
-details.sql[open] > summary { border-bottom: 1px solid var(--border); }
+/* ---------- the dbt models behind each step: collapsible, highlighted at build time ---------- */
+details.more, details.sql { margin: 18px 0; border: 1px solid var(--rule); background: var(--surface); font-family: var(--sans); }
+details.more > summary, details.sql > summary { cursor: pointer; padding: 11px 16px; font-size: 15px; font-weight: 600; }
+details.more > summary:hover, details.sql > summary:hover { color: var(--link); }
+details.more[open] > summary, details.sql[open] > summary { border-bottom: 1px solid var(--rule); }
+details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px; line-height: 1.6; }
+details.sql > summary code { font-weight: 400; }
 details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
-pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font-size: 13px; line-height: 1.55;
-  tab-size: 4; }
+pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
 pre.code code { background: none; padding: 0; font-size: inherit; }
-.tok-c { color: var(--ink2); font-style: italic; }
-.tok-k { color: var(--down-text); font-weight: 600; }
+.tok-c { color: var(--ink2); }
+.tok-k { color: var(--down-text); }
 .tok-s { color: var(--up-text); }
 .tok-n { color: var(--ink); }
-.tok-j { color: var(--ink2); background: var(--accent-wash); border-radius: 3px; }
+.tok-j { color: var(--link); background: var(--accent-wash); border-radius: 2px; }
 
-/* triangle heatmap */
+/* ---------- triangle heatmap ---------- */
 .cell { stroke: var(--surface); stroke-width: 2; }
 .cell.seq { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
 .hatch-line { stroke: var(--surface); stroke-width: 1.5; opacity: .75; }
-.key.hatch { width: 14px; height: 11px; border-radius: 3px;
-  background: repeating-linear-gradient(45deg, var(--ord2) 0 2px, var(--surface) 2px 4px); }
-.key.seq { width: 14px; height: 11px; border-radius: 3px; background: var(--ord3); }
+.key.hatch { width: 14px; height: 11px;
+  background: repeating-linear-gradient(45deg, color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)) 0 2px, var(--surface) 2px 4px); }
+.key.seq { width: 14px; height: 11px; background: color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)); }
 
-/* intervals: inside = dot, outside = orange ring (shape and colour, never colour alone) */
+/* intervals: inside = ink dot, outside = red ring (shape and colour, never colour alone) */
 .interval { stroke: var(--axis); stroke-width: 1; }
 .interval.miss { stroke: color-mix(in srgb, var(--s2) 55%, var(--axis)); }
 .dot.in { fill: var(--s1); stroke: none; }
@@ -334,18 +374,23 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 .dot.total { fill: var(--ink); }
 
 /* verdict strip under the triangle */
-.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 16px; margin: 12px 0 4px; }
 .verdict .stat-v.miss { color: var(--up-text); }
 .verdict .stat-v.hit-ok { color: var(--down-text); }
-table.metrics td.num, table.metrics th.num { text-align: right; }
-.wrap-cells td, .wrap-cells th { white-space: normal; }
+
+@media print {
+  header.bar, .skip, .actions, #theme-toggle { display: none !important; }
+  body { background: #fff; }
+  figure, .statement, .glance { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <div class="bar-in">
-    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Loss Ledger</a>
+    <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
     <nav class="toc" aria-label="Sections">
       <a href="#question">Question</a><a href="#data">Data</a><a href="#chain-ladder">Chain-ladder</a><a href="#backtest">Backtest</a><a href="#meaning">What it means</a><a href="#built">How it's built</a><a href="#next">Next</a><a href="#glossary">Glossary</a>
     </nav>
@@ -355,23 +400,28 @@ table.metrics td.num, table.metrics th.num { text-align: right; }
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<p class="kicker">Case study · Insurance reserving · SQL</p>
 <h1>Do actuarial reserve intervals mean what they say?</h1>
 <p class="lede">At the end of 2007, 332 US insurer books still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of 2007, I applied the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scored every interval against the outcome.</p>
-<p class="byline"><b>Jack J. Burleson</b> · Data: CAS Loss Reserve Database, Schedule P · <a href="#reproduce">Reproduce it</a></p>
+<p class="byline">By <b>Jack J. Burleson</b>, from insurers' Schedule P filings in the CAS Loss Reserve Database. <a href="#reproduce">Reproduce every number</a> with one command.</p>
 <p class="actions">
-  <a class="btn primary" href="https://github.com/Exios66/insurance-sql">View the code</a>
-  <a class="btn" href="#backtest">Jump to the backtest</a>
-  <a class="btn" href="https://github.com/Exios66/insurance-sql/tree/main/dbt/models">Browse the SQL</a>
-  <a class="btn" href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design doc</a>
+  <a class="btn" href="https://github.com/Exios66/insurance-sql">View the code on GitHub</a>
+  <a href="#backtest">Go to the backtest</a>
+  <a href="https://github.com/Exios66/insurance-sql/tree/main/dbt/models">Browse the SQL</a>
+  <a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design doc</a>
 </p>
 
-<div class="strip" role="list">
-  <div class="tile" role="listitem"><div class="v">76%</div><div class="k">of actual outcomes fell inside the nominal 95% intervals (95% CI 71–80%)</div></div>
-  <div class="tile" role="listitem"><div class="v">31%</div><div class="k">fell inside the nominal 50% intervals (95% CI 26–36%)</div></div>
-  <div class="tile" role="listitem"><div class="v">64%</div><div class="k">95% coverage for the quarter of books with the narrowest intervals, against 80% for the rest</div></div>
-  <div class="tile" role="listitem"><div class="v">+1.1%</div><div class="k">median error as a share of the reserve, all lines pooled. Within lines it ran both ways</div></div>
+<div class="statement">
+<table class="ledger">
+  <caption><b>What the intervals promised, and what they delivered</b> on 332 books, valued 31 December 2007 and settled by 2016</caption>
+  <thead><tr><td></td><th scope="col">95% interval</th><th scope="col">50% interval</th></tr></thead>
+  <tbody>
+    <tr class="promised"><th scope="row">Promised<small>share of outcomes inside</small></th><td>95%</td><td>50%</td></tr>
+    <tr><th scope="row">Delivered<small>with a 95% CI from resampling insurer groups</small></th><td>76%<small>71–80%</small></td><td>31%<small>26–36%</small></td></tr>
+    <tr class="short"><th scope="row">Shortfall<small>percentage points</small></th><td>(19)</td><td>(19)</td></tr>
+  </tbody>
+</table>
 </div>
+<p class="statement-note">The intervals missed most where they were most sure: the quarter of books with the narrowest intervals covered <b>64%</b>, against 80% for the rest. The centre was close only on average. Pooled, the median error was <b>+1.1%</b> of the reserve, but within lines it ran in opposite directions.</p>
 <div class="callout"><p><b>Real data, stated plainly.</b> These are insurers' own regulatory filings (NAIC Schedule P), aggregated by company, line of business and year, not individual claims. Every book is evaluated at the same date, so a shock shared by many insurers after 2007 moves many results at once: the 332 books are not 332 independent trials. The confidence intervals on this page resample whole insurer groups (181 of them) rather than books, and are still a lower bound on the real uncertainty.</p></div>
 </section>
 
@@ -385,9 +435,12 @@ table.metrics td.num, table.metrics th.num { text-align: right; }
       <li><b>Proof.</b> The SQL reproduces the published figures in Mack's paper exactly (53,038,946 and 2,447,095) and matches the <code>chainladder</code> package on 40 real books fitted independently.</li>
       <li><b>Engineering.</b> Hash-pinned data, 87 dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
     </ul>
-    <ul class="chips" aria-label="Skills">
-      <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration · PIT</li><li>Bootstrap simulation</li><li>Pre-registration</li><li>Backtesting</li><li>pytest golden tests</li>
-    </ul>
+    <div>
+      <p class="chips-h" id="skills-h">Skills shown</p>
+      <ul class="chips" aria-labelledby="skills-h">
+        <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration (PIT)</li><li>Bootstrap simulation</li><li>Pre-registration</li><li>Backtesting</li><li>pytest golden tests</li>
+      </ul>
+    </div>
   </div>
 </section>
 
@@ -654,7 +707,7 @@ totals <span class="tok-k">as</span> (
 <h2 id="backtest"><span class="num">4</span>The backtest</h2>
 <p>To turn Mack's estimate and standard error into an interval, the standard choice is a lognormal with the same mean and standard deviation. For each book, the <b>probability integral transform</b> (PIT) records where the actual outcome landed in that predicted distribution: 0.5 is the median, 0.99 means the outcome was higher than 99% of what the model thought possible. If the intervals are honest, PIT values are spread evenly between 0 and 1, and a 95% interval catches 95% of them.</p>
 <figure class="feature">
-  <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Grey bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are orange rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
+  <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Thin bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are red rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
   <div data-chart="intervals"></div>
 </figure>
 <p>Across all 332 books, the 95% intervals caught 76% of outcomes, with a 95% confidence interval of 71 to 80% from resampling whole insurer groups. 13% were above the interval and 12% below, against 2.5% on each side for an honest interval. Pooled across lines, the middle was close: the median error was +1.1% of the estimated reserve. That is an average of opposite errors, though, as the lines below show. The clear problem is the width.</p>
@@ -864,11 +917,11 @@ cd insurance-sql
 uv sync
 make all       # data, warehouse, tests
 make report    # rebuilds this page from results/results.json</code></pre>
-<p class="chart-note">Data SHA-256 <code>045f10559ec9…</code> · valuation date 31 December 2007 · amounts in thousands of US dollars, as reported in Schedule P · per-book results in <a href="https://github.com/Exios66/insurance-sql/blob/main/results/backtest_by_triangle.csv">results/backtest_by_triangle.csv</a>.</p>
+<p class="chart-note">The data file's SHA-256 starts <code>045f10559ec9</code>. The valuation date is 31 December 2007, and amounts are in thousands of US dollars, as reported in Schedule P. Per-book results are in <a href="https://github.com/Exios66/insurance-sql/blob/main/results/backtest_by_triangle.csv">results/backtest_by_triangle.csv</a>.</p>
 </main>
 <footer>
-  <p class="foot-author"><b>Jack J. Burleson</b> · <a href="https://exios66.github.io/resume/">Portfolio</a> · <a href="https://exios66.github.io/resume/projects/loss-ledger.html">This project on the portfolio</a> · <a href="#top">Back to top ↑</a></p>
-  <p><a href="https://github.com/Exios66/insurance-sql">Code and reproducible pipeline</a> · <a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design document</a></p>
+  <p class="foot-author"><b>Jack J. Burleson</b></p>
+  <p class="foot-links"><a href="https://exios66.github.io/resume/">Portfolio</a><a href="https://exios66.github.io/resume/projects/loss-ledger.html">This project on the portfolio</a><a href="https://github.com/Exios66/insurance-sql">Code and reproducible pipeline</a><a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design document</a><a href="#top">Back to top</a></p>
   <p>Data: Casualty Actuarial Society, Loss Reserve Database (Schedule P), 2025 edition, as distributed with the <a href="https://github.com/casact/chainladder-python">chainladder</a> package. Method: T. Mack, "Distribution-free calculation of the standard error of chain ladder reserve estimates," <i>ASTIN Bulletin</i> 23(2), 1993. Earlier test on this database: G. Meyers, <i>Stochastic Loss Reserving Using Bayesian MCMC Models</i>, CAS Monograph Series No. 1, 2015. Every number on this page is generated by the pipeline in the repository.</p>
 </footer>
 </div>
@@ -1163,7 +1216,7 @@ make report    # rebuilds this page from results/results.json</code></pre>
       stat(verdict, thou(b.estimated_reserve), `Estimated reserve, ${VY} ($000)`);
       stat(verdict, `${thou(b.reserve_p02_5)}–${thou(b.reserve_p97_5)}`, "95% interval (Mack, lognormal)");
       stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
-      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)} · coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
+      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
         inside ? "hit-ok" : "miss");
       table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
         b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),

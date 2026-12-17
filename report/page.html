@@ -3,16 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Loss Ledger · Do actuarial reserve intervals mean what they say?</title>
+<title>Loss Ledger: do actuarial reserve intervals mean what they say?</title>
 <meta name="description" content="Chain-ladder reserves and Mack intervals rebuilt in SQL for [[n_scored]] real US insurer books, then scored against what they actually paid nine years later: nominal 95% intervals captured [[cov95]] of outcomes.">
 <meta name="author" content="[[author]]">
-<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Loss Ledger: do actuarial reserve intervals mean what they say?">
 <meta property="og:description" content="Across [[n_scored]] real insurer books, Mack's nominal 95% reserve intervals captured [[cov95]] of what was actually paid, and the most confident quarter only [[q1_cov95]].">
 <meta property="og:url" content="[[pages_url]]">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M8 9h16M8 16h11M8 23h6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
 try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
 <style>/*__STYLE__*/</style>
@@ -21,7 +23,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <a class="skip" href="#main">Skip to content</a>
 <header class="bar">
   <div class="bar-in">
-    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Loss Ledger</a>
+    <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
     <nav class="toc" aria-label="Sections">
       <a href="#question">Question</a><a href="#data">Data</a><a href="#chain-ladder">Chain-ladder</a><a href="#backtest">Backtest</a><a href="#meaning">What it means</a><a href="#built">How it's built</a><a href="#next">Next</a><a href="#glossary">Glossary</a>
     </nav>
@@ -31,23 +33,28 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<p class="kicker">Case study · Insurance reserving · SQL</p>
 <h1>Do actuarial reserve intervals mean what they say?</h1>
 <p class="lede">At the end of [[valuation_year]], [[n_scored]] US insurer books still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of [[valuation_year]], I applied the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scored every interval against the outcome.</p>
-<p class="byline"><b>[[author]]</b> · Data: CAS Loss Reserve Database, Schedule P · <a href="#reproduce">Reproduce it</a></p>
+<p class="byline">By <b>[[author]]</b>, from insurers' Schedule P filings in the CAS Loss Reserve Database. <a href="#reproduce">Reproduce every number</a> with one command.</p>
 <p class="actions">
-  <a class="btn primary" href="[[repo]]">View the code</a>
-  <a class="btn" href="#backtest">Jump to the backtest</a>
-  <a class="btn" href="[[repo]]/tree/main/dbt/models">Browse the SQL</a>
-  <a class="btn" href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+  <a class="btn" href="[[repo]]">View the code on GitHub</a>
+  <a href="#backtest">Go to the backtest</a>
+  <a href="[[repo]]/tree/main/dbt/models">Browse the SQL</a>
+  <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
 </p>
 
-<div class="strip" role="list">
-  <div class="tile" role="listitem"><div class="v">[[cov95]]</div><div class="k">of actual outcomes fell inside the nominal 95% intervals (95% CI [[cov95_lo]]–[[cov95_hi]])</div></div>
-  <div class="tile" role="listitem"><div class="v">[[cov50]]</div><div class="k">fell inside the nominal 50% intervals (95% CI [[cov50_lo]]–[[cov50_hi]])</div></div>
-  <div class="tile" role="listitem"><div class="v">[[q1_cov95]]</div><div class="k">95% coverage for the quarter of books with the narrowest intervals, against [[rest_cov95]] for the rest</div></div>
-  <div class="tile" role="listitem"><div class="v">[[med_err_res]]</div><div class="k">median error as a share of the reserve, all lines pooled. Within lines it ran both ways</div></div>
+<div class="statement">
+<table class="ledger">
+  <caption><b>What the intervals promised, and what they delivered</b> on [[n_scored]] books, valued 31 December [[valuation_year]] and settled by 2016</caption>
+  <thead><tr><td></td><th scope="col">95% interval</th><th scope="col">50% interval</th></tr></thead>
+  <tbody>
+    <tr class="promised"><th scope="row">Promised<small>share of outcomes inside</small></th><td>95%</td><td>50%</td></tr>
+    <tr><th scope="row">Delivered<small>with a 95% CI from resampling insurer groups</small></th><td>[[cov95]]<small>[[cov95_lo]]–[[cov95_hi]]</small></td><td>[[cov50]]<small>[[cov50_lo]]–[[cov50_hi]]</small></td></tr>
+    <tr class="short"><th scope="row">Shortfall<small>percentage points</small></th><td>([[short95]])</td><td>([[short50]])</td></tr>
+  </tbody>
+</table>
 </div>
+<p class="statement-note">The intervals missed most where they were most sure: the quarter of books with the narrowest intervals covered <b>[[q1_cov95]]</b>, against [[rest_cov95]] for the rest. The centre was close only on average. Pooled, the median error was <b>[[med_err_res]]</b> of the reserve, but within lines it ran in opposite directions.</p>
 <div class="callout"><p><b>Real data, stated plainly.</b> These are insurers' own regulatory filings (NAIC Schedule P), aggregated by company, line of business and year, not individual claims. Every book is evaluated at the same date, so a shock shared by many insurers after [[valuation_year]] moves many results at once: the [[n_scored]] books are not [[n_scored]] independent trials. The confidence intervals on this page resample whole insurer groups ([[n_companies]] of them) rather than books, and are still a lower bound on the real uncertainty.</p></div>
 </section>
 
@@ -61,9 +68,12 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
       <li><b>Proof.</b> The SQL reproduces the published figures in Mack's paper exactly ([[genins_ultimate]] and [[genins_se]]) and matches the <code>chainladder</code> package on [[n_golden_books]] real books fitted independently.</li>
       <li><b>Engineering.</b> Hash-pinned data, [[n_dbt_tests]] dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
     </ul>
-    <ul class="chips" aria-label="Skills">
-      <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration · PIT</li><li>Bootstrap simulation</li><li>Pre-registration</li><li>Backtesting</li><li>pytest golden tests</li>
-    </ul>
+    <div>
+      <p class="chips-h" id="skills-h">Skills shown</p>
+      <ul class="chips" aria-labelledby="skills-h">
+        <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration (PIT)</li><li>Bootstrap simulation</li><li>Pre-registration</li><li>Backtesting</li><li>pytest golden tests</li>
+      </ul>
+    </div>
   </div>
 </section>
 
@@ -97,7 +107,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <h2 id="backtest"><span class="num">4</span>The backtest</h2>
 <p>To turn Mack's estimate and standard error into an interval, the standard choice is a lognormal with the same mean and standard deviation. For each book, the <b>probability integral transform</b> (PIT) records where the actual outcome landed in that predicted distribution: 0.5 is the median, 0.99 means the outcome was higher than 99% of what the model thought possible. If the intervals are honest, PIT values are spread evenly between 0 and 1, and a 95% interval catches 95% of them.</p>
 <figure class="feature">
-  <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Grey bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are orange rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
+  <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Thin bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are red rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
   <div data-chart="intervals"></div>
 </figure>
 <p>Across all [[n_scored]] books, the 95% intervals caught [[cov95]] of outcomes, with a 95% confidence interval of [[cov95_lo]] to [[cov95_hi]] from resampling whole insurer groups. [[above95]] were above the interval and [[below95]] below, against 2.5% on each side for an honest interval. Pooled across lines, the middle was close: the median error was [[med_err_res]] of the estimated reserve. That is an average of opposite errors, though, as the lines below show. The clear problem is the width.</p>
@@ -209,11 +219,11 @@ cd insurance-sql
 uv sync
 make all       # data, warehouse, tests
 make report    # rebuilds this page from results/results.json</code></pre>
-<p class="chart-note">Data SHA-256 <code>[[data_sha_short]]…</code> · valuation date 31 December [[valuation_year]] · amounts in thousands of US dollars, as reported in Schedule P · per-book results in <a href="[[repo]]/blob/main/results/backtest_by_triangle.csv">results/backtest_by_triangle.csv</a>.</p>
+<p class="chart-note">The data file's SHA-256 starts <code>[[data_sha_short]]</code>. The valuation date is 31 December [[valuation_year]], and amounts are in thousands of US dollars, as reported in Schedule P. Per-book results are in <a href="[[repo]]/blob/main/results/backtest_by_triangle.csv">results/backtest_by_triangle.csv</a>.</p>
 </main>
 <footer>
-  <p class="foot-author"><b>[[author]]</b> · <a href="[[portfolio_url]]">Portfolio</a> · <a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a> · <a href="#top">Back to top ↑</a></p>
-  <p><a href="[[repo]]">Code and reproducible pipeline</a> · <a href="[[repo]]/blob/main/DESIGN.md">Design document</a></p>
+  <p class="foot-author"><b>[[author]]</b></p>
+  <p class="foot-links"><a href="[[portfolio_url]]">Portfolio</a><a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a><a href="[[repo]]">Code and reproducible pipeline</a><a href="[[repo]]/blob/main/DESIGN.md">Design document</a><a href="#top">Back to top</a></p>
   <p>Data: Casualty Actuarial Society, Loss Reserve Database (Schedule P), 2025 edition, as distributed with the <a href="https://github.com/casact/chainladder-python">chainladder</a> package. Method: T. Mack, "Distribution-free calculation of the standard error of chain ladder reserve estimates," <i>ASTIN Bulletin</i> 23(2), 1993. Earlier test on this database: G. Meyers, <i>Stochastic Loss Reserving Using Bayesian MCMC Models</i>, CAS Monograph Series No. 1, 2015. Every number on this page is generated by the pipeline in the repository.</p>
 </footer>
 </div>
