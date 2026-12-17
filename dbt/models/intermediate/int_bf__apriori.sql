@@ -1,5 +1,6 @@
--- The Bornhuetter-Ferguson a priori for every estimable CAS book and accident year, as
--- fixed in preregistration/m3b-implementation-notes.md. Estimation only: it reads the
+-- The Bornhuetter-Ferguson a priori for every CAS book that passes every quality rule
+-- (BF and Cape Cod need a positive premium; the scored books are among these), per
+-- accident year, as fixed in preregistration/m3b-implementation-notes.md. Estimation only: it reads the
 -- paid chain-ladder ultimates fitted on known cells, and premium from known cells.
 --
 --   ELR0  the median, over books in the same line that pass every quality rule and
@@ -24,7 +25,7 @@ with premium as (
 ),
 
 books as (
-    select q.triangle_id, c.company_code, c.lob, q.passes_quality, q.is_estimable
+    select q.triangle_id, c.company_code, c.lob, q.passes_quality
     from {{ ref('int_quality__triangle_rules') }} as q
     inner join (
         select triangle_id, any_value(company_code) as company_code, any_value(lob) as lob
@@ -86,7 +87,7 @@ targets as (
     select b.triangle_id, b.company_code, b.lob, p.accident_year, p.premium
     from books as b
     inner join premium as p on p.triangle_id = b.triangle_id
-    where b.is_estimable
+    where b.passes_quality
 ),
 
 others as (
