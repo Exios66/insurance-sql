@@ -123,3 +123,25 @@ def test_warehouse_summary_matches_its_draws(warehouse):
         where triangle_id = '{GENINS}' and replicate = 1""").fetchall()])
     assert got[3] == len(r)
     assert np.allclose(got[:3], [r.mean(), np.quantile(r, 0.025), np.quantile(r, 0.975)], rtol=1e-12)
+
+
+def test_degenerate_count_covers_only_the_candidates_used(warehouse):
+    """A degenerate candidate after the last kept draw was never used, so it is not
+    counted (n_degenerate reports draws that were replaced)."""
+    bad = warehouse.sql("""
+        with used as (
+            select triangle_id, replicate, max(draw) as last_kept
+            from int_bootstrap__reserve_draws group by all
+        ),
+        counted as (
+            select f.triangle_id, f.replicate, count(distinct f.draw) as n
+            from int_bootstrap__draw_factors f
+            join used u using (triangle_id, replicate)
+            where f.is_degenerate and f.draw <= u.last_kept
+            group by all
+        )
+        select o.triangle_id, o.replicate, o.n_degenerate, coalesce(c.n, 0)
+        from fct_reserve_odp o
+        left join counted c using (triangle_id, replicate)
+        where o.n_degenerate <> coalesce(c.n, 0)""").fetchall()
+    assert not bad, bad[:5]

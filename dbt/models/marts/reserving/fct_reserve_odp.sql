@@ -6,11 +6,7 @@
 -- pseudo-data whose factors exist; how often that happened is reported per book.
 
 with candidates as (
-    select
-        triangle_id,
-        replicate,
-        count(distinct draw)                                  as n_candidates,
-        count(distinct draw) filter (where is_degenerate)     as n_degenerate
+    select triangle_id, replicate, count(distinct draw) as n_candidates
     from {{ ref('int_bootstrap__draw_factors') }}
     group by triangle_id, replicate
 ),
@@ -40,8 +36,9 @@ select
     c.replicate,
     s.n_draws,
     c.n_candidates,
-    c.n_degenerate,
-    s.last_candidate - s.n_draws                              as n_degenerate_replaced,
+    -- degenerate candidates among those used, i.e. draws that had to be replaced;
+    -- spare candidates after the last kept draw are never examined
+    s.last_candidate - s.n_draws                              as n_degenerate,
     (s.last_candidate - s.n_draws) / s.last_candidate         as degenerate_share,
     s.mean_parameter_reserve,
     s.sd_parameter_reserve,

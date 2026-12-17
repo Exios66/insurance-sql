@@ -801,7 +801,7 @@ by_lag <span class="tok-k">as</span> (
   <ul>
     <li><b>Centred on the estimate.</b> With every book's draws shifted so their mean is the chain-ladder reserve, the score difference is −0.19 (−0.74 to 0.17).</li>
     <li><b>Scored per unit of reserve.</b> Dividing the score by each book's estimated reserve instead of its premium gives 2.19 (−1.01 to 8.17). Small reserves then dominate the average, which is why the pre-registration chose premium.</li>
-    <li><b>Draws that could not be refitted.</b> Sometimes resampled data gives a development factor with a zero or negative denominator. Such a draw is replaced by the next one. That happened at least once for 106 of 356 books, and at most for 44% of one book's candidate draws. On the 233 scored books where it never happened, the difference is 0.043 (−0.007 to 0.122).</li>
+    <li><b>Draws that could not be refitted.</b> Sometimes resampled data gives a development factor with a zero or negative denominator. Such a draw is replaced by the next one. That happened at least once for 99 of 356 books, and at most for 44% of one book's candidate draws. On the 240 scored books where it never happened, the difference is 0.041 (−0.006 to 0.117).</li>
     <li><b>Correctness.</b> The random numbers come from MD5 hashes of a fixed key, so every draw is reproducible. An independent Python implementation, written from the pre-registered specification, reproduces the SQL draw for draw on the Taylor–Ashe triangle and 25 real books. On Taylor–Ashe, the bootstrap's prediction error (3,056,035) is within 8% of the analytic ODP value of 2,945,646 (England and Verrall 1999).</li>
   </ul>
 </details>

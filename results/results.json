@@ -1974,11 +1974,11 @@
       ]
     },
     "d_no_degenerate_draws": {
-      "books": 233,
-      "value": 0.042573,
+      "books": 240,
+      "value": 0.041247,
       "ci": [
-        -0.006643,
-        0.12187
+        -0.006407,
+        0.116678
       ]
     },
     "coverage_95_difference": {
@@ -1992,7 +1992,7 @@
   "bootstrap": {
     "books": 356,
     "kept_draws": 356000,
-    "books_with_degenerate_draws": 106,
+    "books_with_degenerate_draws": 99,
     "max_degenerate_share": 0.442276,
     "median_phi": 64.457042
   },
