@@ -87,5 +87,10 @@ select
     -- mass at or below zero, so a book whose reserve ran out (actual <= 0) is a
     -- certain miss; the normal can score it.
     case when is_scorable
-         then norm_cdf((actual_reserve - estimated_reserve) / mack_se) end as pit_normal
+         then norm_cdf((actual_reserve - estimated_reserve) / mack_se) end as pit_normal,
+    -- Order of the scored books from the narrowest interval to the widest. Every
+    -- consumer (the width quarters, the bootstrap, the published chart) reads this one
+    -- ranking, so none re-derives it from rounded values or breaks ties differently.
+    case when is_scored
+         then row_number() over (partition by is_scored order by mack_cv, triangle_id) end as width_rank
 from lognormal

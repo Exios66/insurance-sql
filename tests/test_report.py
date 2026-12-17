@@ -50,3 +50,19 @@ def test_chart_payload_keeps_the_exported_precision():
     cols = ("estimated_reserve", "actual_reserve", "reserve_p02_5", "reserve_p97_5")
     for row, book in zip(rows, books):
         assert row[3:7] == [float(book[c]) for c in cols], f"{book['triangle_id']} lost precision"
+
+
+def test_chart_bands_hold_the_books_the_warehouse_put_in_them(warehouse):
+    # The chart orders books by the exported width rank and cuts bands at the exported
+    # counts; recompute quarter membership independently and compare book by book.
+    res, books = build_report.load()
+    rows = sorted(build_report.payload(res, books)["books"], key=lambda r: r[9])
+    shown, start = {}, 0
+    for band in res["by_interval_width"]:
+        for r in rows[start:start + band["triangles"]]:
+            shown[r[0]] = band["width_quartile"]
+        start += band["triangles"]
+    expected = dict(warehouse.sql("""
+        select triangle_id, ntile(4) over (order by mack_cv, triangle_id)
+        from fct_reserve_backtest where is_scored""").fetchall())
+    assert shown == expected

@@ -4,7 +4,7 @@
 with ranked as (
     select
         *,
-        ntile(4) over (order by mack_cv, triangle_id) as width_quartile
+        ntile(4) over (order by width_rank) as width_quartile
     from {{ ref('fct_reserve_backtest') }}
     where is_scored
 )

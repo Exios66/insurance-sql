@@ -310,7 +310,7 @@
   /* ================= Intervals: every book, sorted by interval width ================= */
   function intervals(host) {
     const books = D.books.map((b) => ({ id: b[0], name: b[1], lob: b[2], est: b[3], act: b[4], lo: b[5], hi: b[6],
-      cv: b[7], pit: b[8] })).sort((a, b) => a.cv - b.cv || (a.id < b.id ? -1 : 1));
+      cv: b[7], pit: b[8], rank: b[9] })).sort((a, b) => a.rank - b.rank); /* the warehouse's order */
     const n = books.length, Y0 = 0.1, Y1 = 10;
     const clamp = (v) => Math.max(Y0, Math.min(Y1, v));
     legend(host, [["in", "Actual, inside its 95% interval", "dot"], ["out", "Actual, outside", "ring"],

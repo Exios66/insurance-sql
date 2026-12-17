@@ -35,6 +35,9 @@ def test_manifest_is_read_from_dbt_target_path(monkeypatch, tmp_path):
     assert dbt_target_dir() == ROOT / "dbt" / "other-target"
     monkeypatch.setenv("DBT_TARGET_PATH", str(tmp_path))
     assert dbt_target_dir() == tmp_path
+    # dbt 1.12 writes ~/x under the project as a literal "~" folder
+    monkeypatch.setenv("DBT_TARGET_PATH", "~/x")
+    assert dbt_target_dir() == ROOT / "dbt" / "~" / "x"
 
 
 def test_backtest_csv_can_be_written_under_a_path_with_an_apostrophe(warehouse, tmp_path):

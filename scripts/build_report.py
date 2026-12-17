@@ -240,13 +240,15 @@ def payload(res: dict, books: list[dict]) -> dict:
         "pit": res["pit_deciles"],
         "width": res["by_interval_width"],
         "lobNames": lob_names,
-        # one compact row per book: id, company, lob, estimate, actual, lo, hi, cv, pit
+        # one compact row per book: id, company, lob, estimate, actual, lo, hi, cv, pit,
+        # and the warehouse's width rank, which orders the intervals chart
         "books": [
             [b["triangle_id"], b["company_name"], b["lob"],
              # exported precision: small books (an estimate of 1.35) must not round to whole units
              float(b["estimated_reserve"]), float(b["actual_reserve"]),
              float(b["reserve_p02_5"]), float(b["reserve_p97_5"]),
-             round(float(b["mack_se"]) / float(b["estimated_reserve"]), 5), float(b["pit"])]
+             round(float(b["mack_se"]) / float(b["estimated_reserve"]), 5), float(b["pit"]),
+             int(b["width_rank"])]
             for b in books
         ],
         "examples": res["example_triangles"],

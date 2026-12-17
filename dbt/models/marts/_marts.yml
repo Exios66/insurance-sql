@@ -50,6 +50,9 @@ models:
         description: The same probability under a normal rather than a lognormal interval.
         data_tests:
           - within_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: width_rank
+        description: Position of a scored book from the narrowest interval (1) to the widest, ties broken by triangle_id. NULL for books not scored. The width quarters, the bootstrap and the chart all read it.
+        data_tests: [unique]
 
   - name: mart_backtest__by_lob
     description: Interval coverage and error by line of business, plus an all-lines row (is_total).

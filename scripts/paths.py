@@ -16,6 +16,7 @@ def warehouse_path() -> pathlib.Path:
 
 def dbt_target_dir() -> pathlib.Path:
     """Where dbt writes its manifest: $DBT_TARGET_PATH if set (relative to the dbt project,
-    as dbt resolves it), otherwise dbt/target."""
-    path = pathlib.Path(os.environ.get("DBT_TARGET_PATH", "target")).expanduser()
+    as dbt resolves it), otherwise dbt/target. Unlike DuckDB, dbt does not expand ~, so
+    neither does this."""
+    path = pathlib.Path(os.environ.get("DBT_TARGET_PATH", "target"))
     return path if path.is_absolute() else ROOT / "dbt" / path

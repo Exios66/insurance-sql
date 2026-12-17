@@ -106,7 +106,7 @@ def uncertainty(con) -> dict:
     books = con.sql("""
         with ranked as (
             select company_code, pit,
-                   ntile(4) over (order by mack_cv, triangle_id) as width_quartile
+                   ntile(4) over (order by width_rank) as width_quartile
             from fct_reserve_backtest where is_scored
         )
         select company_code,
@@ -183,7 +183,7 @@ def write_backtest_csv(con, path: pathlib.Path) -> None:
                    round(estimated_reserve, 2) as estimated_reserve, actual_reserve,
                    round(mack_se, 2) as mack_se, round(reserve_p02_5, 2) as reserve_p02_5,
                    round(reserve_p97_5, 2) as reserve_p97_5, round(pit, 6) as pit,
-                   flag_mostly_monotone_paid
+                   flag_mostly_monotone_paid, width_rank
             from fct_reserve_backtest where is_scored order by triangle_id
         ) to '{str(path).replace("'", "''")}' (header)
     """)
