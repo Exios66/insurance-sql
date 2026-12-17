@@ -1,5 +1,5 @@
--- The estimation input: only cells known at the valuation date, from triangles that
--- pass the quality rules, plus the Mack (1993) reference triangle.
+-- The estimation input: only cells known at the valuation date, from books that
+-- chain-ladder can run on (is_estimable), plus the Mack (1993) reference triangle.
 -- Nothing after the valuation year may appear here (tested: assert_no_lookahead).
 
 select
@@ -11,7 +11,7 @@ select
 from {{ ref('stg_cas__triangle_cells') }} as c
 inner join {{ ref('int_quality__triangle_rules') }} as q
     on c.triangle_id = q.triangle_id
-where q.passes_quality
+where q.is_estimable
   and c.is_known
 
 union all

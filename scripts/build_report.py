@@ -1,0 +1,288 @@
+"""Build the published report, docs/index.html, from the pipeline's outputs.
+
+Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
+(shown verbatim, before dbt fills in ref() and var()). Output: one self-contained HTML
+page with its CSS, data and chart code inlined, plus docs/.nojekyll for GitHub Pages.
+
+Every number on the page is a [[placeholder]] filled from those inputs. The narrative
+guards below fail the build if the data stops supporting a sentence the page makes.
+"""
+from __future__ import annotations
+
+import csv
+import html
+import json
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "report"
+RESULTS = ROOT / "results"
+OUT = ROOT / "docs" / "index.html"
+MODELS = ROOT / "dbt" / "models"
+
+AUTHOR = "Jack J. Burleson"
+REPO = "https://github.com/Exios66/insurance-sql"
+PAGES_URL = "https://exios66.github.io/insurance-sql/"
+PORTFOLIO_URL = "https://exios66.github.io/resume/"
+
+
+# ---------- formatting ----------
+def pct(v: float, d: int = 0) -> str:
+    return f"{100 * v:.{d}f}%"
+
+
+def signed_pct(v: float, d: int = 1) -> str:
+    s = f"{100 * v:+.{d}f}%"
+    return s.replace("-", "−")
+
+
+def thousands(v: float) -> str:
+    return f"{v:,.0f}"
+
+
+# ---------- SQL shown on the page ----------
+SQL_KEYWORDS = {
+    "select", "from", "where", "with", "as", "and", "or", "not", "join", "inner", "left", "on",
+    "group", "by", "order", "having", "union", "all", "case", "when", "then", "else", "end",
+    "over", "partition", "rows", "between", "unbounded", "preceding", "current", "row", "window",
+    "desc", "asc", "is", "null", "distinct", "filter", "limit", "true", "false", "in", "rollup",
+    "create", "replace", "macro", "or", "cast", "integer", "double", "varchar", "boolean",
+}
+TOKEN = re.compile(
+    r"(?P<j>\{\{.*?\}\}|\{%.*?%\}|\{#.*?#\})"
+    r"|(?P<c>--[^\n]*)"
+    r"|(?P<s>'(?:[^']|'')*')"
+    r"|(?P<n>\b\d+(?:\.\d+)?\b)"
+    r"|(?P<w>\b[A-Za-z_][A-Za-z0-9_]*\b)",
+    re.S,
+)
+
+
+def highlight(sql: str) -> str:
+    out, pos = [], 0
+    for m in TOKEN.finditer(sql):
+        out.append(html.escape(sql[pos:m.start()]))
+        kind, tok = m.lastgroup, m.group()
+        if kind == "w":
+            cls = "tok-k" if tok.lower() in SQL_KEYWORDS else None
+        else:
+            cls = {"j": "tok-j", "c": "tok-c", "s": "tok-s", "n": "tok-n"}[kind]
+        out.append(f'<span class="{cls}">{html.escape(tok)}</span>' if cls else html.escape(tok))
+        pos = m.end()
+    out.append(html.escape(sql[pos:]))
+    return "".join(out)
+
+
+def sql_block(title: str, note: str, files: list[str]) -> str:
+    parts = [f'<details class="sql"><summary>{title}</summary>',
+             f'<p class="sql-note">{note}</p>']
+    for rel in files:
+        path = MODELS / rel
+        name = path.name
+        parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/models/{rel}"><code>{name}</code></a>, '
+                     'as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>')
+        parts.append(f'<pre class="code"><code>{highlight(path.read_text().rstrip())}</code></pre>')
+    parts.append("</details>")
+    return "\n".join(parts)
+
+
+# ---------- context ----------
+def load() -> tuple[dict, list[dict]]:
+    res = json.loads((RESULTS / "results.json").read_text())
+    with (RESULTS / "backtest_by_triangle.csv").open(newline="") as f:
+        books = list(csv.DictReader(f))
+    return res, books
+
+
+def golden_book_count() -> int:
+    src = (ROOT / "tests" / "test_cas_triangles_match_chainladder.py").read_text()
+    return int(re.search(r"^SAMPLE_SIZE = (\d+)", src, re.M).group(1))
+
+
+def check(condition: bool, sentence: str) -> None:
+    if not condition:
+        raise AssertionError(f"narrative guard failed, the page would claim: {sentence}")
+
+
+def context(res: dict) -> dict:
+    lob = {r["lob"]: r for r in res["backtest_by_lob"]}
+    total = lob["all"]
+    funnel = {r["step"]: r["triangles"] for r in res["quality_funnel"]}
+    width = {r["width_quartile"]: r for r in res["by_interval_width"]}
+    ex1, ex2 = res["example_triangles"]
+
+    # ex2's slower development: the run of ages, from the first, where realized < estimated
+    slow = []
+    for f in ex2["factors"]:
+        if f["realized_factor"] is not None and f["realized_factor"] < f["dev_factor"]:
+            slow.append(f["from_lag"])
+        else:
+            break
+
+    unc = res["uncertainty"]
+    sens = {r["check_order"]: r for r in res["sensitivity"]}
+
+    def cell_counts(book: dict) -> tuple[int, int, int]:
+        """Projected future cells: how many there were, and how many ran high and low."""
+        future = [c for c in book["cells"] if not c["is_known"]]
+        high = sum(c["projected_paid"] > c["actual_paid"] for c in future)
+        low = sum(c["projected_paid"] < c["actual_paid"] for c in future)
+        return len(future), high, low
+
+    ex1_n, _, ex1_low = cell_counts(ex1)
+    ex2_n, ex2_high, _ = cell_counts(ex2)
+    q = [width[k]["coverage_95"] for k in (1, 2, 3, 4)]
+
+    # narrative guards: each mirrors a sentence on the page
+    lines = [k for k in lob if k != "all"]
+    check(all(lob[k]["coverage_95"] < 0.95 and lob[k]["coverage_50"] < 0.50 for k in lines),
+          "no line reaches its promised coverage")
+    check(unc["coverage_95_ci"][1] < 0.90 and unc["coverage_50_ci"][1] < 0.45,
+          "even the top of the confidence interval is far below the promise")
+    check(abs(total["share_above_95"] - total["share_below_95"]) < 0.03,
+          "pooled, about as many misses fell above as below")
+    check(abs(total["median_error_pct_of_reserve"]) < 0.03, "pooled, the median estimate was close")
+    check(lob["comauto"]["median_error_pct_of_reserve"] < 0 < lob["ppauto"]["median_error_pct_of_reserve"],
+          "commercial auto fell short and private passenger auto ran over")
+    check(q[0] < unc["rest_coverage_95"] and unc["q1_minus_rest_ci"][1] < 0,
+          "the narrowest quarter covered less than the rest, beyond resampling noise")
+    check(q[0] == min(q), "the narrowest quarter covered least")
+    check(not all(a <= b for a, b in zip(q, q[1:])), "there is no steady gradient across quarters")
+    check(lob["ppauto"]["share_below_95"] > lob["ppauto"]["share_above_95"],
+          "private passenger auto misses fell mostly below")
+    check(all(lob[k]["share_above_95"] > lob[k]["share_below_95"] for k in ("comauto", "othliab", "wkcomp")),
+          "commercial auto, other liability and workers' comp misses fell mostly above")
+    check(all(r["coverage_95"] < 0.85 and r["coverage_50"] < 0.40 for r in res["sensitivity"]),
+          "no subset or interval shape comes close to the promise")
+    check(sens[1]["triangles"] == total["triangles"] and sens[1]["coverage_95"] == total["coverage_95"],
+          "the first sensitivity row is the headline")
+    check(sens[5]["coverage_95"] > sens[1]["coverage_95"], "a normal interval covers a little more")
+    check(ex1["reserve_p02_5"] <= ex1["actual_reserve"] <= ex1["reserve_p97_5"],
+          f"{ex1['company_name']}'s outcome fell inside its interval")
+    check(ex2["actual_reserve"] < ex2["reserve_p02_5"], f"{ex2['company_name']}'s outcome fell below its interval")
+    check(ex1["lob"] == ex2["lob"] == "ppauto", "both worked examples are private passenger auto")
+    check(len(slow) >= 2 and slow[0] == 1, f"{ex2['company_name']} developed more slowly from the first age")
+    check(ex2_high >= 0.9 * ex2_n, f"nearly all of {ex2['company_name']}'s projections ran high")
+    check(ex1_low > ex1_n / 2, f"{ex1['company_name']} developed faster than its history")
+
+    sens_rows = "\n".join(
+        f"<tr><td>{html.escape(r['subset'])}</td><td class=\"num\">{r['triangles']}</td>"
+        f"<td class=\"num\">{pct(r['coverage_95'])}</td><td class=\"num\">{pct(r['coverage_50'])}</td></tr>"
+        for r in res["sensitivity"])
+    sensitivity_table = (
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Sensitivity of coverage to the subset of books">'
+        '<table class="metrics"><thead><tr><th>Books</th><th class="num">Count</th>'
+        '<th class="num">In 95% interval</th><th class="num">In 50% interval</th></tr></thead>'
+        f"<tbody>\n{sens_rows}\n</tbody></table></div>")
+
+    f1 = ex2["factors"][0]
+    tests = res["dbt_tests"]
+    return {
+        "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
+        "valuation_year": res["valuation_year"],
+        "n_total": funnel[1], "n_scored": total["triangles"],
+        "cov95": pct(total["coverage_95"]), "cov50": pct(total["coverage_50"]),
+        "above95": pct(total["share_above_95"]), "below95": pct(total["share_below_95"]),
+        "med_err_res": signed_pct(total["median_error_pct_of_reserve"]),
+        "comauto_err": pct(abs(lob["comauto"]["median_error_pct_of_reserve"]), 1),
+        "ppauto_err": pct(abs(lob["ppauto"]["median_error_pct_of_reserve"]), 1),
+        # lower ends without a % sign, so a range reads "71–80%"
+        "cov95_lo": f"{100 * unc['coverage_95_ci'][0]:.0f}", "cov95_hi": pct(unc["coverage_95_ci"][1]),
+        "cov50_lo": f"{100 * unc['coverage_50_ci'][0]:.0f}", "cov50_hi": pct(unc["coverage_50_ci"][1]),
+        "n_companies": unc["companies"], "rest_cov95": pct(unc["rest_coverage_95"]),
+        "gap_lo": f"{100 * abs(unc['q1_minus_rest_ci'][1]):.0f}",
+        "gap_hi": f"{100 * abs(unc['q1_minus_rest_ci'][0]):.0f}",
+        "n_premium_only": sens[6]["triangles"] - sens[1]["triangles"],
+        "n_nonpos": sens[1]["triangles"] - sens[4]["triangles"],
+        "ex1_cells_future": ex1_n, "ex1_cells_low": ex1_low,
+        "ex2_cells_future": ex2_n, "ex2_cells_high": ex2_high,
+        "q1_cov95": pct(width[1]["coverage_95"]), "q2_cov95": pct(width[2]["coverage_95"]),
+        "q3_cov95": pct(width[3]["coverage_95"]), "q4_cov95": pct(width[4]["coverage_95"]),
+        "q1_max_cv": pct(width[1]["max_mack_cv"]),
+        "pit_expected": f"{total['triangles'] / 10:.0f}",
+        "genins_ultimate": thousands(res["reference_mack_1993"]["ultimate"]),
+        "genins_se": thousands(res["reference_mack_1993"]["mack_se"]),
+        "n_golden_books": golden_book_count(),
+        "n_dbt_tests": tests["data_tests"] + tests["unit_tests"],
+        "ex1_name": html.escape(ex1["company_name"]), "ex2_name": html.escape(ex2["company_name"]),
+        "ex1_est": thousands(ex1["estimated_reserve"]), "ex1_act": thousands(ex1["actual_reserve"]),
+        "ex1_lo": thousands(ex1["reserve_p02_5"]), "ex1_hi": thousands(ex1["reserve_p97_5"]),
+        "ex2_est": thousands(ex2["estimated_reserve"]), "ex2_act": thousands(ex2["actual_reserve"]),
+        "ex2_lo": thousands(ex2["reserve_p02_5"]), "ex2_hi": thousands(ex2["reserve_p97_5"]),
+        "ex2_slow_from": slow[0], "ex2_slow_to": slow[-1],
+        "ex2_f1_est": f"{f1['dev_factor']:.3f}", "ex2_f1_real": f"{f1['realized_factor']:.3f}",
+        "ppauto_below": pct(lob["ppauto"]["share_below_95"]), "ppauto_above": pct(lob["ppauto"]["share_above_95"]),
+        "medmal_n": lob["medmal"]["triangles"], "prodliab_n": lob["prodliab"]["triangles"],
+        "sensitivity_table": sensitivity_table,
+        "data_sha_short": res["data_sha256"]["clrd2025"][:12],
+        "sql_quality": sql_block(
+            "The dbt model: data-quality rules",
+            "Each rule is a boolean column, so the funnel above is a set of counts over this table.",
+            ["intermediate/int_quality__triangle_rules.sql"]),
+        "sql_factors": sql_block(
+            "The dbt model: development factors and Mack's sigma",
+            "Volume-weighted factors, the variance parameter for each age, Mack's extrapolation for the last one, and the cumulative factor to ultimate as a window product.",
+            ["intermediate/int_reserving__development_factors.sql"]),
+        "sql_mack": sql_block(
+            "The dbt model: reserves and Mack standard errors",
+            "Per accident year, then per book with the covariance between years that share estimated factors.",
+            ["marts/reserving/fct_reserve_by_accident_year.sql", "marts/reserving/fct_reserve_estimate.sql"]),
+    }
+
+
+def payload(res: dict, books: list[dict]) -> dict:
+    lob_names = {r["lob"]: r["lob_name"] for r in res["backtest_by_lob"]}
+    return {
+        "funnel": res["quality_funnel"],
+        "byLob": res["backtest_by_lob"],
+        "pit": res["pit_deciles"],
+        "width": res["by_interval_width"],
+        "lobNames": lob_names,
+        # one compact row per book: id, company, lob, estimate, actual, lo, hi, cv, pit,
+        # and the warehouse's width rank, which orders the intervals chart
+        "books": [
+            [b["triangle_id"], b["company_name"], b["lob"],
+             # exported precision: small books (an estimate of 1.35) must not round to whole units
+             float(b["estimated_reserve"]), float(b["actual_reserve"]),
+             float(b["reserve_p02_5"]), float(b["reserve_p97_5"]),
+             round(float(b["mack_se"]) / float(b["estimated_reserve"]), 5), float(b["pit"]),
+             int(b["width_rank"])]
+            for b in books
+        ],
+        "examples": res["example_triangles"],
+        "valuationYear": res["valuation_year"],
+    }
+
+
+def fill(template: str, ctx: dict) -> str:
+    for k, v in ctx.items():
+        template = template.replace("[[" + k + "]]", str(v))
+    if "[[" in template:
+        start = template.index("[[")
+        raise KeyError(f"unfilled placeholder near: {template[start:start + 40]}")
+    return template
+
+
+def render() -> str:
+    res, books = load()
+    page = fill((ASSETS / "page.html").read_text(), context(res))
+    data_js = "window.CASE_DATA = " + json.dumps(payload(res, books), separators=(",", ":")) + ";"
+    page = page.replace("/*__STYLE__*/", (ASSETS / "style.css").read_text())
+    page = page.replace("/*__DATA__*/", data_js.replace("</", "<\\/"))
+    page = page.replace("/*__CHARTS__*/", (ASSETS / "charts.js").read_text())
+    return page
+
+
+def main() -> int:
+    page = render()
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(page)
+    (OUT.parent / ".nojekyll").touch()
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

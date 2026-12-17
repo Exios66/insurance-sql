@@ -18,6 +18,9 @@ select
     avg(case when pit > 0.975 then 1.0 else 0 end)              as share_above_95,
     avg(case when pit < 0.025 then 1.0 else 0 end)              as share_below_95,
     median(reserve_error_pct_of_premium)                        as median_error_pct_of_premium,
+    -- the same error as a share of the estimated reserve: premium is ten years of
+    -- premium, so a small share of it can still be a large share of the reserve
+    median(reserve_error_pct_of_reserve)                        as median_error_pct_of_reserve,
     median(mack_cv)                                             as median_mack_cv
 from scored
 group by rollup (lob)

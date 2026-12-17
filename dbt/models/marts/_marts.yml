@@ -27,7 +27,7 @@ models:
                 values: [10]
 
   - name: fct_reserve_backtest
-    description: Estimates at the valuation date scored against paid losses at development lag 10. One row per clean CAS triangle.
+    description: Estimates at the valuation date scored against paid losses at development lag 10. One row per estimable CAS book; is_scored marks the headline set.
     columns:
       - name: triangle_id
         data_tests:
@@ -39,10 +39,20 @@ models:
                 field: triangle_id
       - name: actual_ultimate
         data_tests: [not_null]
+      - name: has_complete_outcome
+        description: Every accident year has its lag-10 paid value, so the actual is not understated by a missing cell. Scoring only; estimation never reads these cells.
+        data_tests: [not_null]
       - name: pit
         description: Predicted probability that the reserve is at or below the actual outcome. Uniform on [0, 1] when calibrated.
         data_tests:
           - within_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: pit_normal
+        description: The same probability under a normal rather than a lognormal interval.
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: width_rank
+        description: Position of a scored book from the narrowest interval (1) to the widest, ties broken by triangle_id. NULL for books not scored. The width quarters, the bootstrap and the chart all read it.
+        data_tests: [unique]
 
   - name: mart_backtest__by_lob
     description: Interval coverage and error by line of business, plus an all-lines row (is_total).
@@ -52,6 +62,17 @@ models:
       - name: lob_name
         data_tests: [unique, not_null]
 
+  - name: mart_backtest__by_interval_width
+    description: Coverage by quarter of interval width (Mack CV), narrowest first.
+    columns:
+      - name: width_quartile
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+
   - name: mart_backtest__pit_deciles
     description: Calibration histogram of PIT values in ten bins.
     columns:
@@ -59,10 +80,17 @@ models:
         data_tests: [unique, not_null]
 
   - name: mart_backtest__sensitivity
-    description: Headline metrics on alternative subsets, to show the finding does not hinge on one filtering choice.
+    description: Headline metrics on alternative subsets and with a normal interval, to show the finding does not hinge on one filtering or modelling choice.
+    columns:
+      - name: check_order
+        data_tests: [unique, not_null]
+      - name: coverage_95
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
 
   - name: mart_quality__funnel
-    description: Triangles remaining after each successive data-quality rule.
+    description: Books remaining after each successive data-quality rule.
     columns:
       - name: step
         data_tests: [unique, not_null]

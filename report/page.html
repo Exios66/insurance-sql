@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger · Do actuarial reserve intervals mean what they say?</title>
+<meta name="description" content="Chain-ladder reserves and Mack intervals rebuilt in SQL for [[n_scored]] real US insurer books, then scored against what they actually paid nine years later: nominal 95% intervals captured [[cov95]] of outcomes.">
+<meta name="author" content="[[author]]">
+<meta name="theme-color" content="#f9f9f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0b" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger: do actuarial reserve intervals mean what they say?">
+<meta property="og:description" content="Across [[n_scored]] real insurer books, Mack's nominal 95% reserve intervals captured [[cov95]] of what was actually paid, and the most confident quarter only [[q1_cov95]].">
+<meta property="og:url" content="[[pages_url]]">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23257de0'/%3E%3Cpath d='M8 9h16M8 16h11M8 23h6' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="#top"><span class="brand-mark" aria-hidden="true"></span>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#question">Question</a><a href="#data">Data</a><a href="#chain-ladder">Chain-ladder</a><a href="#backtest">Backtest</a><a href="#meaning">What it means</a><a href="#built">How it's built</a><a href="#next">Next</a><a href="#glossary">Glossary</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+<p class="kicker">Case study · Insurance reserving · SQL</p>
+<h1>Do actuarial reserve intervals mean what they say?</h1>
+<p class="lede">At the end of [[valuation_year]], [[n_scored]] US insurer books still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of [[valuation_year]], I applied the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scored every interval against the outcome.</p>
+<p class="byline"><b>[[author]]</b> · Data: CAS Loss Reserve Database, Schedule P · <a href="#reproduce">Reproduce it</a></p>
+<p class="actions">
+  <a class="btn primary" href="[[repo]]">View the code</a>
+  <a class="btn" href="#backtest">Jump to the backtest</a>
+  <a class="btn" href="[[repo]]/tree/main/dbt/models">Browse the SQL</a>
+  <a class="btn" href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="strip" role="list">
+  <div class="tile" role="listitem"><div class="v">[[cov95]]</div><div class="k">of actual outcomes fell inside the nominal 95% intervals (95% CI [[cov95_lo]]–[[cov95_hi]])</div></div>
+  <div class="tile" role="listitem"><div class="v">[[cov50]]</div><div class="k">fell inside the nominal 50% intervals (95% CI [[cov50_lo]]–[[cov50_hi]])</div></div>
+  <div class="tile" role="listitem"><div class="v">[[q1_cov95]]</div><div class="k">95% coverage for the quarter of books with the narrowest intervals, against [[rest_cov95]] for the rest</div></div>
+  <div class="tile" role="listitem"><div class="v">[[med_err_res]]</div><div class="k">median error as a share of the reserve, all lines pooled. Within lines it ran both ways</div></div>
+</div>
+<div class="callout"><p><b>Real data, stated plainly.</b> These are insurers' own regulatory filings (NAIC Schedule P), aggregated by company, line of business and year, not individual claims. Every book is evaluated at the same date, so a shock shared by many insurers after [[valuation_year]] moves many results at once: the [[n_scored]] books are not [[n_scored]] independent trials. The confidence intervals on this page resample whole insurer groups ([[n_companies]] of them) rather than books, and are still a lower bound on the real uncertainty.</p></div>
+</section>
+
+<section class="glance" aria-labelledby="glance-h">
+  <h2 id="glance-h" class="glance-h">In 30 seconds</h2>
+  <div class="glance-grid">
+    <ul class="glance-list">
+      <li><b>Warehouse.</b> A dbt project on DuckDB: typed staging with an explicit valuation cut, data-quality rules stored as columns, and marts for reserves, the backtest and calibration.</li>
+      <li><b>Actuarial SQL.</b> Chain-ladder development factors and Mack (1993) standard errors, including the covariance between accident years, written as window functions and joins, not exported to Python.</li>
+      <li><b>Proof.</b> The SQL reproduces the published figures in Mack's paper exactly ([[genins_ultimate]] and [[genins_se]]) and matches the <code>chainladder</code> package on [[n_golden_books]] real books fitted independently.</li>
+      <li><b>Engineering.</b> Hash-pinned data, [[n_dbt_tests]] dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
+    </ul>
+    <ul class="chips" aria-label="Skills">
+      <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration · PIT</li><li>Backtesting</li><li>pytest golden tests</li>
+    </ul>
+  </div>
+</section>
+
+<h2 id="question"><span class="num">1</span>The question</h2>
+<p>When an insurer closes its books for the year, many accidents it covered have not finished paying out. Injury claims take years to settle, and some are not even reported yet. The <b>reserve</b> is the insurer's estimate of what it still owes on those past accidents. It is usually the largest number on the balance sheet, and regulators, auditors and investors all lean on it.</p>
+<p>The most common way to estimate it is the <b>chain-ladder</b> method: lay out how much has been paid for each accident year at each age, learn from older years how payments grow as they mature, and apply that growth to the younger years. In 1993 Thomas Mack showed how to attach a standard error to the chain-ladder estimate without assuming a distribution. That standard error is what turns a single number into an interval, such as "we are 95% sure the reserve is between X and Y."</p>
+<p>An interval is a promise. If an insurer's 95% intervals contain the outcome only three times in four, the company is carrying more risk than it thinks: capital set against a 1-in-20 bad outcome is really set against something far more likely. This page asks whether the promise holds, on real data where the outcome is known. It is the same question I ask of a classifier's confidence scores, applied to a method actuaries have used for decades.</p>
+
+<h2 id="data"><span class="num">2</span>The data</h2>
+<p>The <a href="https://www.casact.org/publications-research/research/research-resources/loss-reserving-data-pulled-naic-schedule-p">CAS Loss Reserve Database</a> (2025 edition) collects Schedule P, the part of every US property and casualty insurer's annual statement that reports losses by accident year and age. It covers accident years 1998 to 2007 across six lines of business, and each year is followed for ten years, to 2016. That last part is what makes a backtest possible: estimate with what was known on 31 December [[valuation_year]], then compare with what was actually paid.</p>
+<p>A <b>book</b> here means one insurer group in one line of business, laid out as a 10 × 10 triangle. Not every book in the database can be reserved sensibly, so each data-quality rule is a named column in the warehouse, and the funnel below shows what each one removes:</p>
+<figure>
+  <figcaption><b>From [[n_total]] books to [[n_scored]]</b><span>Books remaining after each data-quality rule. The rules are columns in <code>int_quality__triangle_rules</code>, so every excluded book can be listed with its reason.</span></figcaption>
+  <div data-chart="funnel"></div>
+</figure>
+<p>The biggest losses come from books that are not complete 10 × 10 squares, books with no premium in some year, and books with zero paid in a known cell, where chain-ladder's ratios are undefined. Premium is needed only as the denominator for error as a share of premium, so the [[n_premium_only]] books that fail that rule alone are still estimated, and the sensitivity check adds them back. One rule I tested and kept only as a diagnostic: cumulative paid is supposed to rise, but recoveries from salvage and subrogation can legitimately pull it down, so excluding books where it falls would throw away real behaviour. The <a href="#sensitivity">sensitivity check</a> shows the result barely moves either way.</p>
+[[sql_quality]]
+
+<h2 id="chain-ladder"><span class="num">3</span>Chain-ladder in SQL</h2>
+<p>Every book's estimate is computed in the warehouse. Link ratios pair each known cell with the next age of the same accident year; development factors are volume-weighted averages of those ratios; and the factor to ultimate is a running product, written as <code>exp(sum(ln f))</code> over a window so it runs on engines without a product aggregate. The two largest scored books by net premium are below, both private passenger auto. Switch between them: the method gave both a tight interval, and one outcome landed inside it while the other fell below.</p>
+<figure class="feature" id="triangle">
+  <figcaption><b>One book's triangle, and how its estimate turned out</b><span>Each row is an accident year, each column a year of development. Solid cells were known at the end of [[valuation_year]]; hatched cells were the future. Shade is the share of that accident year's final (tenth-year) paid amount. Hover a cell for the chain-ladder projection against what was actually paid.</span></figcaption>
+  <div data-chart="triangle"></div>
+</figure>
+<p>For <b>[[ex1_name]]</b>, the estimate was [[ex1_est]] thousand dollars with a 95% interval of [[ex1_lo]] to [[ex1_hi]]; the actual was [[ex1_act]], inside the interval. For <b>[[ex2_name]]</b>, the interval was just as tight, [[ex2_lo]] to [[ex2_hi]] around an estimate of [[ex2_est]], and the actual, [[ex2_act]], fell below its lower end. After [[valuation_year]] its payments grew more slowly than its own history implied, at every age from [[ex2_slow_from]] to [[ex2_slow_to]]: in the first step, for example, [[ex2_f1_real]] against the [[ex2_f1_est]] the older years had shown, and [[ex2_cells_high]] of its [[ex2_cells_future]] projected cells ran high. [[ex1_name]] drifted too, the other way: it developed slightly faster than its history, and [[ex1_cells_low]] of its [[ex1_cells_future]] projected cells ran low, but it stayed inside its interval. Chain-ladder assumes the future develops like the past, and Mack's standard error has no term for a pattern that drifts.</p>
+<p>Mack's standard error for each accident year adds two parts: <i>process</i> variance (the randomness in future payments) and <i>parameter</i> variance (the uncertainty in the estimated factors themselves). Because all accident years share the same estimated factors, their errors are correlated, and the total for a book adds a covariance term. The last factor rests on a single observation, so its variance is extrapolated with Mack's rule.</p>
+[[sql_factors]]
+[[sql_mack]]
+<p><b>Is the SQL right?</b> The worked example in Mack's paper, the Taylor–Ashe triangle, is loaded as a seed and flows through the same production models as the real data. A dbt test fails the build unless it reproduces the paper's total ultimate of [[genins_ultimate]] and standard error of [[genins_se]]; a pytest test matches every accident year against the <code>chainladder</code> package; and [[n_golden_books]] real books, fitted by <code>chainladder</code> straight from the raw file with no SQL in the path, agree to within a relative 10<sup>−9</sup> on ultimates and 10<sup>−6</sup> on standard errors.</p>
+
+<h2 id="backtest"><span class="num">4</span>The backtest</h2>
+<p>To turn Mack's estimate and standard error into an interval, the standard choice is a lognormal with the same mean and standard deviation. For each book, the <b>probability integral transform</b> (PIT) records where the actual outcome landed in that predicted distribution: 0.5 is the median, 0.99 means the outcome was higher than 99% of what the model thought possible. If the intervals are honest, PIT values are spread evenly between 0 and 1, and a 95% interval catches 95% of them.</p>
+<figure class="feature">
+  <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Grey bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are orange rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
+  <div data-chart="intervals"></div>
+</figure>
+<p>Across all [[n_scored]] books, the 95% intervals caught [[cov95]] of outcomes, with a 95% confidence interval of [[cov95_lo]] to [[cov95_hi]] from resampling whole insurer groups. [[above95]] were above the interval and [[below95]] below, against 2.5% on each side for an honest interval. Pooled across lines, the middle was close: the median error was [[med_err_res]] of the estimated reserve. That is an average of opposite errors, though, as the lines below show. The clear problem is the width.</p>
+<p>It is sharpest where the method was most sure of itself. The quarter of books with the narrowest intervals (coefficient of variation up to [[q1_max_cv]]) covered only [[q1_cov95]], against [[rest_cov95]] for the other three quarters together; resampling insurer groups puts that gap between [[gap_lo]] and [[gap_hi]] points. Beyond the narrowest quarter there is no steady gradient: the wider quarters covered [[q2_cov95]], [[q3_cov95]] and [[q4_cov95]].</p>
+<figure>
+  <figcaption><b>The calibration picture</b><span>How many books' outcomes landed in each tenth of their predicted distribution. Calibrated intervals would give about [[pit_expected]] books per bar; instead the outcomes pile up in the tails.</span></figcaption>
+  <div data-chart="pit"></div>
+</figure>
+<figure>
+  <figcaption><b>Every line of business falls short</b><span>Share of actual outcomes inside each interval, by line. The vertical line marks the share an honest interval promises. Books per line in brackets.</span></figcaption>
+  <div data-chart="coverage"></div>
+</figure>
+<p>No line reaches its promise. The shortfall is not one line's problem, though the direction differs: in private passenger auto, misses fell mostly <i>below</i> the interval ([[ppauto_below]] below, [[ppauto_above]] above), meaning the method over-reserved, while in commercial auto, other liability and workers' compensation they fell mostly above, meaning it under-reserved. The central estimate was off within lines too: the median estimate fell [[comauto_err]] short of the outcome in commercial auto and ran [[ppauto_err]] over in private passenger auto, which is why the pooled median looks close. The two small lines, medical malpractice ([[medmal_n]] books) and product liability ([[prodliab_n]]), are too small to read on their own.</p>
+<h3 id="sensitivity">Does it depend on how the data was filtered?</h3>
+<p>The same coverage on different subsets of books, and with a normal instead of a lognormal interval. A lognormal cannot go to zero or below, so the [[n_nonpos]] books whose reserve ran out entirely are certain misses under it; a normal interval can cover them. No choice comes close to 95%.</p>
+[[sensitivity_table]]
+
+<h2 id="meaning"><span class="num">5</span>What it means</h2>
+<ul>
+  <li><b>The intervals were too narrow, and the centre was only right on average.</b> A reserving team that relied on Mack intervals for capital or for a range in an actuarial opinion would have been overconfident here, most of all on the books with the narrowest intervals. Pooled, the median estimate was close; within a line, it could be several percent off in a consistent direction.</li>
+  <li><b>A likely reason.</b> Mack's standard error measures noise around a <i>stable</i> development pattern. It has no term for the pattern itself shifting: changes in claims handling, settlement speed, legal environment or inflation move every accident year together. When a book's noise is small, a shared risk like that is a larger share of its true uncertainty, which is consistent with the narrowest quarter missing most. This backtest shows the pattern; it does not prove the cause.</li>
+  <li><b>Not a new finding, and that is the point.</b> Meyers (2015) ran retrospective tests on the earlier edition of this database (accident years 1988 to 1997), the Mack model on incurred losses and a bootstrap model on paid losses, and found that neither model's predictive distributions matched the outcomes. This is a replication of that kind of test on the 1998 to 2007 edition, with paid losses and Mack's model, written in SQL.</li>
+  <li><b>What I'd do in practice.</b> Treat Mack intervals as a lower bound, widen them with a calendar-year or model-uncertainty margin calibrated on backtests like this one, and check the method on incurred losses and with premium-anchored methods such as Bornhuetter–Ferguson, which are next on the list.</li>
+  <li><b>Limits.</b> One valuation date, aggregated data, paid losses only, and a lognormal shape for the interval. The confidence intervals resample insurer groups, but a shock shared by a whole line, or by every book (all [[n_scored]] share 2008 to 2016, with a financial crisis in it), is not in them, so the real uncertainty is wider. The outcome is paid by the tenth year, not the true ultimate, for both estimate and actual. And the CAS assembled each book's history from several years of filings and chose which companies to include; if that choice used later filings, the [[valuation_year]] view here is cleaner than what an actuary saw at the time.</li>
+</ul>
+
+<h2 id="built"><span class="num">6</span>How it's built</h2>
+<p>Everything above comes from one dbt project on DuckDB. Data flows from the raw file to staging (typed, renamed, one row per cell), to intermediate models (quality rules, the estimation input, link ratios, development factors), to marts (reserves by accident year and by book, the backtest, and the summaries charted here). The Python around it only fetches the data, exports the marts to <code>results.json</code>, and writes this page.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
+  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <tbody>
+    <tr><td>Mack (1993) reproduced</td><td>The paper's worked example, run through the production models, gives [[genins_ultimate]] and [[genins_se]].</td></tr>
+    <tr><td>[[n_golden_books]] real books vs <code>chainladder</code></td><td>Partitioning, the valuation cut and the covariance terms are right on real data, not only on the textbook case.</td></tr>
+    <tr><td>No look-ahead</td><td>A dbt test fails if any cell after [[valuation_year]] reaches the estimation models.</td></tr>
+    <tr><td>dbt unit tests</td><td>Development factors are volume-weighted, not a simple average of link ratios. The quality rules reject duplicated or missing cells, and the paid-decrease flag never counts a cell after [[valuation_year]].</td></tr>
+    <tr><td>Clustered uncertainty</td><td>Coverage is reported with a confidence interval from resampling whole insurer groups, with a fixed seed, so it is reproducible.</td></tr>
+    <tr><td>Statistical functions</td><td>The SQL normal CDF is within 2 × 10<sup>−7</sup> of a reference; the lognormal CDF matches SciPy.</td></tr>
+    <tr><td>[[n_dbt_tests]] dbt tests</td><td>Grain uniqueness, relationships, accepted values and ranges at every layer.</td></tr>
+    <tr><td>Results are current</td><td>The committed <code>results.json</code>, the README and this page must match the pipeline, or the build fails.</td></tr>
+    <tr><td>Pinned data</td><td>The raw file must match SHA-256 <code>[[data_sha_short]]…</code>, or nothing runs.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="next"><span class="num">7</span>What's next</h2>
+<ul>
+  <li><b>Other methods on the same backtest:</b> incurred chain-ladder, Bornhuetter–Ferguson, Cape Cod and a bootstrap, to see whether any interval keeps its promise.</li>
+  <li><b>Pricing marts</b> on real French motor policies, as a separate case: frequency and severity by rating factor, credibility, Lorenz curves and minimum-bias relativities in SQL.</li>
+  <li><b>SQL patterns that need transaction-level data</b>, such as slowly changing dimensions, as-of joins, and gaps and islands, shown as worked examples on a small synthetic ledger and kept apart from the findings here.</li>
+  <li><b>An in-browser SQL console</b> (DuckDB-WASM) to run every query on this page yourself.</li>
+</ul>
+
+<h2 id="glossary" class="appendix">Glossary</h2>
+<dl class="glossary">
+  <dt>Reserve</dt><dd>What an insurer expects still to pay on accidents that have already happened.</dd>
+  <dt>Accident year</dt><dd>The year an accident happened. Payments for it can continue for many years after.</dd>
+  <dt>Development (age, lag)</dt><dd>How many years have passed since the accident year began. Year 1 is the accident year itself.</dd>
+  <dt>Triangle</dt><dd>Cumulative paid losses laid out by accident year and age. At any date only the upper-left half is known.</dd>
+  <dt>Link ratio, development factor</dt><dd>How much cumulative paid grows from one age to the next. A development factor is the volume-weighted average of link ratios across accident years.</dd>
+  <dt>Ultimate</dt><dd>The total that will eventually be paid for an accident year. Ultimate minus paid to date is the reserve. Here it is measured as paid by the tenth year of development, for both the estimate and the outcome.</dd>
+  <dt>Mack standard error</dt><dd>Thomas Mack's (1993) distribution-free standard error for a chain-ladder reserve, combining process and parameter variance.</dd>
+  <dt>Coefficient of variation</dt><dd>Standard error divided by the estimate: how wide the interval is relative to the reserve.</dd>
+  <dt>PIT</dt><dd>Probability integral transform: the predicted probability that the reserve is at or below the actual outcome. Uniform between 0 and 1 when intervals are calibrated.</dd>
+  <dt>Coverage</dt><dd>The share of actual outcomes that fall inside an interval. A 95% interval should have 95% coverage.</dd>
+  <dt>Schedule P</dt><dd>The part of a US insurer's annual statutory statement that reports losses and premiums by accident year and line of business.</dd>
+</dl>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>Every number on this page comes from one command. It downloads the data and checks its hash, builds and tests the warehouse, and runs the golden tests, in under a minute.</p>
+<pre class="repro"><code>git clone [[repo]]
+cd insurance-sql
+uv sync
+make all       # data, warehouse, tests
+make report    # rebuilds this page from results/results.json</code></pre>
+<p class="chart-note">Data SHA-256 <code>[[data_sha_short]]…</code> · valuation date 31 December [[valuation_year]] · amounts in thousands of US dollars, as reported in Schedule P · per-book results in <a href="[[repo]]/blob/main/results/backtest_by_triangle.csv">results/backtest_by_triangle.csv</a>.</p>
+</main>
+<footer>
+  <p class="foot-author"><b>[[author]]</b> · <a href="[[portfolio_url]]">Portfolio</a> · <a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a> · <a href="#top">Back to top ↑</a></p>
+  <p><a href="[[repo]]">Code and reproducible pipeline</a> · <a href="[[repo]]/blob/main/DESIGN.md">Design document</a></p>
+  <p>Data: Casualty Actuarial Society, Loss Reserve Database (Schedule P), 2025 edition, as distributed with the <a href="https://github.com/casact/chainladder-python">chainladder</a> package. Method: T. Mack, "Distribution-free calculation of the standard error of chain ladder reserve estimates," <i>ASTIN Bulletin</i> 23(2), 1993. Earlier test on this database: G. Meyers, <i>Stochastic Loss Reserving Using Bayesian MCMC Models</i>, CAS Monograph Series No. 1, 2015. Every number on this page is generated by the pipeline in the repository.</p>
+</footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+version: 2
+
+unit_tests:
+  - name: backtest_scores_only_books_with_every_outcome
+    description: >
+      Two books with development_lags = 2 and identical estimates. "full" has both
+      accident years' lag-2 paid values; "gap" is missing one, which SUM would skip,
+      understating the actual. Only "full" may be scored, under either set.
+    model: fct_reserve_backtest
+    overrides:
+      vars:
+        development_lags: 2
+    given:
+      - input: ref('stg_cas__triangle_cells')
+        rows:
+          - {triangle_id: full, company_code: 1, company_name: A, lob: ppauto, accident_year: 2006, dev_lag: 1, premium_net: 10, paid_cumulative: 5}
+          - {triangle_id: full, company_code: 1, company_name: A, lob: ppauto, accident_year: 2006, dev_lag: 2, premium_net: 10, paid_cumulative: 7}
+          - {triangle_id: full, company_code: 1, company_name: A, lob: ppauto, accident_year: 2007, dev_lag: 1, premium_net: 10, paid_cumulative: 6}
+          - {triangle_id: full, company_code: 1, company_name: A, lob: ppauto, accident_year: 2007, dev_lag: 2, premium_net: 10, paid_cumulative: 8}
+          - {triangle_id: gap, company_code: 2, company_name: B, lob: ppauto, accident_year: 2006, dev_lag: 1, premium_net: 10, paid_cumulative: 5}
+          - {triangle_id: gap, company_code: 2, company_name: B, lob: ppauto, accident_year: 2006, dev_lag: 2, premium_net: 10, paid_cumulative: 7}
+          - {triangle_id: gap, company_code: 2, company_name: B, lob: ppauto, accident_year: 2007, dev_lag: 1, premium_net: 10, paid_cumulative: 6}
+          - {triangle_id: gap, company_code: 2, company_name: B, lob: ppauto, accident_year: 2007, dev_lag: 2, premium_net: 10, paid_cumulative: null}
+      - input: ref('fct_reserve_estimate')
+        rows:
+          - {triangle_id: full, triangle_source: cas, paid_to_date: 13, ultimate: 16, reserve: 3, mack_se: 1, mack_cv: 0.333333}
+          - {triangle_id: gap, triangle_source: cas, paid_to_date: 13, ultimate: 16, reserve: 3, mack_se: 1, mack_cv: 0.333333}
+      - input: ref('int_quality__triangle_rules')
+        rows:
+          - {triangle_id: full, flag_mostly_monotone_paid: true, passes_quality: true}
+          - {triangle_id: gap, flag_mostly_monotone_paid: true, passes_quality: true}
+    expect:
+      rows:
+        # gap's actual would read -6 rather than its true value: it must not be scored
+        - {triangle_id: full, actual_reserve: 2, has_complete_outcome: true, is_scorable: true, is_scored: true}
+        - {triangle_id: gap, actual_reserve: -6, has_complete_outcome: false, is_scorable: false, is_scored: false}
