@@ -52,6 +52,17 @@ models:
       - name: lob_name
         data_tests: [unique, not_null]
 
+  - name: mart_backtest__by_interval_width
+    description: Coverage by quarter of interval width (Mack CV), narrowest first.
+    columns:
+      - name: width_quartile
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+
   - name: mart_backtest__pit_deciles
     description: Calibration histogram of PIT values in ten bins.
     columns:

@@ -1,0 +1,437 @@
+/* Loss Ledger report charts: vanilla SVG, theme tokens from CSS custom properties.
+   Helpers (frame, scales, tooltip, table view, nav, theme toggle) are shared with the
+   Telematics Risk Model report. Every chart has a hover layer and a table view. */
+(function () {
+  "use strict";
+  const D = window.CASE_DATA;
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
+  const pct = (v, d = 0) => (v == null ? "–" : (100 * v).toFixed(d) + "%");
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, cls, anchor) {
+    const t = el("text", { x, y, class: cls || "tick", "text-anchor": anchor || "start" }, parent);
+    t.textContent = s;
+    return t;
+  }
+  function linear(d0, d1, r0, r1) {
+    const f = (v) => r0 + ((v - d0) / (d1 - d0)) * (r1 - r0);
+    f.inv = (p) => d0 + ((p - r0) / (r1 - r0)) * (d1 - d0);
+    return f;
+  }
+  function logScale(d0, d1, r0, r1) {
+    const a = Math.log(d0), b = Math.log(d1);
+    const f = (v) => r0 + ((Math.log(Math.max(v, d0 * 1e-3)) - a) / (b - a)) * (r1 - r0);
+    return f;
+  }
+  function niceTicks(lo, hi, n) {
+    const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / n)));
+    const err = ((hi - lo) / n) / step;
+    const m = err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+    const s = m * step, out = [];
+    for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) out.push(+v.toFixed(10));
+    return out;
+  }
+  function logTicks(lo, hi) {
+    const out = [], mults = Math.log10(hi / lo) > 2.2 ? [1] : Math.log10(hi / lo) > 1.2 ? [1, 3] : [1, 2, 5];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+      for (const m of mults) { const v = m * Math.pow(10, e); if (v >= lo * 0.999 && v <= hi * 1.001) out.push(v); }
+    return out;
+  }
+  const narrowHost = (host) => host.getBoundingClientRect().width < 560;
+  const short = (v) => (v >= 1 ? +v.toFixed(2) + "" : +v.toPrecision(2) + "");
+
+  /* ---------- frame: svg with plot area, gridlines and axes ---------- */
+  function frame(host, opts) {
+    const W0 = opts.width || 720, H0 = opts.height || 360;
+    const W = Math.max(260, Math.round(host.getBoundingClientRect().width) || W0);
+    const H = opts.fixedH || W >= W0 ? H0 : Math.round(Math.max(opts.minH || 220, H0 * Math.min(1, (W / W0) * 1.35)));
+    const m = Object.assign({ t: 12, r: 16, b: 44, l: 56 }, opts.margin || {});
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+                            "aria-label": opts.aria || "" }, host);
+    const g = el("g", {}, svg);
+    const px = [m.l, W - m.r], py = [H - m.b, m.t];
+    const x = opts.xlog ? logScale(opts.x[0], opts.x[1], px[0], px[1]) : linear(opts.x[0], opts.x[1], px[0], px[1]);
+    const y = opts.ylog ? logScale(opts.y[0], opts.y[1], py[0], py[1]) : linear(opts.y[0], opts.y[1], py[0], py[1]);
+    const grid = el("g", {}, g);
+    const yt = opts.yticks || (opts.ylog ? logTicks(opts.y[0], opts.y[1]) : niceTicks(opts.y[0], opts.y[1], 5));
+    for (const v of yt) {
+      el("line", { x1: px[0], x2: px[1], y1: y(v), y2: y(v), class: "grid" }, grid);
+      text(grid, px[0] - 8, y(v) + 4, opts.yfmt ? opts.yfmt(v) : short(v), "tick", "end");
+    }
+    if (opts.xticks) for (const [v, s] of opts.xticks) text(grid, x(v), py[0] + 18, s, "tick", "middle");
+    el("line", { x1: px[0], x2: px[1], y1: py[0], y2: py[0], class: "axis" }, grid);
+    if (opts.xlabel) text(g, (px[0] + px[1]) / 2, H - 6, opts.xlabel, "axis-label", "middle");
+    if (opts.ylabel) {
+      const t = text(g, 0, 0, opts.ylabel, "axis-label", "middle");
+      t.setAttribute("transform", `translate(12 ${(py[0] + py[1]) / 2}) rotate(-90)`);
+    }
+    return { svg, g, x, y, px, py, W, H };
+  }
+
+  /* ---------- tooltip ---------- */
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.setAttribute("role", "status");
+  document.body.appendChild(tip);
+  function showTip(evt, html) {
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    const r = tip.getBoundingClientRect();
+    let x = evt.clientX + 14, y = evt.clientY + 14;
+    if (x + r.width > window.innerWidth - 8) x = evt.clientX - r.width - 14;
+    if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function hoverTarget(parent, attrs, html) {
+    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
+    t.removeAttribute("tag");
+    t.addEventListener("mousemove", (e) => showTip(e, html()));
+    t.addEventListener("mouseleave", hideTip);
+    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
+      showTip({ clientX: b.right, clientY: b.top }, html()); });
+    t.addEventListener("blur", hideTip);
+    return t;
+  }
+
+  /* ---------- table view ---------- */
+  function table(host, head, rows, caption) {
+    const det = document.createElement("details");
+    det.className = "table-view";
+    det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
+    const tbl = document.createElement("table");
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+      rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
+    /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
+    const box = document.createElement("div");
+    box.className = "table-scroll";
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    const title = host.closest("figure")?.querySelector("figcaption b")?.textContent;
+    box.setAttribute("aria-label", [title || "Chart", caption || "data table"].join(": "));
+    box.appendChild(tbl);
+    det.appendChild(box);
+    host.appendChild(det);
+  }
+  function legend(host, items) {
+    const div = document.createElement("div");
+    div.className = "legend";
+    div.innerHTML = items.map(([cls, s, kind]) =>
+      `<span><i class="key ${kind || "line"} ${cls}"></i>${s}</span>`).join("");
+    host.appendChild(div);
+  }
+  function line(g, pts, cls) {
+    return el("path", { d: "M" + pts.map((p) => p.join(",")).join("L"), class: "line " + cls }, g);
+  }
+  function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
+  function crosshair(f, xs, fn) {
+    /* nearest-x crosshair over the whole plot area */
+    const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
+    v.style.display = "none";
+    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit" }, f.svg);
+    r.addEventListener("mousemove", (e) => {
+      const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
+      let best = 0;
+      xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
+      v.setAttribute("x1", f.x(xs[best])); v.setAttribute("x2", f.x(xs[best])); v.style.display = "";
+      showTip(e, fn(best));
+    });
+    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
+  }
+
+
+  function roundedTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+
+  /* ================= Chart 2: Lorenz curves ================= */
+
+  const thou = (v) => Math.round(v).toLocaleString("en-US");
+  const SHORT = { comauto: "Commercial auto", medmal: "Medical malpractice", othliab: "Other liability",
+    ppauto: "Private passenger auto", prodliab: "Product liability", wkcomp: "Workers' comp", all: "All lines" };
+  function roundedRight(x, y, w, h, r) {
+    r = Math.min(r, w, h / 2);
+    return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+  }
+  function stat(parent, value, label, cls) {
+    const d = document.createElement("div"); d.className = "stat";
+    d.innerHTML = `<div class="stat-v ${cls || ""}">${value}</div><div class="stat-k">${label}</div>`;
+    parent.appendChild(d);
+  }
+
+  /* ================= Funnel: books left after each quality rule ================= */
+  /* rules after the first read as continuations ("and positive ..."): show them as "+ positive ..." */
+  const ruleLabel = (rule) => rule.startsWith("and ") ? "+ " + rule.slice(4) : rule;
+  function funnel(host) {
+    const rows = D.funnel, max = rows[0].triangles;
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    const rowH = 50, padR = 96, H = rows.length * rowH + 8;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Books remaining after each data-quality rule" }, host);
+    const x = linear(0, max, 0, W - padR);
+    rows.forEach((r, i) => {
+      const y = i * rowH + 4, prev = i ? rows[i - 1].triangles : null;
+      text(svg, 0, y + 14, ruleLabel(r.rule), "tick");
+      el("path", { d: roundedRight(0, y + 22, Math.max(2, x(r.triangles)), 16, 4), class: "bar s1" }, svg);
+      const t = text(svg, x(r.triangles) + 8, y + 35, String(r.triangles), "direct");
+      if (prev != null) {
+        const s = el("tspan", { class: "tick", dx: 6 }, t);
+        s.textContent = `−${prev - r.triangles}`;
+      }
+      hoverTarget(svg, { x: 0, y, width: W, height: rowH - 4 }, () =>
+        `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
+        (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
+    });
+    table(host, ["Step", "Rule", "Books remaining", "Removed"],
+      rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
+  }
+
+  /* ================= Triangle: one book, known vs future, projection vs actual ================= */
+  function triangle(host) {
+    const books = D.examples, VY = D.valuationYear;
+    let current = 0;
+    const ctl = document.createElement("div"); ctl.className = "controls";
+    ctl.innerHTML = `<span class="ctl-label">Book</span>` + books.map((b, i) =>
+      `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${b.company_name}</button>`).join("");
+    host.appendChild(ctl);
+    legend(host, [["seq", `Known at the end of ${VY}`, "seq"], ["", "In the future (hatched)", "hatch"]]);
+    const area = document.createElement("div"); host.appendChild(area);
+    const scale = document.createElement("div"); scale.className = "scale-legend";
+    scale.innerHTML = `Share of the accident year's final paid <span>0%</span><span class="ramp"></span><span>100%</span>`;
+    host.appendChild(scale);
+    const verdict = document.createElement("div"); verdict.className = "verdict"; host.appendChild(verdict);
+    const tableHost = document.createElement("div"); host.appendChild(tableHost);
+    const live = document.createElement("p"); live.className = "sr-only"; live.setAttribute("aria-live", "polite");
+    host.appendChild(live);
+
+    function draw() {
+      const b = books[current];
+      area.innerHTML = ""; verdict.innerHTML = ""; tableHost.innerHTML = "";
+      const W = Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
+      const narrow = W < 560, left = narrow ? 40 : 52, top = 22;
+      const cs = Math.min(44, Math.floor((W - left - 4) / 10)), H = top + cs * 10 + 6;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Paid-loss triangle for ${b.company_name}, known and future cells` }, area);
+      const uid = "hatch" + current;
+      const defs = el("defs", {}, svg);
+      const pat = el("pattern", { id: uid, width: 6, height: 6, patternUnits: "userSpaceOnUse",
+        patternTransform: "rotate(45)" }, defs);
+      el("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "hatch-line" }, pat);
+      const years = [...new Set(b.cells.map((c) => c.accident_year))].sort();
+      const final = {};
+      b.cells.forEach((c) => { if (c.dev_lag === 10) final[c.accident_year] = c.actual_paid; });
+      for (let k = 1; k <= 10; k++)
+        text(svg, left + (k - 0.5) * cs, 14, narrow ? String(k) : (k === 1 ? "Yr 1" : String(k)), "tick small", "middle");
+      years.forEach((ay, r) => text(svg, left - 6, top + (r + 0.5) * cs + 4, narrow ? "’" + String(ay).slice(2) : ay, "tick small", "end"));
+      b.cells.forEach((c) => {
+        const r = years.indexOf(c.accident_year), x = left + (c.dev_lag - 1) * cs, y = top + r * cs;
+        const v = Math.max(0, Math.min(1, c.actual_paid / final[c.accident_year]));
+        const rect = el("rect", { x, y, width: cs, height: cs, rx: 3, class: "cell seq" }, svg);
+        rect.style.setProperty("--v", v.toFixed(3));
+        if (!c.is_known) el("rect", { x: x + 1, y: y + 1, width: cs - 2, height: cs - 2, rx: 3, fill: `url(#${uid})` }, svg);
+        hoverTarget(svg, { x, y, width: cs, height: cs }, () => {
+          const head = `<b>Accident year ${c.accident_year}, development year ${c.dev_lag}</b><br>`;
+          if (c.is_known) return head + `Known: ${thou(c.actual_paid)} paid to date`;
+          const diff = c.projected_paid / c.actual_paid - 1;
+          return head + `Chain-ladder projection: ${thou(c.projected_paid)}<br>Actually paid: ${thou(c.actual_paid)}` +
+            `<br>Projection ${diff >= 0 ? "high" : "low"} by ${Math.abs(100 * diff).toFixed(1)}%`;
+        });
+      });
+      /* the valuation diagonal: a staircase between known and future cells */
+      let d = `M${left + 10 * cs},${top}`;
+      years.forEach((ay, r) => {
+        const known = Math.min(10, VY - ay + 1), xk = left + known * cs;
+        d += `H${xk}V${top + (r + 1) * cs}`;
+      });
+      el("path", { d, class: "refline", fill: "none" }, svg);
+
+      const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
+      const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
+      stat(verdict, thou(b.estimated_reserve), `Estimated reserve, ${VY} ($000)`);
+      stat(verdict, `${thou(b.reserve_p02_5)}–${thou(b.reserve_p97_5)}`, "95% interval (Mack, lognormal)");
+      stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
+      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)} · coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
+        inside ? "hit-ok" : "miss");
+      table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
+        b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),
+          f.realized_factor == null ? "–" : f.realized_factor.toFixed(4),
+          f.realized_factor == null ? "–" : (f.realized_factor - f.dev_factor >= 0 ? "+" : "−") +
+            Math.abs(f.realized_factor - f.dev_factor).toFixed(4)]),
+        `${b.company_name}, development factors estimated in ${VY} and realized afterwards`);
+      live.textContent = `Showing ${b.company_name}. Actual outcome ${where.toLowerCase()} the 95% interval.`;
+    }
+    ctl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button"); if (!btn) return;
+      current = +btn.dataset.i;
+      ctl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === btn)));
+      draw();
+    });
+    draw();
+  }
+
+  /* ================= Intervals: every book, sorted by interval width ================= */
+  function intervals(host) {
+    const books = D.books.map((b) => ({ id: b[0], name: b[1], lob: b[2], est: b[3], act: b[4], lo: b[5], hi: b[6],
+      cv: b[7], pit: b[8] })).sort((a, b) => a.cv - b.cv || (a.id < b.id ? -1 : 1));
+    const n = books.length, Y0 = 0.1, Y1 = 10;
+    const clamp = (v) => Math.max(Y0, Math.min(Y1, v));
+    legend(host, [["in", "Actual, inside its 95% interval", "dot"], ["out", "Actual, outside", "ring"],
+      ["", "95% interval", "line"]]);
+    host.querySelector(".legend .key.dot.in").style.background = "var(--s1)";
+    host.querySelector(".legend .key.line").style.background = "var(--axis)";
+    const f = frame(host, { width: 760, height: 400, minH: 300, x: [-2, n + 1], y: [Y0, Y1], ylog: true,
+      yticks: [0.1, 0.2, 0.5, 1, 2, 5, 10], yfmt: (v) => v + "×", margin: { t: 44, l: 52, b: 34 },
+      ylabel: "Actual ÷ estimate", xlabel: host.getBoundingClientRect().width < 560 ? "Books: narrowest interval → widest" : "Books, from the narrowest interval to the widest",
+      aria: "Actual reserve against the 95% interval for every book, sorted by interval width" });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(1), y2: f.y(1), class: "refline" }, f.g);
+    const narrow = f.W < 560;
+    /* quarters by interval width, labelled with their coverage */
+    const q = Math.ceil(n / 4);
+    D.width.forEach((w, i) => {
+      const a = i * q, b = Math.min(n, (i + 1) * q) - 1, xm = (f.x(a) + f.x(b)) / 2;
+      if (i) el("line", { x1: f.x(a - 0.5), x2: f.x(a - 0.5), y1: f.py[1] - 40, y2: f.py[0], class: "band-sep" }, f.g);
+      text(f.g, xm, f.py[1] - 26, narrow ? pct(w.coverage_95) : `${pct(w.coverage_95)} inside`, "band-label", "middle");
+      text(f.g, xm, f.py[1] - 11, narrow ? (i === 3 ? "widest" : `CV ≤${pct(w.max_mack_cv)}`) : (i === 0 ? "narrowest quarter" : i === 3 ? "widest quarter" : `quarter ${i + 1}`), "band-sub", "middle");
+    });
+    const ints = el("g", {}, f.g), marks = el("g", {}, f.g);
+    let off = 0;
+    books.forEach((b, i) => {
+      const x = f.x(i), inside = b.pit >= 0.025 && b.pit <= 0.975;
+      el("line", { x1: x, x2: x, y1: f.y(clamp(b.lo / b.est)), y2: f.y(clamp(b.hi / b.est)),
+        class: "interval" + (inside ? "" : " miss") }, ints);
+      const r = b.act / b.est, rc = clamp(r);
+      if (r !== rc || r <= 0) off++;
+      if (r !== rc || r <= 0) {
+        const y = f.y(rc), s = rc === Y1 ? -1 : 1;
+        el("path", { d: `M${x - 3.5},${y}L${x + 3.5},${y}L${x},${y - 6 * s}Z`, class: "edge" }, marks);
+      } else if (inside) el("circle", { cx: x, cy: f.y(r), r: narrow ? 1.6 : 2.2, class: "dot in" }, marks);
+      else el("circle", { cx: x, cy: f.y(r), r: narrow ? 2.2 : 3, class: "ring out" }, marks);
+    });
+    text(f.g, f.px[1], f.y(1) - 6, "estimate", "ref-label halo", "end");
+    crosshair(f, books.map((_, i) => i), (i) => {
+      const b = books[i], inside = b.pit >= 0.025 && b.pit <= 0.975;
+      return `<b>${b.name}</b><br>${SHORT[b.lob]}<br>Estimate ${thou(b.est)} · interval ${thou(b.lo)}–${thou(b.hi)}` +
+        `<br>Actual ${thou(b.act)} · ${inside ? "inside" : (b.pit < 0.025 ? "below" : "above")} · PIT ${b.pit.toFixed(2)}` +
+        `<br>Coefficient of variation ${(100 * b.cv).toFixed(1)}%`;
+    });
+    const note = document.createElement("p"); note.className = "chart-note";
+    note.textContent = `${off} books whose actual reserve was outside 0.1× to 10× the estimate (including zero or negative, when recoveries exceeded payments) are drawn as triangles at the edge.`;
+    host.appendChild(note);
+    table(host, ["Quarter by interval width", "Books", "CV range", "In 95% interval", "In 50% interval", "Above", "Below"],
+      D.width.map((w) => [w.width_quartile, w.triangles, `${pct(w.min_mack_cv, 1)}–${pct(w.max_mack_cv, 1)}`,
+        pct(w.coverage_95), pct(w.coverage_50), pct(w.share_above_95), pct(w.share_below_95)]),
+      "coverage by quarter of interval width; per-book results are in results/backtest_by_triangle.csv");
+  }
+
+  /* ================= PIT histogram ================= */
+  function pit(host) {
+    const rows = D.pit, total = rows.reduce((s, r) => s + r.triangles, 0), expect = total / rows.length;
+    const ymax = Math.max(...rows.map((r) => r.triangles)) * 1.12;
+    const f = frame(host, { width: 720, height: 300, minH: 240, x: [-0.5, 9.5], y: [0, ymax],
+      xticks: Array.from({ length: 11 }, (_, i) => [i - 0.5, f2(i / 10)]), margin: { b: 44, l: 48, r: 20 },
+      ylabel: "Books", xlabel: "Where the actual landed in the predicted distribution (PIT)",
+      aria: "Histogram of PIT values in ten bins against a flat calibrated reference" });
+    function f2(v) { return v.toFixed(1); }
+    const bw = (f.x(1) - f.x(0)) - 4;
+    rows.forEach((r, i) => {
+      const x0 = f.x(i) - bw / 2, y0 = f.y(r.triangles);
+      el("path", { d: roundedTop(x0, y0, bw, f.py[0] - y0, 4), class: "bar s1" }, f.g);
+      hoverTarget(f.g, { x: x0 - 2, y: f.py[1], width: bw + 4, height: f.py[0] - f.py[1] }, () =>
+        `<b>PIT ${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}</b><br>${r.triangles} books` +
+        `<br>${Math.round(expect)} expected if calibrated`);
+    });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
+    text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    table(host, ["PIT range", "Books", "Expected if calibrated"],
+      rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
+  }
+
+  /* ================= Coverage by line: two dot-plot panels ================= */
+  function coverage(host) {
+    const lines = D.byLob.filter((r) => r.lob !== "all").sort((a, b) => b.coverage_95 - a.coverage_95);
+    const rows = [...lines, D.byLob.find((r) => r.lob === "all")];
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 30, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by line of business` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH, total = r.lob === "all";
+        if (total) el("line", { x1: 0, x2: W, y1: y - rowH / 2, y2: y - rowH / 2, class: "axis" }, svg);
+        const t = text(svg, labelW - 10, y + 4, `${SHORT[r.lob]} (${r.triangles})`, total ? "direct" : "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: total ? 6 : 4.5, class: "dot " + (total ? "total" : "s1") }, svg);
+        if (total) text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.lobNames[r.lob]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval`);
+      });
+    });
+    table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of premium"],
+      rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), (100 * r.median_error_pct_of_premium).toFixed(1) + "%"]));
+  }
+
+  const charts = { funnel, triangle, intervals, pit, coverage };
+  const hosts = [...document.querySelectorAll("[data-chart]")];
+  const widths = new Map();
+  function render(host) { host.innerHTML = ""; widths.set(host, host.clientWidth); charts[host.dataset.chart](host); }
+  hosts.forEach(render);
+  let pending;
+  window.addEventListener("resize", () => { clearTimeout(pending); pending = setTimeout(() => hosts.forEach((h) => {
+    if (Math.abs(h.clientWidth - widths.get(h)) > 24) render(h); }), 150); });
+
+  /* section nav: mark the section being read */
+  const links = [...document.querySelectorAll(".toc a[href^='#']")];
+  const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+  if (sections.length) {
+    /* the current section is the last whose heading has passed the top third of the viewport */
+    let ticking = false;
+    function markCurrent() {
+      ticking = false;
+      let cur = null;
+      for (const s of sections) if (s.getBoundingClientRect().top < window.innerHeight / 3) cur = s.id;
+      links.forEach((a) => { if (a.getAttribute("href") === "#" + cur) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current"); });
+    }
+    window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markCurrent); } },
+      { passive: true });
+    markCurrent();
+  }
+
+  /* a scroll hint above a wide table, shown only while the table overflows its box */
+  document.querySelectorAll(".scroll-hint").forEach((hint) => {
+    const box = hint.nextElementSibling;
+    const fit = () => { hint.hidden = box.scrollWidth <= box.clientWidth + 1; };
+    fit();
+    window.addEventListener("resize", fit, { passive: true });
+  });
+
+  /* theme toggle: stamps data-theme on <html>, remembered per viewer (applied early in <head>) */
+  const btn = document.getElementById("theme-toggle");
+  const root = document.documentElement;
+  if (!btn) return; /* embedded copies let the host set the theme */
+  function current() { return root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+  function sync() { btn.textContent = current() === "dark" ? "Light mode" : "Dark mode"; }
+  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* ignore */ } sync(); });
+  sync();
+})();

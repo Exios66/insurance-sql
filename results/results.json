@@ -134,6 +134,1638 @@
       "coverage_50": 0.308176
     }
   ],
+  "by_interval_width": [
+    {
+      "width_quartile": 1,
+      "triangles": 83,
+      "min_mack_cv": 0.02205,
+      "median_mack_cv": 0.091016,
+      "max_mack_cv": 0.157293,
+      "coverage_95": 0.638554,
+      "coverage_50": 0.204819,
+      "share_above_95": 0.144578,
+      "share_below_95": 0.216867
+    },
+    {
+      "width_quartile": 2,
+      "triangles": 83,
+      "min_mack_cv": 0.159159,
+      "median_mack_cv": 0.213293,
+      "max_mack_cv": 0.269709,
+      "coverage_95": 0.73494,
+      "coverage_50": 0.289157,
+      "share_above_95": 0.156627,
+      "share_below_95": 0.108434
+    },
+    {
+      "width_quartile": 3,
+      "triangles": 83,
+      "min_mack_cv": 0.274565,
+      "median_mack_cv": 0.360689,
+      "max_mack_cv": 0.460324,
+      "coverage_95": 0.891566,
+      "coverage_50": 0.409639,
+      "share_above_95": 0.084337,
+      "share_below_95": 0.024096
+    },
+    {
+      "width_quartile": 4,
+      "triangles": 83,
+      "min_mack_cv": 0.460324,
+      "median_mack_cv": 0.670134,
+      "max_mack_cv": 6.637213,
+      "coverage_95": 0.759036,
+      "coverage_50": 0.325301,
+      "share_above_95": 0.120482,
+      "share_below_95": 0.120482
+    }
+  ],
+  "example_triangles": [
+    {
+      "triangle_id": "ppauto:1767",
+      "company_name": "State Farm Mut Grp",
+      "lob": "ppauto",
+      "premium_net_total": 160023075.0,
+      "paid_to_date": 101400750.0,
+      "estimated_ultimate": 114523245.993963,
+      "actual_ultimate": 114859454.0,
+      "estimated_reserve": 13122495.993963,
+      "actual_reserve": 13458704.0,
+      "mack_se": 324868.541668,
+      "mack_cv": 0.024757,
+      "reserve_p02_5": 12497230.029695,
+      "reserve_p97_5": 13770605.628432,
+      "pit": 0.849526,
+      "factors": [
+        {
+          "from_lag": 1,
+          "dev_factor": 1.634778,
+          "realized_factor": 1.63761,
+          "sigma2": 4960.442439,
+          "cdf_to_ultimate": 2.23818,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 2,
+          "dev_factor": 1.169196,
+          "realized_factor": 1.17054,
+          "sigma2": 1081.606485,
+          "cdf_to_ultimate": 1.369104,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 3,
+          "dev_factor": 1.083309,
+          "realized_factor": 1.084586,
+          "sigma2": 265.365405,
+          "cdf_to_ultimate": 1.170979,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 4,
+          "dev_factor": 1.041119,
+          "realized_factor": 1.042252,
+          "sigma2": 31.160621,
+          "cdf_to_ultimate": 1.080928,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 5,
+          "dev_factor": 1.019176,
+          "realized_factor": 1.019487,
+          "sigma2": 4.900242,
+          "cdf_to_ultimate": 1.038237,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 6,
+          "dev_factor": 1.009609,
+          "realized_factor": 1.009949,
+          "sigma2": 2.800695,
+          "cdf_to_ultimate": 1.018702,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 7,
+          "dev_factor": 1.00473,
+          "realized_factor": 1.005718,
+          "sigma2": 0.180661,
+          "cdf_to_ultimate": 1.009007,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 8,
+          "dev_factor": 1.002576,
+          "realized_factor": 1.003021,
+          "sigma2": 1.262229,
+          "cdf_to_ultimate": 1.004256,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 9,
+          "dev_factor": 1.001677,
+          "realized_factor": 1.001968,
+          "sigma2": 0.180661,
+          "cdf_to_ultimate": 1.001677,
+          "is_sigma2_extrapolated": true
+        }
+      ],
+      "cells": [
+        {
+          "accident_year": 1998,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 4303375.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 7133592.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 8477624.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 9255307.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 9654867.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 9834502.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 9924830.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 9972600.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 9,
+          "is_known": true,
+          "actual_paid": 9995759.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 10,
+          "is_known": true,
+          "actual_paid": 10012517.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 4435838.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 7405295.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 8793040.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 9533668.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 9909823.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 10105800.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 10207638.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 10254349.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 9,
+          "is_known": true,
+          "actual_paid": 10283286.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 10305664.0,
+          "projected_paid": 10300526.042181
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 4795841.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8101795.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 9465687.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 10207736.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 10632599.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 10829868.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 10928685.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 10981123.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 11011911.0,
+          "projected_paid": 11009405.692749
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 11033560.0,
+          "projected_paid": 11027863.082588
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5328657.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8821829.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 10242503.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 11064259.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 11503526.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 11720590.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 11837901.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11901954.0,
+          "projected_paid": 11893894.175045
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 11935899.0,
+          "projected_paid": 11924527.777322
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 11953731.0,
+          "projected_paid": 11944519.379409
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5859623.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 9417183.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 10927019.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 11776896.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 12245981.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 12490512.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 12617559.0,
+          "projected_paid": 12610533.414221
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 12684483.0,
+          "projected_paid": 12670181.134275
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 12720555.0,
+          "projected_paid": 12702814.120909
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 12738347.0,
+          "projected_paid": 12724110.528619
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5503855.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8822501.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 10228154.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 11082963.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 11561287.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 11805891.0,
+          "projected_paid": 11782984.576453
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 11928188.0,
+          "projected_paid": 11896207.35488
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11994251.0,
+          "projected_paid": 11952476.318507
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 12029012.0,
+          "projected_paid": 11983260.803418
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 12057898.0,
+          "projected_paid": 12003350.87207
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5234002.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8449383.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 9834560.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 10710159.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 11195510.0,
+          "projected_paid": 11150552.144111
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 11425801.0,
+          "projected_paid": 11364373.528051
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 11531923.0,
+          "projected_paid": 11473573.870084
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11590697.0,
+          "projected_paid": 11527843.78078
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 11615536.0,
+          "projected_paid": 11557534.59325
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 11630041.0,
+          "projected_paid": 11576910.927225
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5168064.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8339198.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 9772146.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 10634851.0,
+          "projected_paid": 10586254.571693
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 11094999.0,
+          "projected_paid": 11021552.865134
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 11293272.0,
+          "projected_paid": 11232900.577457
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 11397602.0,
+          "projected_paid": 11340837.595019
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11452279.0,
+          "projected_paid": 11394479.664218
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 11490787.0,
+          "projected_paid": 11423826.987563
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 11511377.0,
+          "projected_paid": 11442979.159265
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5173526.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 8386582.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 3,
+          "is_known": false,
+          "actual_paid": 9840065.0,
+          "projected_paid": 9805556.067576
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 10674228.0,
+          "projected_paid": 10622448.00153
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 11090185.0,
+          "projected_paid": 11059234.539765
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 11297691.0,
+          "projected_paid": 11271304.830459
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 11406863.0,
+          "projected_paid": 11379610.874748
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11478845.0,
+          "projected_paid": 11433436.341244
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 11523056.0,
+          "projected_paid": 11462884.000386
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 11554417.0,
+          "projected_paid": 11482101.651599
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 5365237.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 2,
+          "is_known": false,
+          "actual_paid": 8786164.0,
+          "projected_paid": 8770968.98557
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 3,
+          "is_known": false,
+          "actual_paid": 10261325.0,
+          "projected_paid": 10254979.699116
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 11091332.0,
+          "projected_paid": 11109312.705969
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 11551374.0,
+          "projected_paid": 11566118.730183
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 11771601.0,
+          "projected_paid": 11787908.959199
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 11899904.0,
+          "projected_paid": 11901179.056053
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 11989889.0,
+          "projected_paid": 11957471.535786
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 12030991.0,
+          "projected_paid": 11988268.886248
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 12061902.0,
+          "projected_paid": 12008367.351006
+        }
+      ]
+    },
+    {
+      "triangle_id": "ppauto:2003",
+      "company_name": "United Services Automobile Asn Grp",
+      "lob": "ppauto",
+      "premium_net_total": 27140984.0,
+      "paid_to_date": 16768581.0,
+      "estimated_ultimate": 19605261.738212,
+      "actual_ultimate": 19307440.0,
+      "estimated_reserve": 2836680.738212,
+      "actual_reserve": 2538859.0,
+      "mack_se": 78493.242958,
+      "mack_cv": 0.027671,
+      "reserve_p02_5": 2685933.977801,
+      "reserve_p97_5": 2993595.971331,
+      "pit": 3.2e-05,
+      "factors": [
+        {
+          "from_lag": 1,
+          "dev_factor": 1.7291,
+          "realized_factor": 1.704905,
+          "sigma2": 829.073821,
+          "cdf_to_ultimate": 2.477261,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 2,
+          "dev_factor": 1.207639,
+          "realized_factor": 1.191557,
+          "sigma2": 396.030957,
+          "cdf_to_ultimate": 1.432688,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 3,
+          "dev_factor": 1.096511,
+          "realized_factor": 1.088981,
+          "sigma2": 95.301776,
+          "cdf_to_ultimate": 1.186354,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 4,
+          "dev_factor": 1.043317,
+          "realized_factor": 1.039027,
+          "sigma2": 6.08073,
+          "cdf_to_ultimate": 1.081936,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 5,
+          "dev_factor": 1.019261,
+          "realized_factor": 1.013853,
+          "sigma2": 15.847167,
+          "cdf_to_ultimate": 1.037015,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 6,
+          "dev_factor": 1.00981,
+          "realized_factor": 1.006659,
+          "sigma2": 1.662826,
+          "cdf_to_ultimate": 1.017419,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 7,
+          "dev_factor": 1.003876,
+          "realized_factor": 1.003546,
+          "sigma2": 0.691808,
+          "cdf_to_ultimate": 1.007535,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 8,
+          "dev_factor": 1.002067,
+          "realized_factor": 1.001363,
+          "sigma2": 0.07045,
+          "cdf_to_ultimate": 1.003645,
+          "is_sigma2_extrapolated": false
+        },
+        {
+          "from_lag": 9,
+          "dev_factor": 1.001575,
+          "realized_factor": 1.001568,
+          "sigma2": 0.007174,
+          "cdf_to_ultimate": 1.001575,
+          "is_sigma2_extrapolated": true
+        }
+      ],
+      "cells": [
+        {
+          "accident_year": 1998,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 571087.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 997340.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1230213.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1349728.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1406565.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 1433625.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 1447709.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 1452867.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 9,
+          "is_known": true,
+          "actual_paid": 1455640.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1998,
+          "dev_lag": 10,
+          "is_known": true,
+          "actual_paid": 1457932.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 626143.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1079496.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1317827.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1454065.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1514435.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 1545817.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 1562615.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 1569868.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 9,
+          "is_known": true,
+          "actual_paid": 1573344.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 1999,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 1583627.0,
+          "projected_paid": 1575821.332615
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 684208.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1184078.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1436980.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1570701.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1641024.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 1676326.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 1693443.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 8,
+          "is_known": true,
+          "actual_paid": 1699264.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 1702070.0,
+          "projected_paid": 1702776.944646
+        },
+        {
+          "accident_year": 2000,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 1702909.0,
+          "projected_paid": 1705458.077864
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 746682.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1287598.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1541951.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1701848.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1774885.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 1812419.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 7,
+          "is_known": true,
+          "actual_paid": 1827870.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 1834737.0,
+          "projected_paid": 1834954.901493
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 1836962.0,
+          "projected_paid": 1838748.364426
+        },
+        {
+          "accident_year": 2001,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 1838180.0,
+          "projected_paid": 1841643.593501
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 792217.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1350952.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1626665.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1786439.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1869198.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 6,
+          "is_known": true,
+          "actual_paid": 1895976.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 1910072.0,
+          "projected_paid": 1914574.670261
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 1915723.0,
+          "projected_paid": 1921995.642726
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 1917905.0,
+          "projected_paid": 1925969.047861
+        },
+        {
+          "accident_year": 2002,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 1919135.0,
+          "projected_paid": 1929001.611584
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 786282.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1406495.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1710617.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1882809.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 5,
+          "is_known": true,
+          "actual_paid": 1961637.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 1992799.0,
+          "projected_paid": 1999419.653537
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 2005390.0,
+          "projected_paid": 2019033.05943
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 2022287.0,
+          "projected_paid": 2026858.917032
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 2024441.0,
+          "projected_paid": 2031049.109482
+        },
+        {
+          "accident_year": 2003,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 2031470.0,
+          "projected_paid": 2034247.128606
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 831259.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1455889.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1766373.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 4,
+          "is_known": true,
+          "actual_paid": 1911004.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 1992959.0,
+          "projected_paid": 1993783.799131
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 2021646.0,
+          "projected_paid": 2032185.62501
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 2032629.0,
+          "projected_paid": 2052120.450318
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 2037384.0,
+          "projected_paid": 2060074.556049
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 2039723.0,
+          "projected_paid": 2064333.416287
+        },
+        {
+          "accident_year": 2004,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 2040209.0,
+          "projected_paid": 2067583.843721
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 896227.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1549961.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 3,
+          "is_known": true,
+          "actual_paid": 1822320.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 1991013.0,
+          "projected_paid": 1998193.180541
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 2072559.0,
+          "projected_paid": 2084749.791679
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 2100422.0,
+          "projected_paid": 2124903.693288
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 2113504.0,
+          "projected_paid": 2145748.041069
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 2119021.0,
+          "projected_paid": 2154065.051304
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 2121175.0,
+          "projected_paid": 2158518.2212
+        },
+        {
+          "accident_year": 2005,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 2121882.0,
+          "projected_paid": 2161916.948745
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 946917.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 2,
+          "is_known": true,
+          "actual_paid": 1586169.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 3,
+          "is_known": false,
+          "actual_paid": 1908866.0,
+          "projected_paid": 1915520.051222
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 2070090.0,
+          "projected_paid": 2100388.023806
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 2144699.0,
+          "projected_paid": 2191371.453829
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 2175132.0,
+          "projected_paid": 2233578.971536
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 2189534.0,
+          "projected_paid": 2255489.374829
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 2194872.0,
+          "projected_paid": 2264231.747119
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 2197174.0,
+          "projected_paid": 2268912.668268
+        },
+        {
+          "accident_year": 2006,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 2200518.0,
+          "projected_paid": 2272485.21906
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 1,
+          "is_known": true,
+          "actual_paid": 1033065.0,
+          "projected_paid": null
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 2,
+          "is_known": false,
+          "actual_paid": 1761278.0,
+          "projected_paid": 1786273.120849
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 3,
+          "is_known": false,
+          "actual_paid": 2079807.0,
+          "projected_paid": 2157173.655484
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 4,
+          "is_known": false,
+          "actual_paid": 2266956.0,
+          "projected_paid": 2365363.760278
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 5,
+          "is_known": false,
+          "actual_paid": 2350392.0,
+          "projected_paid": 2467825.260594
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 6,
+          "is_known": false,
+          "actual_paid": 2378009.0,
+          "projected_paid": 2515357.493525
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 7,
+          "is_known": false,
+          "actual_paid": 2396518.0,
+          "projected_paid": 2540032.017154
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 8,
+          "is_known": false,
+          "actual_paid": 2402821.0,
+          "projected_paid": 2549877.288771
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 9,
+          "is_known": false,
+          "actual_paid": 2408777.0,
+          "projected_paid": 2555148.734391
+        },
+        {
+          "accident_year": 2007,
+          "dev_lag": 10,
+          "is_known": false,
+          "actual_paid": 2411578.0,
+          "projected_paid": 2559171.982515
+        }
+      ]
+    }
+  ],
   "pit_deciles": [
     {
       "decile": 0,
@@ -175,5 +1807,9 @@
       "decile": 9,
       "triangles": 84
     }
-  ]
+  ],
+  "dbt_tests": {
+    "data_tests": 57,
+    "unit_tests": 2
+  }
 }

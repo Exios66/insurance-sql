@@ -2,7 +2,9 @@
 
 **An insurance data warehouse and reserving backtest, written in SQL.**
 
-*Do actuarial reserve intervals mean what they say?* At the end of 2007, 332 US insurer books (one insurer group in one line of business) estimated what they still owed on past accidents, using the paid chain-ladder method. Nine years later we know what they actually paid. Loss Ledger rebuilds those estimates in SQL from public regulatory filings and scores them against the outcomes.
+*Do actuarial reserve intervals mean what they say?* At the end of 2007, 332 US insurer books (one insurer group in one line of business) still owed money on past accidents, and nine years later we know what they actually paid. Using only what their regulatory filings showed in 2007, Loss Ledger rebuilds the industry-standard paid chain-ladder estimate of that debt and its Mack uncertainty interval in SQL, then scores every one against the outcome.
+
+**[Read the interactive report →](https://exios66.github.io/insurance-sql/)**
 
 > **The finding:** Mack's nominal **95% intervals captured only 76%** of actual outcomes, and the **50% intervals only 31%**. The central estimates were close to unbiased (median error +0.1% of premium), but the intervals were far too narrow.
 
@@ -41,7 +43,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json) and per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv).
+`make report` rebuilds the published page, `docs/index.html`, from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json) and per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv).
 
 ## How it works
 
@@ -104,6 +106,8 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 ├── scripts/             data fetch with hash check; results export
 ├── data/manifest.csv    raw data source and SHA-256 pin (data/raw/ is git-ignored)
 ├── results/             exported headline numbers and per-book estimates
+├── report/              template, styles and charts for the published report
+├── docs/                the built report (served by GitHub Pages; generated, do not edit)
 ├── prototype/           the original feasibility prototype, kept for provenance
 └── DESIGN.md            full project design and roadmap
 ```
