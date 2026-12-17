@@ -111,10 +111,10 @@ def fit(c: np.ndarray) -> dict:
             "n": n, "p": p, "pool": pool, "last": last}
 
 
-def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
-         seed=SEED, process=True) -> dict:
-    """One bootstrap draw: pseudo-data, refitted factors, projection from the pseudo
-    diagonal, and the aggregated gamma pair for process variance."""
+def pseudo_refit(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
+                 seed=SEED) -> tuple[np.ndarray, np.ndarray | None]:
+    """A candidate draw's cumulative pseudo-data and its refitted factors (None if the
+    draw is degenerate)."""
     n_ay, lags = c.shape
     m, pool = fitted["m"], fitted["pool"]
     pseudo_inc = np.zeros(c.shape)
@@ -127,7 +127,15 @@ def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: i
             elif fitted["has_resid"][i, j]:
                 pseudo_inc[i, j] = m[i, j]          # an empty pool: no residual to add
     pseudo = np.where(fitted["known"], np.cumsum(pseudo_inc, axis=1), np.nan)
-    f = chain_ladder(pseudo)
+    return pseudo, chain_ladder(pseudo)
+
+
+def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
+         seed=SEED, process=True) -> dict:
+    """One bootstrap draw: pseudo-data, refitted factors, projection from the pseudo
+    diagonal, and the aggregated gamma pair for process variance."""
+    n_ay, lags = c.shape
+    pseudo, f = pseudo_refit(c, years, fitted, tid, rep, d, seed)
     if f is None:
         return {"degenerate": True}
     pos = neg = 0.0
@@ -192,3 +200,69 @@ def odp_analytic(c: np.ndarray) -> dict:
     pe = math.sqrt(phi * reserve + parameter_variance)
     return {"reserve": reserve, "prediction_error": pe, "phi": phi,
             "parameter_error": math.sqrt(parameter_variance)}
+
+
+# --- M3b: Bornhuetter-Ferguson and Cape Cod on the same draws -----------------------
+# Written from preregistration/m3b-implementation-notes.md. Unlike the SQL, which sums
+# the positive and negative steps of the share paid once per accident year, this works
+# step by step.
+
+def box_muller(seed, stream: str, tid: str, rep: int, d: int) -> float:
+    u0, u1, _ = uniforms(seed, stream, tid, rep, d, 0)
+    return math.sqrt(-2 * math.log(u0)) * math.cos(2 * math.pi * u1)
+
+
+def is_usable(f: np.ndarray | None) -> bool:
+    """Not degenerate, and every refitted factor > 0."""
+    return f is not None and bool(np.all(f > 0))
+
+
+def _process(pos: float, neg: float, phi: float, family: str, seed, tid, rep, d):
+    if phi <= 0:
+        return pos - neg
+    gp = gamma_unit(pos / phi, seed, f"{family}_pos", tid, rep, d)
+    gn = gamma_unit(neg / phi, seed, f"{family}_neg", tid, rep, d)
+    return None if gp is None or gn is None else phi * (gp - gn)
+
+
+def method_draws(pseudo: np.ndarray, f: np.ndarray, fitted: dict, years: list[int],
+                 premium: list[float], prior: dict, tid: str, rep: int, d: int,
+                 decay: float, seed=SEED) -> dict:
+    """BF, Cape Cod and their sensitivities for one usable draw. prior holds the book's
+    elr0 (per accident year), elr0_single, sigma and sigma_mature. Returns, per method,
+    the mean reserve, the summed |increments| and the reserve with process variance."""
+    n_ay, lags = pseudo.shape
+    last = fitted["last"]
+    share = [1.0 / float(np.prod(f[j:])) for j in range(lags - 1)] + [1.0]
+    diag = [pseudo[i, last[i]] for i in range(n_ay)]
+    z = box_muller(seed, "bf_prior", tid, rep, d)
+
+    def cape_cod(dk):
+        return [sum(dk ** abs(i - j) * diag[j] for j in range(n_ay))
+                / sum(dk ** abs(i - j) * premium[j] * share[last[j]] for j in range(n_ay))
+                for i in range(n_ay)]
+
+    ultimates = {
+        "bf": [premium[i] * prior["elr0"][i] * math.exp(prior["sigma"] * z) for i in range(n_ay)],
+        "cc": [premium[i] * e for i, e in enumerate(cape_cod(decay))],
+    }
+    if rep == 1:
+        ultimates["bf_single_lr"] = [premium[i] * prior["elr0_single"] * math.exp(prior["sigma"] * z)
+                                     for i in range(n_ay)]
+        ultimates["bf_mature_sigma"] = [premium[i] * prior["elr0"][i] * math.exp(prior["sigma_mature"] * z)
+                                        for i in range(n_ay)]
+        ultimates["cc_decay_1"] = [premium[i] * e for i, e in enumerate(cape_cod(1.0))]
+    out = {}
+    for method, u in ultimates.items():
+        pos = neg = 0.0
+        for i in range(n_ay):
+            for j in range(last[i], lags - 1):
+                inc = u[i] * (share[j + 1] - share[j])
+                if inc > 0:
+                    pos += inc
+                else:
+                    neg -= inc
+        family = "bf" if method.startswith("bf") else "cc"
+        out[method] = {"mean_reserve": pos - neg, "scale": pos + neg,
+                       "reserve": _process(pos, neg, fitted["phi"], family, seed, tid, rep, d)}
+    return out

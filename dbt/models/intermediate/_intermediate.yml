@@ -103,3 +103,84 @@ models:
       - name: reserve
         description: NULL only if no gamma candidate was accepted, which this test forbids.
         data_tests: [not_null]
+
+  - name: int_incurred__known_cells
+    description: Reported incurred (IncurredLosses - BulkLoss) on known cells of complete books whose reported incurred is positive in every known cell. The input to reported-incurred chain-ladder.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, dev_lag]
+    columns:
+      - name: reported_cumulative
+        data_tests:
+          - not_null
+          - within_range:
+              arguments:
+                min_value: 0.000000001
+
+  - name: int_incurred__link_ratios
+    description: Reported-incurred link ratios, from the chain-ladder macro shared with paid.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, from_lag]
+
+  - name: int_incurred__development_factors
+    description: Reported-incurred volume-weighted factors and Mack's sigma^2, from the macro shared with paid.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, from_lag]
+
+  - name: int_bf__apriori
+    description: The Bornhuetter-Ferguson a priori (leave-company-out median loss ratio) and its sigma, per CAS book that passes every quality rule and accident year. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+    columns:
+      - name: elr0
+        data_tests: [not_null]
+      - name: elr0_single
+        data_tests: [not_null]
+      - name: sigma
+        data_tests: [not_null]
+      - name: sigma_mature
+        data_tests: [not_null]
+      - name: premium
+        data_tests:
+          - within_range:
+              arguments:
+                min_value: 0.000000001
+
+  - name: int_bootstrap__usable_draws
+    description: The first bootstrap_draws candidates per CAS book and replicate that are not degenerate and have every refitted factor > 0, shared by BF, Cape Cod and the matched chain-ladder bootstrap.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, replicate, draw]
+
+  - name: int_bootstrap__cl_usable_draws
+    description: Chain-ladder ODP bootstrap on the usable draws, with the same projection and streams as int_bootstrap__reserve_draws.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, replicate, draw]
+    columns:
+      - name: reserve
+        data_tests: [not_null]
+
+  - name: int_bootstrap__method_draws
+    description: Bornhuetter-Ferguson, Cape Cod and their sensitivities on the usable draws, with process variance.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, triangle_id, replicate, draw]
+    columns:
+      - name: reserve
+        data_tests: [not_null]
+      - name: method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [bf, bf_single_lr, bf_mature_sigma, cc, cc_decay_1]
