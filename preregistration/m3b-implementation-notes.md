@@ -138,8 +138,9 @@ reason.
     othliab.
   - The peers' 2007 diagonals were not public on 31 December 2007, so BF has
     information an actuary then lacked.
-  - ELR0 is the same for every book in a line, but the company resamples hold it
-    fixed, so E1's interval is conditional on it and somewhat too narrow.
+  - Each book's ELR0 comes from other companies' books, which the company resamples
+    also draw, but every resample holds each book's ELR0 fixed. So E1's interval is
+    conditional on the a priori and somewhat too narrow.
 
 ## Cape Cod
 
@@ -190,10 +191,12 @@ SQL against `chainladder` and to report point errors. They do not enter E1 or E2
   the share of books over-reserved with its cluster CI, and the median absolute error
   per unit of premium.
 - **Beside chain-ladder.** It is also scored against the paid outcome y, beside
-  chain-ladder, with the same measures. Every statement of that comparison says that
-  the carried reserve includes payments after lag 10, all of accident year 1998's
-  remaining reserve, and bulk IBNR, while y counts none of them. So a carried reserve
-  above y there is expected and is not called over-reserving.
+  chain-ladder: the median error per unit of premium, the share of books where the
+  estimate is above y (so labelled, not "over-reserved") with its cluster CI, and the
+  median absolute error per unit of premium. Every statement of that comparison says
+  that the carried reserve includes payments after lag 10, all of accident year
+  1998's remaining reserve, and bulk IBNR, while y counts none of them, so a carried
+  reserve above y is expected.
 - Errors are divided by premium, not by the estimate, because 3 carried reserves are
   ≤ 0.
 - `PostedReserves2007` is not used.
