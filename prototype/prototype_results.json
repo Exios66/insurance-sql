@@ -1,0 +1,144 @@
+{
+  "genins": {
+    "ultimate": 53038945.61192431,
+    "reserve": 18680855.61192431,
+    "mack_se": 2447094.860834666,
+    "ref_mack_se": 2447094.860834665,
+    "max_abs_diff_ultimate": 9.313225746154785e-10,
+    "max_abs_diff_se": 4.656612873077393e-10
+  },
+  "funnel": [
+    {
+      "step": 1,
+      "rule": "All triangles in the 2025 database",
+      "n": 772
+    },
+    {
+      "step": 2,
+      "rule": "Complete 10x10 square",
+      "n": 665
+    },
+    {
+      "step": 3,
+      "rule": "+ positive net earned premium every year",
+      "n": 462
+    },
+    {
+      "step": 4,
+      "rule": "+ positive paid in every known cell (backtest set)",
+      "n": 334
+    },
+    {
+      "step": 5,
+      "rule": "Sensitivity subset: <= 2 decreases in cumulative paid",
+      "n": 159
+    }
+  ],
+  "by_lob": [
+    {
+      "lob": "comauto",
+      "triangles": 94,
+      "median_error_pct_of_premium": -0.8,
+      "pct_in_95_interval": 79.0,
+      "pct_in_50_interval": 32.0,
+      "pct_above_interval": 14.0,
+      "pct_below_interval": 7.0
+    },
+    {
+      "lob": "medmal",
+      "triangles": 6,
+      "median_error_pct_of_premium": -6.7,
+      "pct_in_95_interval": 67.0,
+      "pct_in_50_interval": 33.0,
+      "pct_above_interval": 33.0,
+      "pct_below_interval": 0.0
+    },
+    {
+      "lob": "othliab",
+      "triangles": 88,
+      "median_error_pct_of_premium": -0.3,
+      "pct_in_95_interval": 74.0,
+      "pct_in_50_interval": 35.0,
+      "pct_above_interval": 17.0,
+      "pct_below_interval": 9.0
+    },
+    {
+      "lob": "ppauto",
+      "triangles": 96,
+      "median_error_pct_of_premium": 0.4,
+      "pct_in_95_interval": 77.0,
+      "pct_in_50_interval": 25.0,
+      "pct_above_interval": 4.0,
+      "pct_below_interval": 19.0
+    },
+    {
+      "lob": "prodliab",
+      "triangles": 10,
+      "median_error_pct_of_premium": 7.1,
+      "pct_in_95_interval": 80.0,
+      "pct_in_50_interval": 40.0,
+      "pct_above_interval": 10.0,
+      "pct_below_interval": 10.0
+    },
+    {
+      "lob": "wkcomp",
+      "triangles": 38,
+      "median_error_pct_of_premium": 0.6,
+      "pct_in_95_interval": 68.0,
+      "pct_in_50_interval": 29.0,
+      "pct_above_interval": 18.0,
+      "pct_below_interval": 13.0
+    },
+    {
+      "lob": "ALL",
+      "triangles": 332,
+      "median_error_pct_of_premium": 0.1,
+      "pct_in_95_interval": 76.0,
+      "pct_in_50_interval": 31.0,
+      "pct_above_interval": 13.0,
+      "pct_below_interval": 12.0
+    }
+  ],
+  "pit_deciles": [
+    {
+      "decile": 0,
+      "triangles": 65
+    },
+    {
+      "decile": 1,
+      "triangles": 30
+    },
+    {
+      "decile": 2,
+      "triangles": 20
+    },
+    {
+      "decile": 3,
+      "triangles": 18
+    },
+    {
+      "decile": 4,
+      "triangles": 21
+    },
+    {
+      "decile": 5,
+      "triangles": 21
+    },
+    {
+      "decile": 6,
+      "triangles": 20
+    },
+    {
+      "decile": 7,
+      "triangles": 20
+    },
+    {
+      "decile": 8,
+      "triangles": 33
+    },
+    {
+      "decile": 9,
+      "triangles": 84
+    }
+  ]
+}
