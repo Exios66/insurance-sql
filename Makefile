@@ -8,6 +8,10 @@ DBT_ARGS := --project-dir dbt --profiles-dir dbt
 
 .PHONY: all setup data build test results report dbt-docs clean
 
+# Targets share one DuckDB file, and tests read what build writes: never run them in
+# parallel, even under make -j.
+.NOTPARALLEL:
+
 all: build test
 
 setup:

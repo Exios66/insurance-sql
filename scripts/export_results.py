@@ -175,11 +175,9 @@ def build_results(con) -> dict:
     }
 
 
-def main() -> None:
-    con = duckdb.connect(str(warehouse_path()), read_only=True)
-    OUT.mkdir(exist_ok=True)
-    (OUT / "results.json").write_text(json.dumps(build_results(con), indent=2) + "\n")
-    con.sql("""
+def write_backtest_csv(con, path: pathlib.Path) -> None:
+    """Per-book results, rounded in SQL so the file is stable across runs."""
+    con.sql(f"""
         copy (
             select triangle_id, company_name, lob, premium_net_total, paid_to_date,
                    round(estimated_reserve, 2) as estimated_reserve, actual_reserve,
@@ -187,8 +185,15 @@ def main() -> None:
                    round(reserve_p97_5, 2) as reserve_p97_5, round(pit, 6) as pit,
                    flag_mostly_monotone_paid
             from fct_reserve_backtest where is_scored order by triangle_id
-        ) to '{}' (header)
-    """.format(OUT / "backtest_by_triangle.csv"))
+        ) to '{path}' (header)
+    """)
+
+
+def main() -> None:
+    con = duckdb.connect(str(warehouse_path()), read_only=True)
+    OUT.mkdir(exist_ok=True)
+    (OUT / "results.json").write_text(json.dumps(build_results(con), indent=2) + "\n")
+    write_backtest_csv(con, OUT / "backtest_by_triangle.csv")
     print(f"wrote {OUT / 'results.json'} and {OUT / 'backtest_by_triangle.csv'}")
 
 
