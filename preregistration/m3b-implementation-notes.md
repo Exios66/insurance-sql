@@ -66,6 +66,9 @@ reason.
 
 ## Draws
 
+- **Books.** BF, Cape Cod and the matched CL-ODP run on the CAS books that pass every
+  quality rule (334). BF and Cape Cod need a positive premium in every accident year,
+  which the premium rule checks on known cells; the 332 scored books are among them.
 - BF and Cape Cod reuse the CL-ODP candidate draws: the same pseudo-data and refitted
   factors, by book, replicate and candidate number.
 - For a draw, `CDF*_k` is the product of the draw's factors from lag k to lag 9, and
