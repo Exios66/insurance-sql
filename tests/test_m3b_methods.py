@@ -196,7 +196,19 @@ def test_method_draws_match_the_python_reference(warehouse):
     """Draw for draw on the CL-ODP check's books, replicate 1: which candidates are kept,
     and every method's mean and reserve."""
     n_draws = warehouse.sql("select max(usable_rank) from int_bootstrap__usable_draws").fetchall()[0][0]
-    for tid in _sample_books(warehouse):
+    with_prior = {r[0] for r in warehouse.sql("select distinct triangle_id from int_bf__apriori").fetchall()}
+    # the CL-ODP check's books that BF runs on, plus the three with the most candidates
+    # replaced for a factor <= 0, so the replacement rule is always exercised
+    most_replaced = [r[0] for r in warehouse.sql("""
+        select triangle_id from fct_reserve_methods where method = 'bf' and replicate = 1
+        order by n_nonpositive_factor desc, triangle_id limit 3""").fetchall()]
+    books = sorted({t for t in _sample_books(warehouse) if t in with_prior} | set(most_replaced))
+    assert len(books) >= 20
+    replaced = warehouse.sql("""select count(*) from fct_reserve_methods
+                                where method = 'bf' and replicate = 1 and n_nonpositive_factor > 0
+                                  and list_contains($ids, triangle_id)""", params={"ids": books}).fetchall()[0][0]
+    assert replaced >= 3
+    for tid in books:
         years, c = _triangle(warehouse, tid)
         fit = ref.fit(c)
         prior = warehouse.sql(f"""select accident_year, premium, elr0, elr0_single, sigma, sigma_mature
