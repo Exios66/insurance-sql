@@ -233,9 +233,10 @@ about it depends on whether an outcome exists.
 
 - Every uniform is derived from MD5 of a delimited key:
   `seed|stream|triangle_id|replicate|draw|index`.
-  - The seed is 20071231.
-  - The streams are `resid`, `gamma_pos` and `gamma_neg`, and the stream is first in
-    the key.
+  - The fields always appear in exactly that order, seed first. The seed is 20071231.
+  - The streams are `resid`, `gamma_pos` and `gamma_neg`.
+  - MD5 mixes every field, so the order does not correlate the streams, unlike DuckDB's
+    `hash()` of several arguments.
 - The index depends on the stream:
   - for a residual, it is `accident_year.dev_lag`, and the draw uses field 0;
   - for a gamma candidate, it is the candidate number 1–8; fields 0 and 1 feed
@@ -283,7 +284,12 @@ The test passes only if all of the following hold:
   change.
 - The scored set is exempt, because it depends on whether an outcome exists, which
   is future data. The exemption is stated in the test.
-  - The quality rules that decide estimability read only known cells.
+  - The quality rules that decide estimability and `passes_quality` read only known
+    cells.
+    - On `main` when this was written, they still counted all 100 cells and read
+      premium on rows after 2007.
+    - M3a rewrites them to read known cells before the test is added.
+    - The two versions give the same 356 estimable and 334 quality books.
   - Under the delete variant, estimability is unchanged, while the scored set
     becomes empty.
 - Before the test was merged, it was shown to fail on two leaks injected on purpose:
@@ -301,8 +307,15 @@ interval for paid chain-ladder, on the same 332 books. Both are labelled explora
 
 The p-values are two-sided, from the cluster bootstrap:
 `2·min((1 + #{D* ≤ 0}) / (B + 1), (1 + #{D* ≥ 0}) / (B + 1))`.
-They are Holm-adjusted across E1 and E2 at a family-wise 5%. The same gate and
-influence report apply.
+They are Holm-adjusted across E1 and E2 at a family-wise 5%.
+
+The Holm result governs the wording:
+
+- A contrast is described as "better" or "worse" only if:
+  - its Holm-adjusted p-value is below 0.05; and
+  - the same gate on S as for the primary contrast allows that direction.
+- Otherwise it is "not distinguishable", or "mixed" if the gate fails.
+- The influence report applies as for the primary contrast.
 
 ### Bornhuetter–Ferguson
 
