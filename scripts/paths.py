@@ -9,5 +9,13 @@ DEFAULT_DB = "build/loss_ledger.duckdb"
 def warehouse_path() -> pathlib.Path:
     """The DuckDB file dbt writes: $LOSS_LEDGER_DB if set (relative to the repository
     root, as in dbt/profiles.yml), otherwise build/loss_ledger.duckdb."""
-    path = pathlib.Path(os.environ.get("LOSS_LEDGER_DB", DEFAULT_DB))
+    # DuckDB expands a leading ~, so it must be expanded before the root is joined
+    path = pathlib.Path(os.environ.get("LOSS_LEDGER_DB", DEFAULT_DB)).expanduser()
     return path if path.is_absolute() else ROOT / path
+
+
+def dbt_target_dir() -> pathlib.Path:
+    """Where dbt writes its manifest: $DBT_TARGET_PATH if set (relative to the dbt project,
+    as dbt resolves it), otherwise dbt/target."""
+    path = pathlib.Path(os.environ.get("DBT_TARGET_PATH", "target")).expanduser()
+    return path if path.is_absolute() else ROOT / "dbt" / path

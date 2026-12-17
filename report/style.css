@@ -10,7 +10,7 @@
   --ord1: #84b9f3; --ord2: #519ced; --ord3: #2370cd; --ord4: #1757ac; --ord5: #0e3d7e;
   --seq-lo: #cce3fd; --seq-hi: #0e3d7e;
   --accent-wash: rgba(37, 125, 224, 0.08);
-  --link: #1b68c0; --cta: #1b68c0; --cta-ink: #ffffff; --shadow: rgba(16, 24, 40, 0.07);
+  --link: #1b68c0; --cta: #1b68c0; --cta-ink: #ffffff; --shadow: rgba(16, 24, 40, 0.07); --tip-shadow: rgba(16, 24, 40, 0.18);
 }
 @media (prefers-color-scheme: dark) {
   :root:where(:not([data-theme="light"])) {
@@ -23,7 +23,7 @@
     --ord1: #1757ac; --ord2: #2370cd; --ord3: #338ced; --ord4: #6aabf1; --ord5: #b6d5f8;
     --seq-lo: #1757ac; --seq-hi: #b6d5f8;
     --accent-wash: rgba(51, 140, 237, 0.12);
-  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5);
+  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5); --tip-shadow: rgba(0, 0, 0, 0.5);
   }
 }
 :root[data-theme="dark"] {
@@ -36,7 +36,7 @@
   --ord1: #1757ac; --ord2: #2370cd; --ord3: #338ced; --ord4: #6aabf1; --ord5: #b6d5f8;
   --seq-lo: #1757ac; --seq-hi: #b6d5f8;
   --accent-wash: rgba(51, 140, 237, 0.12);
-  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5);
+  --link: #5ea4f0; --cta: #338ced; --cta-ink: #0b0b0b; --shadow: rgba(0, 0, 0, 0.5); --tip-shadow: rgba(0, 0, 0, 0.5);
 }
 
 * { box-sizing: border-box; }
@@ -218,7 +218,7 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
 .tooltip { position: fixed; display: none; z-index: 10; pointer-events: none; max-width: 300px;
   background: var(--surface); color: var(--ink); border: 1px solid var(--border);
   border-radius: 8px; padding: 8px 10px; font-size: 13px; line-height: 1.45;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .18); }
+  box-shadow: 0 6px 24px var(--tip-shadow); }
 .tooltip .key { margin-right: 6px; vertical-align: middle; }
 
 details.table-view { margin-top: 6px; font-size: 13.5px; }
@@ -273,7 +273,7 @@ pre.repro code { background: none; padding: 0; font-size: inherit; }
   clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* ---------- Loss Ledger additions ---------- */
-/* the SQL that ran: collapsible, highlighted at build time */
+/* the dbt models behind each step: collapsible, highlighted at build time */
 details.sql { margin: 16px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
   box-shadow: 0 1px 2px var(--shadow); }
 details.sql > summary { cursor: pointer; padding: 10px 16px; font-size: 14.5px; font-weight: 600;

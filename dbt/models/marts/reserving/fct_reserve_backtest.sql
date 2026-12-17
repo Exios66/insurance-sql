@@ -1,7 +1,9 @@
 -- The estimates made at the valuation date, scored against what was actually paid by
 -- development lag 10. One row per estimable CAS book. The headline set is is_scored:
--- books that pass every quality rule and have a positive reserve and standard error.
--- is_scorable drops the premium rule, for the sensitivity check.
+-- books that pass every quality rule, have a positive reserve and standard error, and
+-- have every accident year's lag-10 paid value to score against. is_scorable drops the
+-- premium rule, for the sensitivity check. The outcome rule reads future cells, so it
+-- decides only which books can be scored, never what was estimated.
 
 with actuals as (
     select
@@ -10,6 +12,9 @@ with actuals as (
         any_value(company_name)                                          as company_name,
         any_value(lob)                                                   as lob,
         sum(paid_cumulative) filter (where dev_lag = {{ var('development_lags') }}) as actual_ultimate,
+        -- SUM skips NULLs, so a missing outcome would silently shrink the actual
+        count(paid_cumulative) filter (where dev_lag = {{ var('development_lags') }})
+            = {{ var('development_lags') }}                              as has_complete_outcome,
         sum(premium_net)     filter (where dev_lag = 1)                  as premium_net_total
     from {{ ref('stg_cas__triangle_cells') }}
     group by triangle_id
@@ -31,8 +36,9 @@ joined as (
         a.actual_ultimate - e.paid_to_date          as actual_reserve,
         e.mack_se,
         e.mack_cv,
-        e.reserve > 0 and e.mack_se > 0             as is_scorable,
-        q.passes_quality and e.reserve > 0 and e.mack_se > 0 as is_scored
+        a.has_complete_outcome,
+        a.has_complete_outcome and e.reserve > 0 and e.mack_se > 0 as is_scorable,
+        q.passes_quality and a.has_complete_outcome and e.reserve > 0 and e.mack_se > 0 as is_scored
     from {{ ref('fct_reserve_estimate') }} as e
     inner join actuals as a on a.triangle_id = e.triangle_id
     inner join {{ ref('int_quality__triangle_rules') }} as q on q.triangle_id = e.triangle_id
@@ -62,6 +68,7 @@ select
     actual_reserve,
     mack_se,
     mack_cv,
+    has_complete_outcome,
     is_scorable,
     is_scored,
     estimated_reserve - actual_reserve                        as reserve_error,

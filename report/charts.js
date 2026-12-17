@@ -84,7 +84,7 @@
     tip.style.display = "block";
     const r = tip.getBoundingClientRect();
     let x = evt.clientX + 14, y = evt.clientY + 14;
-    if (x + r.width > window.innerWidth - 8) x = evt.clientX - r.width - 14;
+    if (x + r.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - r.width - 14);
     if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
@@ -323,10 +323,12 @@
       aria: "Actual reserve against the 95% interval for every book, sorted by interval width" });
     el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(1), y2: f.y(1), class: "refline" }, f.g);
     const narrow = f.W < 560;
-    /* quarters by interval width, labelled with their coverage */
-    const q = Math.ceil(n / 4);
+    /* quarters by interval width, labelled with their coverage; each band holds the books
+       the warehouse put in it (ntile(4) sizes, not n / 4), so its label matches its books */
+    let start = 0;
     D.width.forEach((w, i) => {
-      const a = i * q, b = Math.min(n, (i + 1) * q) - 1, xm = (f.x(a) + f.x(b)) / 2;
+      const a = start, b = start + w.triangles - 1, xm = (f.x(a) + f.x(b)) / 2;
+      start += w.triangles;
       if (i) el("line", { x1: f.x(a - 0.5), x2: f.x(a - 0.5), y1: f.py[1] - 40, y2: f.py[0], class: "band-sep" }, f.g);
       text(f.g, xm, f.py[1] - 26, narrow ? pct(w.coverage_95) : `${pct(w.coverage_95)} inside`, "band-label", "middle");
       text(f.g, xm, f.py[1] - 11, narrow ? (i === 3 ? "widest" : `CV ≤${pct(w.max_mack_cv)}`) : (i === 0 ? "narrowest quarter" : i === 3 ? "widest quarter" : `quarter ${i + 1}`), "band-sub", "middle");

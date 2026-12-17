@@ -96,8 +96,8 @@ flowchart LR
 
 - **Engine: DuckDB.** Fast on a laptop, reads Parquet and CSV directly, and runs in the browser through DuckDB-WASM, so the published report can let a visitor run the real queries. This echoes Neuron Atlas's live-in-browser approach.
 - **Modelling: dbt (dbt-duckdb).** This is the analytics-engineering standard: `ref()` lineage, schema tests, generated docs, and a lineage graph to show.
-- **Portability: Postgres.** A `make postgres` target runs the staging and reserving models on Postgres 16 as well (in Docker). This is real work, not a few shims: the models use DuckDB's `median()`, `create macro`, `arg_max`, `group by all`, `count(*) filter`, and the way `least` skips NULLs, which Mack's sigma rule relies on. Each difference goes behind a dispatched macro in `macros/`, with a write-up of what changed and a test that both engines give the same numbers.
-- **Lint and style: sqlfluff** with a committed config, run by `make lint`.
+- **Portability: Postgres (planned for M6, not yet built).** The plan is a `make postgres` target that runs the staging and reserving models on Postgres 16 as well (in Docker). This is real work, not a few shims: the models use DuckDB's `median()`, `create macro`, `arg_max`, `group by all`, `count(*) filter`, and the way `least` skips NULLs, which Mack's sigma rule relies on. Each difference will go behind a dispatched macro in `macros/`, with a write-up of what changed and a test that both engines give the same numbers.
+- **Lint and style: sqlfluff (planned for M6, not yet built)**, with a committed config and a `make lint` target.
 
 ## 5. Data model
 

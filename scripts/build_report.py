@@ -1,8 +1,8 @@
 """Build the published report, docs/index.html, from the pipeline's outputs.
 
 Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
-(shown verbatim as "the SQL that ran"). Output: one self-contained HTML page with its
-CSS, data and chart code inlined, plus docs/.nojekyll for GitHub Pages.
+(shown verbatim, before dbt fills in ref() and var()). Output: one self-contained HTML
+page with its CSS, data and chart code inlined, plus docs/.nojekyll for GitHub Pages.
 
 Every number on the page is a [[placeholder]] filled from those inputs. The narrative
 guards below fail the build if the data stops supporting a sentence the page makes.
@@ -81,7 +81,8 @@ def sql_block(title: str, note: str, files: list[str]) -> str:
     for rel in files:
         path = MODELS / rel
         name = path.name
-        parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/models/{rel}"><code>{name}</code></a></p>')
+        parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/models/{rel}"><code>{name}</code></a>, '
+                     'as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>')
         parts.append(f'<pre class="code"><code>{highlight(path.read_text().rstrip())}</code></pre>')
     parts.append("</details>")
     return "\n".join(parts)
@@ -217,15 +218,15 @@ def context(res: dict) -> dict:
         "sensitivity_table": sensitivity_table,
         "data_sha_short": res["data_sha256"]["clrd2025"][:12],
         "sql_quality": sql_block(
-            "The SQL that ran: data-quality rules",
+            "The dbt model: data-quality rules",
             "Each rule is a boolean column, so the funnel above is a set of counts over this table.",
             ["intermediate/int_quality__triangle_rules.sql"]),
         "sql_factors": sql_block(
-            "The SQL that ran: development factors and Mack's sigma",
+            "The dbt model: development factors and Mack's sigma",
             "Volume-weighted factors, the variance parameter for each age, Mack's extrapolation for the last one, and the cumulative factor to ultimate as a window product.",
             ["intermediate/int_reserving__development_factors.sql"]),
         "sql_mack": sql_block(
-            "The SQL that ran: reserves and Mack standard errors",
+            "The dbt model: reserves and Mack standard errors",
             "Per accident year, then per book with the covariance between years that share estimated factors.",
             ["marts/reserving/fct_reserve_by_accident_year.sql", "marts/reserving/fct_reserve_estimate.sql"]),
     }
@@ -242,8 +243,9 @@ def payload(res: dict, books: list[dict]) -> dict:
         # one compact row per book: id, company, lob, estimate, actual, lo, hi, cv, pit
         "books": [
             [b["triangle_id"], b["company_name"], b["lob"],
-             round(float(b["estimated_reserve"])), round(float(b["actual_reserve"])),
-             round(float(b["reserve_p02_5"])), round(float(b["reserve_p97_5"])),
+             # exported precision: small books (an estimate of 1.35) must not round to whole units
+             float(b["estimated_reserve"]), float(b["actual_reserve"]),
+             float(b["reserve_p02_5"]), float(b["reserve_p97_5"]),
              round(float(b["mack_se"]) / float(b["estimated_reserve"]), 5), float(b["pit"])]
             for b in books
         ],

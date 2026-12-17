@@ -1860,7 +1860,7 @@
     }
   ],
   "dbt_tests": {
-    "data_tests": 62,
-    "unit_tests": 2
+    "data_tests": 63,
+    "unit_tests": 3
   }
 }

@@ -22,22 +22,43 @@ def test_committed_backtest_csv_is_current(warehouse, tmp_path):
         "results/backtest_by_triangle.csv is stale: run `make results` and review the diff")
 
 
+def _pct(x: float) -> str:
+    """A share as the documents print it: whole percent, true minus sign."""
+    return f"{100 * x:.0f}".replace("-", "\u2212")
+
+
 def test_headline_quoted_in_docs():
     res = json.loads((ROOT / "results" / "results.json").read_text())
     total = next(r for r in res["backtest_by_lob"] if r["lob"] == "all")
-    # each number in the sentence that states it, so a stale headline cannot pass just
-    # because the same number survives elsewhere in the document
-    ci = res["uncertainty"]["coverage_95_ci"]
-    quoted = [
+    unc = res["uncertainty"]
+    (lo95, hi95), (lo50, hi50) = unc["coverage_95_ci"], unc["coverage_50_ci"]
+    gap_lo, gap_hi = unc["q1_minus_rest_ci"]
+    q = {w["width_quartile"]: w["coverage_95"] for w in res["by_interval_width"]}
+    # Each figure inside the sentence that states it, bound to its nominal level, so a
+    # stale or swapped figure cannot pass because the same number survives elsewhere.
+    both = [
         f"{total['triangles']} US insurer",
-        f"captured only {round(total['coverage_95'] * 100)}%",
-        f"intervals only {round(total['coverage_50'] * 100)}%",
-        f"95% CI {100 * ci[0]:.0f}–{100 * ci[1]:.0f}%",
+        f"95% intervals captured only {_pct(total['coverage_95'])}% of",
+        f"outcomes (95% CI {_pct(lo95)}\u2013{_pct(hi95)}%",
+        f"50% intervals only {_pct(total['coverage_50'])}% ({_pct(lo50)}\u2013{_pct(hi50)}%)",
         f"{total['median_error_pct_of_reserve'] * 100:+.1f}% of the reserve",
         f"ultimate {res['reference_mack_1993']['ultimate']:,.0f}",
         f"standard error {res['reference_mack_1993']['mack_se']:,.0f}",
     ]
-    for doc in ("README.md", "DESIGN.md"):
-        text = (ROOT / doc).read_text()
-        for q in quoted:
-            assert q in text, f"{doc} does not quote the current result {q}"
+    per_doc = {
+        "README.md": both + [
+            f"{_pct(unc['q1_coverage_95'])}% coverage for the narrowest quarter, "
+            f"against {_pct(unc['rest_coverage_95'])}% for the rest",
+        ],
+        "DESIGN.md": both + [
+            f"narrowest quarter of intervals covered {_pct(unc['q1_coverage_95'])}%, "
+            f"against {_pct(unc['rest_coverage_95'])}% for the rest",
+            f"gap: {_pct(gap_lo)} to {_pct(gap_hi)} points",
+            f"wider quarters cover {_pct(q[2])}%, {_pct(q[3])}% and {_pct(q[4])}%",
+        ],
+    }
+    for doc, quoted in per_doc.items():
+        # bold markers split sentences in the source, not in the reading
+        text = (ROOT / doc).read_text().replace("**", "")
+        for q_ in quoted:
+            assert q_ in text, f"{doc} does not quote the current result {q_!r}"

@@ -2,7 +2,8 @@
 import re
 
 from conftest import ROOT
-from paths import DEFAULT_DB, warehouse_path
+from export_results import write_backtest_csv
+from paths import DEFAULT_DB, dbt_target_dir, warehouse_path
 
 
 def test_default_matches_the_dbt_profile(monkeypatch):
@@ -17,3 +18,27 @@ def test_env_var_is_honoured(monkeypatch, tmp_path):
     assert warehouse_path() == ROOT / "elsewhere" / "ll.duckdb"
     monkeypatch.setenv("LOSS_LEDGER_DB", str(tmp_path / "abs.duckdb"))
     assert warehouse_path() == tmp_path / "abs.duckdb"
+
+
+def test_a_home_relative_override_is_expanded(monkeypatch, tmp_path):
+    # dbt hands the profile path to DuckDB, which expands ~; the scripts must agree
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("LOSS_LEDGER_DB", "~/ll.duckdb")
+    assert warehouse_path() == tmp_path / "ll.duckdb"
+
+
+def test_manifest_is_read_from_dbt_target_path(monkeypatch, tmp_path):
+    monkeypatch.delenv("DBT_TARGET_PATH", raising=False)
+    assert dbt_target_dir() == ROOT / "dbt" / "target"
+    # dbt resolves a relative target path against the project directory
+    monkeypatch.setenv("DBT_TARGET_PATH", "other-target")
+    assert dbt_target_dir() == ROOT / "dbt" / "other-target"
+    monkeypatch.setenv("DBT_TARGET_PATH", str(tmp_path))
+    assert dbt_target_dir() == tmp_path
+
+
+def test_backtest_csv_can_be_written_under_a_path_with_an_apostrophe(warehouse, tmp_path):
+    out = tmp_path / "o'brien" / "backtest.csv"
+    out.parent.mkdir()
+    write_backtest_csv(warehouse, out)
+    assert out.read_text().startswith("triangle_id,")

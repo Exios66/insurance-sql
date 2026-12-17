@@ -10,7 +10,7 @@ import random
 
 import duckdb
 
-from paths import warehouse_path
+from paths import dbt_target_dir, warehouse_path
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "results"
@@ -146,7 +146,7 @@ def uncertainty(con) -> dict:
 
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
-    manifest = json.loads((ROOT / "dbt" / "target" / "manifest.json").read_text())
+    manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
     data = sum(1 for n in manifest["nodes"].values() if n["resource_type"] == "test")
     return {"data_tests": data, "unit_tests": len(manifest.get("unit_tests", {}))}
 
@@ -185,7 +185,7 @@ def write_backtest_csv(con, path: pathlib.Path) -> None:
                    round(reserve_p97_5, 2) as reserve_p97_5, round(pit, 6) as pit,
                    flag_mostly_monotone_paid
             from fct_reserve_backtest where is_scored order by triangle_id
-        ) to '{path}' (header)
+        ) to '{str(path).replace("'", "''")}' (header)
     """)
 
 

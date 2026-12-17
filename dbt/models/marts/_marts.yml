@@ -39,6 +39,9 @@ models:
                 field: triangle_id
       - name: actual_ultimate
         data_tests: [not_null]
+      - name: has_complete_outcome
+        description: Every accident year has its lag-10 paid value, so the actual is not understated by a missing cell. Scoring only; estimation never reads these cells.
+        data_tests: [not_null]
       - name: pit
         description: Predicted probability that the reserve is at or below the actual outcome. Uniform on [0, 1] when calibrated.
         data_tests:
