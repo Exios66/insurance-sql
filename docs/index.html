@@ -379,6 +379,20 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 .verdict .stat-v.hit-ok { color: var(--down-text); }
 
 @media print {
+  /* paper is white whatever the screen theme, so print always uses the light ink */
+  :root, :root[data-theme="dark"], :root:where(:not([data-theme="light"])) {
+    color-scheme: light;
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
+  }
   header.bar, .skip, .actions, #theme-toggle { display: none !important; }
   body { background: #fff; }
   figure, .statement, .glance { break-inside: avoid; }

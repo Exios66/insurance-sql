@@ -77,3 +77,17 @@ def test_published_fonts_match_the_report_fonts():
     page = build_report.render()
     used = set(re.findall(r'url\("fonts/([^"]+)"\)', page)) | set(re.findall(r'href="fonts/([^"]+)"', page))
     assert used and used <= set(out)
+
+
+def test_print_uses_the_light_ink_in_every_theme():
+    # paper is white, so a reader in dark mode must not print pale ink
+    css = (ROOT / "report" / "style.css").read_text()
+
+    def tokens(block: str) -> dict:
+        return dict(re.findall(r"(--[a-z0-9-]+):\s*([^;]+);", block))
+
+    light = tokens(re.search(r":root \{\n  color-scheme: light;(.*?)\n\}", css, re.S).group(1))
+    print_block = css[css.index("@media print"):]
+    printed = tokens(re.search(r':root\[data-theme="dark"\][^{]*\{(.*?)\}', print_block, re.S).group(1))
+    colours = {k: v for k, v in light.items() if k not in ("--serif", "--sans", "--mono")}
+    assert colours and all(printed.get(k) == v for k, v in colours.items())
