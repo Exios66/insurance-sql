@@ -1,0 +1,8 @@
+loss_ledger:
+  target: duckdb
+  outputs:
+    duckdb:
+      type: duckdb
+      # Relative to the repository root; the Makefile always runs dbt from there.
+      path: "{{ env_var('LOSS_LEDGER_DB', 'build/loss_ledger.duckdb') }}"
+      threads: 4

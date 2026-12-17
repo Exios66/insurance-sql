@@ -1,0 +1,18 @@
+version: 2
+
+unit_tests:
+  - name: development_factors_are_volume_weighted
+    description: >
+      Two accident years. f_1 = (150 + 350) / (100 + 300) = 1.25, not the simple mean
+      of the two link ratios (1.5 and 1.1667); f_2 = 225 / 150 = 1.5 from a single link.
+    model: int_reserving__development_factors
+    given:
+      - input: ref('int_reserving__link_ratios')
+        rows:
+          - {triangle_id: t, accident_year: 1, from_lag: 1, paid_from: 100, paid_to: 150, link_ratio: 1.5}
+          - {triangle_id: t, accident_year: 2, from_lag: 1, paid_from: 300, paid_to: 350, link_ratio: 1.1666666666666667}
+          - {triangle_id: t, accident_year: 1, from_lag: 2, paid_from: 150, paid_to: 225, link_ratio: 1.5}
+    expect:
+      rows:
+        - {triangle_id: t, from_lag: 1, dev_factor: 1.25, weight_sum: 400, n_links: 2, is_sigma2_extrapolated: false}
+        - {triangle_id: t, from_lag: 2, dev_factor: 1.5, weight_sum: 150, n_links: 1, is_sigma2_extrapolated: true}

@@ -1,0 +1,40 @@
+name: loss_ledger
+version: "0.1.0"
+config-version: 2
+profile: loss_ledger
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Reserves are estimated as of 31 December of this year. Every cell after it is
+  # "the future": hidden from estimation and used only to score the estimates.
+  valuation_year: 2007
+  development_lags: 10
+
+on-run-start:
+  - "{{ create_udfs() }}"
+
+models:
+  loss_ledger:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: table
+    marts:
+      +materialized: table
+
+seeds:
+  loss_ledger:
+    reference_genins:
+      +column_types:
+        origin_year: integer
+        development_year: integer
+        paid_cumulative: double

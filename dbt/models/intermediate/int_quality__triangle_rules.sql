@@ -1,0 +1,43 @@
+-- Data-quality rules, one row per triangle. Each rule is a named boolean column, so
+-- the funnel that removes triangles is auditable rather than a silent WHERE clause.
+
+with cells as (
+    select
+        *,
+        lag(paid_cumulative) over (
+            partition by triangle_id, accident_year order by dev_lag
+        ) as prev_paid_cumulative
+    from {{ ref('stg_cas__triangle_cells') }}
+),
+
+per_triangle as (
+    select
+        triangle_id,
+        any_value(company_code)                                   as company_code,
+        any_value(company_name)                                   as company_name,
+        any_value(lob)                                            as lob,
+        count(*)                                                  as n_cells,
+        count(distinct accident_year)                             as n_accident_years,
+        min(premium_net)                                          as min_premium_net,
+        min(paid_cumulative) filter (where is_known)              as min_known_paid,
+        count(*) filter (
+            where paid_cumulative < prev_paid_cumulative
+        )                                                         as n_paid_decreases
+    from cells
+    group by triangle_id
+)
+
+select
+    *,
+    n_cells = {{ var('development_lags') }} * {{ var('development_lags') }}
+        and n_accident_years = {{ var('development_lags') }}      as rule_complete_square,
+    min_premium_net > 0                                           as rule_positive_premium,
+    min_known_paid > 0                                            as rule_positive_known_paid,
+    -- Diagnostic only. Cumulative paid can legitimately fall (salvage, subrogation),
+    -- so this flag drives a sensitivity check, not a filter.
+    n_paid_decreases <= 2                                         as flag_mostly_monotone_paid,
+    (n_cells = {{ var('development_lags') }} * {{ var('development_lags') }}
+        and n_accident_years = {{ var('development_lags') }})
+        and min_premium_net > 0
+        and min_known_paid > 0                                    as passes_quality
+from per_triangle

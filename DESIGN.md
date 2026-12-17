@@ -3,7 +3,7 @@
 **An insurance data warehouse and reserving backtest, written in SQL.**
 *Do actuarial reserve intervals mean what they say? 332 real insurers' books, scored against what they actually paid.*
 
-Status: design + working prototype (`prototype/`). Every number in this document comes from `prototype/run_prototype.py` on 17 Dec 2026, and can be reproduced with it.
+Status: **M1 (reserving core) is built**: the dbt warehouse in `dbt/`, golden tests in `tests/`, and `make all` reproduces every number in this document from a clean clone. The numbers come from [`results/results.json`](results/results.json). The original feasibility prototype is kept in `prototype/`.
 
 ---
 
@@ -53,9 +53,9 @@ Calibration histogram (probability integral transform, in deciles; a calibrated 
 
 The U shape is the signature of overconfident intervals. It is the same failure mode as an uncalibrated classifier, which makes it a natural companion to Mailroom-ML.
 
-**Sensitivity.** Restricting to the 159 triangles whose cumulative paid almost never decreases gives 74% coverage of the 95% interval and 31% of the 50% interval: the finding does not depend on that filtering choice.
+**Sensitivity.** Restricting to the 159 triangles whose cumulative paid almost never decreases gives 74% coverage of the 95% interval and 31% of the 50% interval: the finding does not depend on that filtering choice. The larger half of books by premium (166) gives 75% and 28%.
 
-**Correctness.** The SQL chain-ladder and Mack standard errors reproduce the Taylor–Ashe example in Mack (1993) to the dollar (ultimate 53,038,946; total standard error 2,447,095), checked cell by cell against the `chainladder` Python package (max difference 0.0000).
+**Correctness.** The SQL chain-ladder and Mack standard errors reproduce the Taylor–Ashe example in Mack (1993) to the dollar (ultimate 53,038,946; total standard error 2,447,095), checked cell by cell against the `chainladder` Python package (max difference 0.0000). Forty real CAS books, spread across the lines, also match `chainladder` fitted independently from the raw CSV.
 
 ## 3. Data
 
@@ -85,13 +85,13 @@ flowchart LR
   M --> P[(Parquet exports)]
   P --> W[Quarto report + DuckDB-WASM<br/>SQL console on GitHub Pages]
   M --> T[golden tests<br/>pytest + dbt tests]
-  S -. same models .-> PG[(Postgres CI job<br/>portability check)]
+  S -. same models .-> PG[(Postgres run<br/>portability check)]
 ```
 
 - **Engine: DuckDB.** Fast on a laptop, reads Parquet and CSV directly, and runs in the browser through DuckDB-WASM, so the published report can let a visitor run the real queries. This echoes Neuron Atlas's live-in-browser approach.
 - **Modelling: dbt (dbt-duckdb).** This is the analytics-engineering standard: `ref()` lineage, schema tests, generated docs, and a lineage graph to show.
-- **Portability: Postgres.** A CI job runs the staging and reserving models on Postgres 16 as well. The few dialect differences (macros vs functions, `arg_max`, `PIVOT`) are isolated in `macros/` with a short write-up. This shows I can write SQL that isn't tied to one engine.
-- **Lint and style: sqlfluff** with a committed config, enforced in CI.
+- **Portability: Postgres.** A `make postgres` target runs the staging and reserving models on Postgres 16 as well (in Docker). The few dialect differences (macros vs functions, `arg_max`, `PIVOT`) are isolated in `macros/` with a short write-up. This shows I can write SQL that isn't tied to one engine.
+- **Lint and style: sqlfluff** with a committed config, run by `make lint`.
 
 ## 5. Data model
 
@@ -140,7 +140,7 @@ Chapter 9 turns the headline into a comparison: if Bornhuetter–Ferguson's inte
 - **dbt tests.** Uniqueness and not-null on every grain key, relationships between facts and dimensions, accepted values for line of business, and custom tests: cumulative paid non-decreasing *except where recorded as a recovery*, exposure in (0, 1] per policy-year, SCD2 intervals do not overlap.
 - **Backtest hygiene.** Nothing after calendar year 2007 is visible to the estimation models: the `is_known` flag lives in staging and a dbt test asserts that no estimation model reads an unknown cell.
 - **Sensitivity checks.** Every filter in the quality funnel gets a "with / without" result (the prototype already does this for the monotone-paid rule).
-- **CI (GitHub Actions).** Build, test and lint on DuckDB; staging and reserving models also run on Postgres; the published report is rebuilt from the same commit, and every number on the page is read from `results.json`, never typed by hand.
+- **One local gate, no hosted CI.** `make all` builds and tests everything on DuckDB and must pass from a clean clone before any squash merge into `main`. The published report is built from the same commit, and every number on it is read from `results.json`, never typed by hand.
 
 ## 8. Deliverables
 
@@ -167,7 +167,6 @@ insurance-sql/
 ├── tests/                     # pytest golden tests
 ├── report/                    # Quarto site + DuckDB-WASM console
 ├── prototype/                 # the feasibility prototype (kept for provenance)
-└── .github/workflows/ci.yml
 ```
 
 ## 9. Milestones
@@ -176,12 +175,12 @@ Each milestone ends in something shippable, so the project is portfolio-worthy e
 
 | Milestone | Scope | Done when |
 |---|---|---|
-| **M1 Reserving core** | dbt project, CAS staging, quality funnel, chain-ladder + Mack marts, backtest, golden tests, CI | `make all` reproduces section 2's table from a clean clone |
+| **M1 Reserving core** ✅ | dbt project, CAS staging, quality funnel, chain-ladder + Mack marts, backtest, golden tests | `make all` reproduces section 2's table from a clean clone |
 | **M2 Report v1** | Quarto report for chapters 1, 7, 8; charts; publish to Pages; portfolio card + case-study page | Live URL; numbers read from `results.json` |
 | **M3 Pricing marts** | freMTPL2 ingest; chapters 3–6; GLM golden test | Relativities match statsmodels within 0.5% |
 | **M4 Claims ledger** | SQL data generator; SCD2; chapters 2, 10–12 with planted anomalies | Anomaly detection precision/recall reported |
 | **M5 Method comparison** | Chapter 9: BF, Cape Cod, incurred vs paid on the same backtest | Comparison table with intervals |
-| **M6 Polish** | DuckDB-WASM console, Postgres CI job, chapter 13 performance study, sqlfluff clean | Console runs every casebook query in the browser |
+| **M6 Polish** | DuckDB-WASM console, Postgres portability run, chapter 13 performance study, sqlfluff clean | Console runs every casebook query in the browser |
 
 M1 + M2 alone are a complete, strong portfolio piece; M3–M6 deepen it.
 

@@ -1,0 +1,2 @@
+name,path,sha256,url,provenance
+clrd2025,data/raw/clrd2025.csv,045f10559ec9ed2bb0b4e5f74f9d611e20723ce51c7192a30b0dabcb75111456,https://raw.githubusercontent.com/casact/chainladder-python/bb44c1a977f82ff0f6fd83169b9cf2971bdaf8eb/chainladder/utils/data/clrd2025.csv,"CAS Loss Reserve Database (2025 edition: NAIC Schedule P, accident years 1998-2007 developed to 2016), as distributed with the chainladder package v0.10.1"

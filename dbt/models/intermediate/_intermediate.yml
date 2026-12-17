@@ -1,0 +1,51 @@
+version: 2
+
+models:
+  - name: int_quality__triangle_rules
+    description: One row per CAS triangle with each data-quality rule as a named boolean.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: passes_quality
+        description: Complete 10x10 square, positive net earned premium every year, positive paid in every known cell.
+        data_tests: [not_null]
+
+  - name: int_reserving__known_cells
+    description: Estimation input. Known cells of clean CAS triangles, plus the Mack (1993) reference triangle.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, dev_lag]
+    columns:
+      - name: paid_cumulative
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: triangle_source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [cas, reference]
+
+  - name: int_reserving__link_ratios
+    description: Age-to-age link ratios for every known pair of adjacent cells.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, from_lag]
+
+  - name: int_reserving__development_factors
+    description: Volume-weighted development factors, Mack sigma^2 and cumulative factors to ultimate.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, from_lag]
+    columns:
+      - name: dev_factor
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: sigma2
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}

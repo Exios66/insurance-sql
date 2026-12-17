@@ -1,0 +1,14 @@
+version: 2
+
+seeds:
+  - name: reference_genins
+    description: >
+      Taylor & Ashe (1983) general insurance triangle, as used in Mack (1993),
+      "Distribution-free calculation of the standard error of chain ladder reserve
+      estimates". Copied from the chainladder package (genins.csv, v0.10.1) with the
+      columns renamed and reordered; values unchanged.
+  - name: lines_of_business
+    description: The six Schedule P lines of business in the CAS Loss Reserve Database.
+    columns:
+      - name: lob
+        data_tests: [unique, not_null]
