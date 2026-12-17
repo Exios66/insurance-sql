@@ -38,19 +38,23 @@ def test_headline_quoted_in_docs():
     # stale or swapped figure cannot pass because the same number survives elsewhere.
     both = [
         f"{total['triangles']} US insurer",
-        f"95% intervals captured only {_pct(total['coverage_95'])}% of",
-        f"outcomes (95% CI {_pct(lo95)}\u2013{_pct(hi95)}%",
         f"50% intervals only {_pct(total['coverage_50'])}% ({_pct(lo50)}\u2013{_pct(hi50)}%)",
         f"{total['median_error_pct_of_reserve'] * 100:+.1f}% of the reserve",
         f"ultimate {res['reference_mack_1993']['ultimate']:,.0f}",
         f"standard error {res['reference_mack_1993']['mack_se']:,.0f}",
     ]
+    c95 = _pct(total["coverage_95"])
+    ci95 = f"(95% CI {_pct(lo95)}\u2013{_pct(hi95)}%"
     per_doc = {
         "README.md": both + [
+            f"95% intervals captured only {c95}% of actual outcomes {ci95}",
             f"{_pct(unc['q1_coverage_95'])}% coverage for the narrowest quarter, "
             f"against {_pct(unc['rest_coverage_95'])}% for the rest",
         ],
         "DESIGN.md": both + [
+            f"95% intervals captured only {c95}% of the outcomes {ci95}",
+            # the résumé line quotes the same figures in its own sentence
+            f"95% reserve intervals captured only {c95}% of realized outcomes {ci95})",
             f"narrowest quarter of intervals covered {_pct(unc['q1_coverage_95'])}%, "
             f"against {_pct(unc['rest_coverage_95'])}% for the rest",
             f"gap: {_pct(gap_lo)} to {_pct(gap_hi)} points",

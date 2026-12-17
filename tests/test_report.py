@@ -40,3 +40,13 @@ def test_sql_shown_is_each_model_verbatim():
         shown = html.unescape(re.sub(r"<[^>]+>", "", code))
         assert shown == (ROOT / "dbt" / "models" / rel).read_text().rstrip(), (
             f"the page does not show {rel} as written")
+
+
+def test_chart_payload_keeps_the_exported_precision():
+    # rounding to whole units would move small books (an estimate of 1.35 drawn as 1)
+    res, books = build_report.load()
+    rows = build_report.payload(res, books)["books"]
+    assert len(rows) == len(books)
+    cols = ("estimated_reserve", "actual_reserve", "reserve_p02_5", "reserve_p97_5")
+    for row, book in zip(rows, books):
+        assert row[3:7] == [float(book[c]) for c in cols], f"{book['triangle_id']} lost precision"
