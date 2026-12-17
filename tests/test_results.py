@@ -21,6 +21,8 @@ def test_headline_quoted_in_docs():
         f"{total['triangles']}",
         f"{round(total['coverage_95'] * 100)}%",
         f"{round(total['coverage_50'] * 100)}%",
+        "{:.0f}–{:.0f}%".format(*(100 * v for v in res["uncertainty"]["coverage_95_ci"])),
+        f"{total['median_error_pct_of_reserve'] * 100:+.1f}%",
         f"{res['reference_mack_1993']['ultimate']:,.0f}",
         f"{res['reference_mack_1993']['mack_se']:,.0f}",
     ]

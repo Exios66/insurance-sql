@@ -6,6 +6,7 @@ DESIGN.md. It holds no timestamps, so it changes only when the results change.
 import csv
 import json
 import pathlib
+import random
 
 import duckdb
 
@@ -83,6 +84,66 @@ def example_triangles(con) -> list[dict]:
     return books
 
 
+BOOTSTRAP_DRAWS = 4000
+BOOTSTRAP_SEED = 20071231
+
+
+def _interval(values: list[float]) -> list[float]:
+    """Central 95% percentile interval of bootstrap draws."""
+    v = sorted(values)
+    return [round(v[int(0.025 * len(v))], 6), round(v[int(0.975 * len(v)) - 1], 6)]
+
+
+def uncertainty(con) -> dict:
+    """Company-cluster bootstrap of the headline coverage and of the narrowest-quarter gap.
+
+    Books from the same insurer group share claims practice and management, so they are
+    not independent: we resample whole companies, with replacement. Each book keeps the
+    width quarter it was given on the full data. The seed is fixed, so the interval is
+    reproducible. Shocks shared by a whole line or by every book (one valuation date)
+    are not captured, so this is a lower bound on the real uncertainty.
+    """
+    books = con.sql("""
+        with ranked as (
+            select company_code, pit,
+                   ntile(4) over (order by mack_cv, triangle_id) as width_quartile
+            from fct_reserve_backtest where is_scored
+        )
+        select company_code,
+               (pit between 0.025 and 0.975)::int as in_95,
+               (pit between 0.25 and 0.75)::int   as in_50,
+               (width_quartile = 1)::int          as is_q1
+        from ranked order by company_code""").fetchall()
+    by_company: dict = {}
+    for company, in_95, in_50, is_q1 in books:
+        c = by_company.setdefault(company, [0, 0, 0, 0, 0])  # n, in95, in50, q1 n, q1 in95
+        c[0] += 1; c[1] += in_95; c[2] += in_50; c[3] += is_q1; c[4] += in_95 * is_q1
+    clusters = [by_company[k] for k in sorted(by_company)]
+    rng = random.Random(BOOTSTRAP_SEED)
+    cov95, cov50, gap = [], [], []
+    for _ in range(BOOTSTRAP_DRAWS):
+        n = h95 = h50 = q1n = q1h = 0
+        for c in rng.choices(clusters, k=len(clusters)):
+            n += c[0]; h95 += c[1]; h50 += c[2]; q1n += c[3]; q1h += c[4]
+        cov95.append(h95 / n)
+        cov50.append(h50 / n)
+        if q1n and n - q1n:
+            gap.append(q1h / q1n - (h95 - q1h) / (n - q1n))
+    q1 = [b for b in books if b[3]]
+    rest = [b for b in books if not b[3]]
+    return {
+        "method": "company-cluster bootstrap, percentile interval",
+        "draws": BOOTSTRAP_DRAWS,
+        "seed": BOOTSTRAP_SEED,
+        "companies": len(clusters),
+        "coverage_95_ci": _interval(cov95),
+        "coverage_50_ci": _interval(cov50),
+        "q1_coverage_95": round(sum(b[1] for b in q1) / len(q1), 6),
+        "rest_coverage_95": round(sum(b[1] for b in rest) / len(rest), 6),
+        "q1_minus_rest_ci": _interval(gap),
+    }
+
+
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
     manifest = json.loads((ROOT / "dbt" / "target" / "manifest.json").read_text())
@@ -102,9 +163,11 @@ def build_results(con) -> dict:
         "quality_funnel": rows(con, "select step, rule, triangles from mart_quality__funnel order by step"),
         "backtest_by_lob": rows(con, """
             select lob, lob_name, triangles, coverage_95, coverage_50, share_above_95,
-                   share_below_95, median_error_pct_of_premium, median_mack_cv
+                   share_below_95, median_error_pct_of_premium, median_error_pct_of_reserve,
+                   median_mack_cv
             from mart_backtest__by_lob order by is_total, lob"""),
-        "sensitivity": rows(con, "select * from mart_backtest__sensitivity order by triangles desc"),
+        "uncertainty": uncertainty(con),
+        "sensitivity": rows(con, "select * from mart_backtest__sensitivity order by check_order"),
         "by_interval_width": rows(con, "from mart_backtest__by_interval_width order by width_quartile"),
         "example_triangles": example_triangles(con),
         "pit_deciles": rows(con, "select decile, triangles from mart_backtest__pit_deciles order by decile"),

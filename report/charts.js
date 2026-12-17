@@ -382,12 +382,17 @@
         if (total) text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
         hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
           `<b>${D.lobNames[r.lob]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
-          `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval`);
+          `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
       });
     });
-    table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of premium"],
+    table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
       rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
-        pct(r.share_below_95), (100 * r.median_error_pct_of_premium).toFixed(1) + "%"]));
+        pct(r.share_below_95), signedPct(r.median_error_pct_of_reserve)]));
+  }
+
+  function signedPct(v) {
+    return ((v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
   }
 
   const charts = { funnel, triangle, intervals, pit, coverage };

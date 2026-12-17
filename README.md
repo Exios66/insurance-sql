@@ -2,23 +2,23 @@
 
 **An insurance data warehouse and reserving backtest, written in SQL.**
 
-*Do actuarial reserve intervals mean what they say?* At the end of 2007, 332 US insurer books (one insurer group in one line of business) still owed money on past accidents, and nine years later we know what they actually paid. Using only what their regulatory filings showed in 2007, Loss Ledger rebuilds the industry-standard paid chain-ladder estimate of that debt and its Mack uncertainty interval in SQL, then scores every one against the outcome.
+*Do actuarial reserve intervals mean what they say?* At the end of 2007, 332 US insurer books (one insurer group in one line of business) still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of 2007, Loss Ledger applies the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scores every interval against the outcome.
 
 **[Read the interactive report →](https://exios66.github.io/insurance-sql/)**
 
-> **The finding:** Mack's nominal **95% intervals captured only 76%** of actual outcomes, and the **50% intervals only 31%**. The central estimates were close to unbiased (median error +0.1% of premium), but the intervals were far too narrow.
+> **The finding:** Mack's nominal **95% intervals captured only 76%** of actual outcomes (95% CI 71–80%, resampling whole insurer groups), and the **50% intervals only 31%** (26–36%). They missed most on the books where they were narrowest: 64% coverage for the narrowest quarter, against 80% for the rest. Pooled across lines the median estimate was close (+1.1% of the reserve), but within lines it ran in opposite directions, from 9.8% short in commercial auto to 6.0% over in private passenger auto.
 
-| Line of business | Books | In 95% interval | In 50% interval | Above | Below | Median error, % of premium |
+| Line of business | Books | In 95% interval | In 50% interval | Above | Below | Median error, % of reserve |
 |---|---:|---:|---:|---:|---:|---:|
-| Commercial auto liability | 94 | 79% | 32% | 14% | 7% | −0.8 |
-| Medical malpractice | 6 | 67% | 33% | 33% | 0% | −6.7 |
-| Other liability | 88 | 74% | 35% | 17% | 9% | −0.3 |
-| Private passenger auto liability | 96 | 77% | 25% | 4% | 19% | +0.4 |
-| Product liability | 10 | 80% | 40% | 10% | 10% | +7.1 |
-| Workers' compensation | 38 | 68% | 29% | 18% | 13% | +0.6 |
-| **All lines** | **332** | **76%** | **31%** | **13%** | **12%** | **+0.1** |
+| Commercial auto liability | 94 | 79% | 32% | 14% | 7% | −9.8 |
+| Medical malpractice | 6 | 67% | 33% | 33% | 0% | −58.9 |
+| Other liability | 88 | 74% | 35% | 17% | 9% | −1.7 |
+| Private passenger auto liability | 96 | 77% | 25% | 4% | 19% | +6.0 |
+| Product liability | 10 | 80% | 40% | 10% | 10% | +23.9 |
+| Workers' compensation | 38 | 68% | 29% | 18% | 13% | +5.0 |
+| **All lines** | **332** | **76%** | **31%** | **13%** | **12%** | **+1.1** |
 
-"Above" and "below" are outcomes outside the 95% interval on each side; a calibrated model puts 2.5% on each. Where each outcome landed in its predicted distribution (the probability integral transform) should be uniform; instead it piles up at both ends:
+"Above" and "below" are outcomes outside the 95% interval on each side; a calibrated model puts 2.5% on each. Median error is (estimate − actual) / estimate, so a positive number means the estimate ran over. Medical malpractice and product liability have too few books to read on their own. Where each outcome landed in its predicted distribution (the probability integral transform) should be uniform; instead it piles up at both ends:
 
 ```
 PIT decile   books (33 expected in each if calibrated)
@@ -34,7 +34,9 @@ PIT decile   books (33 expected in each if calibrated)
 0.9–1.0  ████████████████████████████████████████████████████████████████████████████████████ 84
 ```
 
-It doesn't hinge on how the data was filtered: books whose cumulative paid almost never decreases (159) give 74% and 31%; the larger half of books by premium (166) give 75% and 28%.
+It doesn't hinge on how the data was filtered or on the interval's shape: books whose cumulative paid fell at most twice before 2008 (269) give 76% and 31%; the larger half by premium (166) give 75% and 28%; adding back the 22 books that fail only the premium rule gives 75% and 31%; and a normal instead of a lognormal interval gives 79% and 35%.
+
+This replicates, on the 1998–2007 edition of the database and in SQL, the kind of retrospective test Meyers (2015, CAS Monograph No. 1) ran on the earlier 1988–1997 edition, where standard models' predictive distributions also failed to match the outcomes.
 
 ## Quick start
 
@@ -67,10 +69,10 @@ flowchart LR
 All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB through dbt:
 
 - **Valuation cut.** Staging marks every cell after calendar year 2007 as unknown. The estimation input contains only known cells, and a test fails the build if a single future cell leaks in.
-- **Data quality as data.** Each rule is a named boolean column, and the funnel shows how many books each rule removes: 772 → 665 complete 10 × 10 squares → 462 with positive premium → 334 with positive paid in every known cell → 332 with a non-zero reserve to score.
+- **Data quality as data.** Each rule is a named boolean column, and the funnel shows how many books each rule removes: 772 → 665 complete 10 × 10 squares → 462 with positive premium → 334 with positive paid in every known cell → 332 with a positive reserve to score. Premium is needed only as the denominator for error as a share of premium, so the 22 books that fail that rule alone are still estimated, for a sensitivity check.
 - **Chain-ladder.** Volume-weighted development factors, cumulative factors as `exp(sum(ln f))` window products, and the latest diagonal via `arg_max`.
 - **Mack (1993) standard errors.** Process and parameter variance per accident year, Mack's rule for extrapolating the last sigma, and the covariance between accident years that share estimated factors.
-- **Calibration.** A method-of-moments lognormal per book and the probability integral transform, using normal and lognormal CDFs written as SQL macros (DuckDB has none built in).
+- **Calibration.** A method-of-moments lognormal per book and the probability integral transform, using normal and lognormal CDFs written as SQL macros (DuckDB has none built in). The export adds a company-cluster bootstrap (fixed seed) for the confidence intervals.
 
 ## Why you can trust the numbers
 
@@ -80,6 +82,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_cas_triangles_match_chainladder.py` | 40 real books across the lines match `chainladder` fitted independently from the raw CSV (ultimates to 1e-9, standard errors to 1e-6 relative) |
 | `assert_no_lookahead` | No cell after the valuation year reaches the estimation models |
 | `development_factors_are_volume_weighted` (dbt unit test) | Factors are weighted by volume, not a simple average of link ratios |
+| `quality_rules_reject_bad_books_without_looking_ahead` (dbt unit test) | Duplicated or missing cells fail the rules, and the paid-decrease flag never counts a cell after the valuation year |
 | `test_udfs.py` | The SQL normal CDF is within 2e-7 of `math.erf`; the lognormal CDF matches SciPy |
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
@@ -94,8 +97,10 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 ## Limits
 
 - **Aggregated data.** Schedule P reports company × line × year totals, not individual claims.
-- **Filtered set.** Results describe the 332 books that pass the quality rules, which are likely to be reasonably sized and active; the excluded books are listed in `int_quality__triangle_rules`.
-- **One valuation year.** Every book is evaluated at 2007, so a shock shared across insurers in 2008–2016 affects many books at once: the 332 books are not 332 independent trials.
+- **Filtered set.** Results describe the 332 books that pass the quality rules, which are larger than the excluded ones; the excluded books are listed in `int_quality__triangle_rules`.
+- **One valuation year.** Every book is evaluated at 2007, so a shock shared across insurers in 2008–2016 affects many books at once. The confidence intervals resample insurer groups, but a shock shared by a whole line or by every book is not in them, so the real uncertainty is wider.
+- **Target.** The outcome is paid by the tenth year of development, not the true ultimate; the estimate targets the same thing.
+- **How the data was assembled.** The CAS built each ten-year history from several years of filings and chose which companies to include. If that choice used later filings, the 2007 view here is cleaner than what an actuary saw at the time.
 - **One method so far.** Paid chain-ladder with lognormal intervals. Incurred losses, Bornhuetter–Ferguson and bootstrap intervals are planned in [`DESIGN.md`](DESIGN.md).
 
 ## Repository layout

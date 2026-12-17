@@ -16,7 +16,8 @@ def test_committed_page_is_current():
 
 def test_page_has_no_placeholders_and_every_chart_has_a_function():
     page = build_report.render()
-    assert "[[" not in page and "/*__" not in page
+    # [[name]] placeholders; the JSON payload legitimately contains nested arrays "[["
+    assert not re.search(r"\[\[[a-z0-9_]+\]\]", page) and "/*__" not in page
     charts_js = (ROOT / "report" / "charts.js").read_text()
     registered = set(re.search(r"const charts = \{([^}]*)\}", charts_js).group(1).replace(" ", "").split(","))
     used = set(re.findall(r'data-chart="([^"]+)"', page))

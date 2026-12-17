@@ -120,25 +120,51 @@ def context(res: dict) -> dict:
         else:
             break
 
+    unc = res["uncertainty"]
+    sens = {r["check_order"]: r for r in res["sensitivity"]}
+
+    def cell_counts(book: dict) -> tuple[int, int, int]:
+        """Projected future cells: how many there were, and how many ran high and low."""
+        future = [c for c in book["cells"] if not c["is_known"]]
+        high = sum(c["projected_paid"] > c["actual_paid"] for c in future)
+        low = sum(c["projected_paid"] < c["actual_paid"] for c in future)
+        return len(future), high, low
+
+    ex1_n, _, ex1_low = cell_counts(ex1)
+    ex2_n, ex2_high, _ = cell_counts(ex2)
+    q = [width[k]["coverage_95"] for k in (1, 2, 3, 4)]
+
     # narrative guards: each mirrors a sentence on the page
     lines = [k for k in lob if k != "all"]
     check(all(lob[k]["coverage_95"] < 0.95 and lob[k]["coverage_50"] < 0.50 for k in lines),
           "no line reaches its promised coverage")
-    check(abs(total["share_above_95"] - total["share_below_95"]) < 0.03, "the misses are balanced")
-    check(abs(total["median_error_pct_of_premium"]) < 0.005, "the central estimate was unbiased")
-    check(min(width, key=lambda q: width[q]["coverage_95"]) == 1,
-          "coverage is worst for the narrowest quarter of intervals")
+    check(unc["coverage_95_ci"][1] < 0.90 and unc["coverage_50_ci"][1] < 0.45,
+          "even the top of the confidence interval is far below the promise")
+    check(abs(total["share_above_95"] - total["share_below_95"]) < 0.03,
+          "pooled, about as many misses fell above as below")
+    check(abs(total["median_error_pct_of_reserve"]) < 0.03, "pooled, the median estimate was close")
+    check(lob["comauto"]["median_error_pct_of_reserve"] < 0 < lob["ppauto"]["median_error_pct_of_reserve"],
+          "commercial auto fell short and private passenger auto ran over")
+    check(q[0] < unc["rest_coverage_95"] and unc["q1_minus_rest_ci"][1] < 0,
+          "the narrowest quarter covered less than the rest, beyond resampling noise")
+    check(q[0] == min(q), "the narrowest quarter covered least")
+    check(not all(a <= b for a, b in zip(q, q[1:])), "there is no steady gradient across quarters")
     check(lob["ppauto"]["share_below_95"] > lob["ppauto"]["share_above_95"],
           "private passenger auto misses fell mostly below")
     check(all(lob[k]["share_above_95"] > lob[k]["share_below_95"] for k in ("comauto", "othliab", "wkcomp")),
           "commercial auto, other liability and workers' comp misses fell mostly above")
-    check(all(abs(r["coverage_95"] - total["coverage_95"]) < 0.03 for r in res["sensitivity"]),
-          "the result barely moves across subsets")
+    check(all(r["coverage_95"] < 0.85 and r["coverage_50"] < 0.40 for r in res["sensitivity"]),
+          "no subset or interval shape comes close to the promise")
+    check(sens[1]["triangles"] == total["triangles"] and sens[1]["coverage_95"] == total["coverage_95"],
+          "the first sensitivity row is the headline")
+    check(sens[5]["coverage_95"] > sens[1]["coverage_95"], "a normal interval covers a little more")
     check(ex1["reserve_p02_5"] <= ex1["actual_reserve"] <= ex1["reserve_p97_5"],
           f"{ex1['company_name']}'s outcome fell inside its interval")
     check(ex2["actual_reserve"] < ex2["reserve_p02_5"], f"{ex2['company_name']}'s outcome fell below its interval")
     check(ex1["lob"] == ex2["lob"] == "ppauto", "both worked examples are private passenger auto")
     check(len(slow) >= 2 and slow[0] == 1, f"{ex2['company_name']} developed more slowly from the first age")
+    check(ex2_high >= 0.9 * ex2_n, f"nearly all of {ex2['company_name']}'s projections ran high")
+    check(ex1_low > ex1_n / 2, f"{ex1['company_name']} developed faster than its history")
 
     sens_rows = "\n".join(
         f"<tr><td>{html.escape(r['subset'])}</td><td class=\"num\">{r['triangles']}</td>"
@@ -158,7 +184,19 @@ def context(res: dict) -> dict:
         "n_total": funnel[1], "n_scored": total["triangles"],
         "cov95": pct(total["coverage_95"]), "cov50": pct(total["coverage_50"]),
         "above95": pct(total["share_above_95"]), "below95": pct(total["share_below_95"]),
-        "med_err": signed_pct(total["median_error_pct_of_premium"]),
+        "med_err_res": signed_pct(total["median_error_pct_of_reserve"]),
+        "comauto_err": pct(abs(lob["comauto"]["median_error_pct_of_reserve"]), 1),
+        "ppauto_err": pct(abs(lob["ppauto"]["median_error_pct_of_reserve"]), 1),
+        # lower ends without a % sign, so a range reads "71–80%"
+        "cov95_lo": f"{100 * unc['coverage_95_ci'][0]:.0f}", "cov95_hi": pct(unc["coverage_95_ci"][1]),
+        "cov50_lo": f"{100 * unc['coverage_50_ci'][0]:.0f}", "cov50_hi": pct(unc["coverage_50_ci"][1]),
+        "n_companies": unc["companies"], "rest_cov95": pct(unc["rest_coverage_95"]),
+        "gap_lo": f"{100 * abs(unc['q1_minus_rest_ci'][1]):.0f}",
+        "gap_hi": f"{100 * abs(unc['q1_minus_rest_ci'][0]):.0f}",
+        "n_premium_only": sens[6]["triangles"] - sens[1]["triangles"],
+        "n_nonpos": sens[1]["triangles"] - sens[4]["triangles"],
+        "ex1_cells_future": ex1_n, "ex1_cells_low": ex1_low,
+        "ex2_cells_future": ex2_n, "ex2_cells_high": ex2_high,
         "q1_cov95": pct(width[1]["coverage_95"]), "q2_cov95": pct(width[2]["coverage_95"]),
         "q3_cov95": pct(width[3]["coverage_95"]), "q4_cov95": pct(width[4]["coverage_95"]),
         "q1_max_cv": pct(width[1]["max_mack_cv"]),

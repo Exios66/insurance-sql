@@ -11,7 +11,7 @@
   "quality_funnel": [
     {
       "step": 1,
-      "rule": "All triangles in the database",
+      "rule": "All books in the database",
       "triangles": 772
     },
     {
@@ -26,12 +26,12 @@
     },
     {
       "step": 4,
-      "rule": "and positive paid in every known cell (estimation set)",
+      "rule": "and positive paid in every known cell",
       "triangles": 334
     },
     {
       "step": 5,
-      "rule": "and a non-zero reserve and standard error (scored set)",
+      "rule": "and a positive reserve and standard error (scored set)",
       "triangles": 332
     }
   ],
@@ -45,6 +45,7 @@
       "share_above_95": 0.138298,
       "share_below_95": 0.074468,
       "median_error_pct_of_premium": -0.00751,
+      "median_error_pct_of_reserve": -0.098243,
       "median_mack_cv": 0.285686
     },
     {
@@ -56,6 +57,7 @@
       "share_above_95": 0.333333,
       "share_below_95": 0.0,
       "median_error_pct_of_premium": -0.066651,
+      "median_error_pct_of_reserve": -0.589397,
       "median_mack_cv": 0.465786
     },
     {
@@ -67,6 +69,7 @@
       "share_above_95": 0.170455,
       "share_below_95": 0.090909,
       "median_error_pct_of_premium": -0.002973,
+      "median_error_pct_of_reserve": -0.017091,
       "median_mack_cv": 0.422204
     },
     {
@@ -78,6 +81,7 @@
       "share_above_95": 0.041667,
       "share_below_95": 0.1875,
       "median_error_pct_of_premium": 0.003619,
+      "median_error_pct_of_reserve": 0.060355,
       "median_mack_cv": 0.169129
     },
     {
@@ -89,6 +93,7 @@
       "share_above_95": 0.1,
       "share_below_95": 0.1,
       "median_error_pct_of_premium": 0.071373,
+      "median_error_pct_of_reserve": 0.239363,
       "median_mack_cv": 0.412785
     },
     {
@@ -100,6 +105,7 @@
       "share_above_95": 0.184211,
       "share_below_95": 0.131579,
       "median_error_pct_of_premium": 0.006437,
+      "median_error_pct_of_reserve": 0.050153,
       "median_mack_cv": 0.159788
     },
     {
@@ -111,27 +117,72 @@
       "share_above_95": 0.126506,
       "share_below_95": 0.11747,
       "median_error_pct_of_premium": 0.000741,
+      "median_error_pct_of_reserve": 0.011492,
       "median_mack_cv": 0.272137
     }
   ],
+  "uncertainty": {
+    "method": "company-cluster bootstrap, percentile interval",
+    "draws": 4000,
+    "seed": 20071231,
+    "companies": 181,
+    "coverage_95_ci": [
+      0.708207,
+      0.801887
+    ],
+    "coverage_50_ci": [
+      0.259259,
+      0.356688
+    ],
+    "q1_coverage_95": 0.638554,
+    "rest_coverage_95": 0.795181,
+    "q1_minus_rest_ci": [
+      -0.270372,
+      -0.047619
+    ]
+  },
   "sensitivity": [
     {
-      "subset": "All scored triangles",
+      "check_order": 1,
+      "subset": "All scored books (headline)",
       "triangles": 332,
       "coverage_95": 0.756024,
       "coverage_50": 0.307229
     },
     {
+      "check_order": 2,
+      "subset": "Cumulative paid fell at most twice before the valuation date",
+      "triangles": 269,
+      "coverage_95": 0.758364,
+      "coverage_50": 0.30855
+    },
+    {
+      "check_order": 3,
       "subset": "Net earned premium above the median",
       "triangles": 166,
       "coverage_95": 0.753012,
       "coverage_50": 0.277108
     },
     {
-      "subset": "Cumulative paid decreases at most twice",
-      "triangles": 159,
-      "coverage_95": 0.742138,
-      "coverage_50": 0.308176
+      "check_order": 4,
+      "subset": "Actual reserve above zero (a lognormal cannot cover zero or less)",
+      "triangles": 326,
+      "coverage_95": 0.769939,
+      "coverage_50": 0.312883
+    },
+    {
+      "check_order": 5,
+      "subset": "Normal instead of lognormal interval",
+      "triangles": 332,
+      "coverage_95": 0.786145,
+      "coverage_50": 0.35241
+    },
+    {
+      "check_order": 6,
+      "subset": "Books failing only the premium rule added back",
+      "triangles": 354,
+      "coverage_95": 0.754237,
+      "coverage_50": 0.30791
     }
   ],
   "by_interval_width": [
@@ -1809,7 +1860,7 @@
     }
   ],
   "dbt_tests": {
-    "data_tests": 57,
+    "data_tests": 62,
     "unit_tests": 2
   }
 }
