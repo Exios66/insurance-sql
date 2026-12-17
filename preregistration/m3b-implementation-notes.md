@@ -78,8 +78,9 @@ reason.
     computed on exactly the same pseudo-data. CL-ODP's gamma streams are keyed on the
     candidate number, so its reserve on a candidate is the same in both sets.
   - E1 and E2 are decided against this matched CL-ODP. The published CL-ODP keeps
-    draws with a factor ≤ 0; replacing them would tilt the contrast, because a
-    narrower CL-ODP interval changes d_b only through the width.
+    draws with a factor ≤ 0. Scoring BF and Cape Cod on replaced draws against it
+    would let that difference in draws, not the methods, move d_b: through the width,
+    and through the miss penalty when the outcome falls outside.
   - The number of books and draws affected is reported, and so is the number of
     usable draws in which some G*_k exceeds 2, the near-zero cumulative factors the
     rule keeps.
