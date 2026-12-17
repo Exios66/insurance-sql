@@ -274,6 +274,10 @@ pre.repro code { background: none; padding: 0; font-size: inherit; }
 
 /* ---------- Loss Ledger additions ---------- */
 /* the dbt models behind each step: collapsible, highlighted at build time */
+details.more { margin: 16px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+details.more > summary { cursor: pointer; padding: 10px 16px; font-size: 14.5px; font-weight: 600; }
+details.more[open] > summary { border-bottom: 1px solid var(--border); }
+details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px; }
 details.sql { margin: 16px 0; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
   box-shadow: 0 1px 2px var(--shadow); }
 details.sql > summary { cursor: pointer; padding: 10px 16px; font-size: 14.5px; font-weight: 600;

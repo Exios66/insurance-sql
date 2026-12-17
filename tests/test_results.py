@@ -43,6 +43,22 @@ def test_headline_quoted_in_docs():
         f"ultimate {res['reference_mack_1993']['ultimate']:,.0f}",
         f"standard error {res['reference_mack_1993']['mack_se']:,.0f}",
     ]
+    # the pre-registered method comparison, each figure in the sentence that states it
+    mc = res["method_comparison"]
+    odp = next(m for m in res["methods"] if m["method"] == "paid_cl_odp" and m["replicate"] == 1)
+    cd, d, sb = mc["coverage_95_difference"], mc["d"], mc["share_odp_better"]
+
+    def _num(x: float) -> str:
+        return f"{x:.2f}".replace("-", "\u2212")
+
+    both += [
+        f"Its 95% intervals caught {_pct(odp['coverage_95'])}% of outcomes "
+        f"({100 * cd['value']:+.1f} points over Mack, 95% CI {100 * cd['ci'][0]:+.1f} to {100 * cd['ci'][1]:+.1f}), "
+        f"and its 50% intervals {_pct(odp['coverage_50'])}%",
+        f"the two are {mc['wording']}: the paired difference per unit of premium was "
+        f"{_num(d['value'])} ({_num(d['ci'][0])} to {_num(d['ci'][1])}), and the bootstrap scored better on "
+        f"{_pct(sb['value'])}% of books ({_pct(sb['ci'][0])}\u2013{_pct(sb['ci'][1])}%)",
+    ]
     c95 = _pct(total["coverage_95"])
     ci95 = f"(95% CI {_pct(lo95)}\u2013{_pct(hi95)}%"
     per_doc = {

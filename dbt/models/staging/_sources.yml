@@ -7,7 +7,7 @@ sources:
       groups, accident years 1998-2007, each developed ten years (to 2016).
       Fetched and hash-checked by scripts/fetch_data.py (see data/manifest.csv).
     meta:
-      external_location: "read_csv('data/raw/{name}.csv', header = true)"
+      external_location: "read_csv('{{ env_var('LOSS_LEDGER_RAW_DIR', 'data/raw') }}/{name}.csv', header = true)"
     tables:
       - name: clrd2025
         description: One row per insurer group x line of business x accident year x development lag.

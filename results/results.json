@@ -1859,8 +1859,152 @@
       "triangles": 84
     }
   ],
+  "methods": [
+    {
+      "method": "paid_cl_mack",
+      "replicate": 1,
+      "triangles": 332,
+      "coverage_95": 0.756024,
+      "coverage_50": 0.307229,
+      "share_above_95": 0.126506,
+      "share_below_95": 0.11747,
+      "mean_interval_score_95": 0.822821,
+      "mean_interval_score_50": 0.211425,
+      "ran_out": 6,
+      "ran_out_covered_95": 0
+    },
+    {
+      "method": "paid_cl_odp",
+      "replicate": 1,
+      "triangles": 332,
+      "coverage_95": 0.789157,
+      "coverage_50": 0.346386,
+      "share_above_95": 0.114458,
+      "share_below_95": 0.096386,
+      "mean_interval_score_95": 1.061495,
+      "mean_interval_score_50": 0.243372,
+      "ran_out": 6,
+      "ran_out_covered_95": 3
+    },
+    {
+      "method": "paid_cl_odp",
+      "replicate": 2,
+      "triangles": 332,
+      "coverage_95": 0.786145,
+      "coverage_50": 0.334337,
+      "share_above_95": 0.114458,
+      "share_below_95": 0.099398,
+      "mean_interval_score_95": 1.084362,
+      "mean_interval_score_50": 0.243406,
+      "ran_out": 6,
+      "ran_out_covered_95": 3
+    },
+    {
+      "method": "paid_cl_odp_shifted",
+      "replicate": 1,
+      "triangles": 332,
+      "coverage_95": 0.789157,
+      "coverage_50": 0.337349,
+      "share_above_95": 0.123494,
+      "share_below_95": 0.087349,
+      "mean_interval_score_95": 1.008135,
+      "mean_interval_score_50": 0.282199,
+      "ran_out": 6,
+      "ran_out_covered_95": 4
+    }
+  ],
+  "method_comparison": {
+    "preregistration": "preregistration/m3-method-comparison.md",
+    "books": 332,
+    "statistic": "mean over books of (IS_Mack - IS_ODP) / net earned premium, interval score at 95%",
+    "d": {
+      "value": -0.238674,
+      "ci": [
+        -0.8282,
+        0.087298
+      ]
+    },
+    "share_odp_better": {
+      "value": 0.457831,
+      "ci": [
+        0.398773,
+        0.52
+      ]
+    },
+    "wording": "not distinguishable",
+    "d_without_top": {
+      "books_removed": 5,
+      "value": -0.015866,
+      "ci": [
+        -0.063357,
+        0.032509
+      ]
+    },
+    "monte_carlo": {
+      "d_replicate_2": -0.261541,
+      "abs_difference": 0.022867,
+      "wording_replicate_2": "not distinguishable"
+    },
+    "median_d": {
+      "value": -0.001051,
+      "ci": [
+        -0.002736,
+        0.000283
+      ]
+    },
+    "d_per_reserve": {
+      "value": 2.185065,
+      "ci": [
+        -1.014729,
+        8.169751
+      ]
+    },
+    "d_interval_score_50": {
+      "value": -0.031948,
+      "ci": [
+        -0.098832,
+        0.002219
+      ]
+    },
+    "d_mean_shifted": {
+      "value": -0.185314,
+      "ci": [
+        -0.738677,
+        0.170568
+      ]
+    },
+    "d_no_degenerate_draws": {
+      "books": 240,
+      "value": 0.041247,
+      "ci": [
+        -0.006407,
+        0.116678
+      ]
+    },
+    "coverage_95_difference": {
+      "value": 0.033133,
+      "ci": [
+        0.003049,
+        0.061947
+      ]
+    }
+  },
+  "bootstrap": {
+    "books": 356,
+    "kept_draws": 356000,
+    "books_with_degenerate_draws": 99,
+    "max_degenerate_share": 0.442276,
+    "median_phi": 64.457042
+  },
+  "reference_odp": {
+    "mean_reserve": 18859549.110936,
+    "sd_reserve": 3056035.401207,
+    "sd_parameter_reserve": 2960849.355687,
+    "reserve_p02_5": 13605010.757899,
+    "reserve_p97_5": 25591874.557273
+  },
   "dbt_tests": {
-    "data_tests": 64,
+    "data_tests": 84,
     "unit_tests": 3
   }
 }

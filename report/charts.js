@@ -423,11 +423,46 @@
         pct(r.share_below_95), signedPct(r.median_error_pct_of_reserve)]));
   }
 
+  /* ================= Coverage by method: two dot-plot panels ================= */
+  function methods(host) {
+    const rows = D.methods;
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 34, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by method` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 10, y + 4, D.methodNames[r.method], "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: 5, class: "dot s1" }, svg);
+        text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.methodNames[r.method]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
+      });
+    });
+    table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
+      rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), r.mean_interval_score_95.toFixed(3)]));
+  }
+
   function signedPct(v) {
     return ((v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
   }
 
-  const charts = { funnel, triangle, intervals, pit, coverage };
+  const charts = { funnel, triangle, intervals, pit, coverage, methods };
   const hosts = [...document.querySelectorAll("[data-chart]")];
   const widths = new Map();
   function render(host) { host.innerHTML = ""; widths.set(host, host.clientWidth); charts[host.dataset.chart](host); }

@@ -35,6 +35,7 @@ def test_sql_shown_is_each_model_verbatim():
         "intermediate/int_reserving__development_factors.sql",
         "marts/reserving/fct_reserve_by_accident_year.sql",
         "marts/reserving/fct_reserve_estimate.sql",
+        "intermediate/int_bootstrap__draw_factors.sql",
     }
     for rel, code in blocks:
         shown = html.unescape(re.sub(r"<[^>]+>", "", code))

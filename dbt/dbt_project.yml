@@ -18,6 +18,15 @@ vars:
   # "the future": hidden from estimation and used only to score the estimates.
   valuation_year: 2007
   development_lags: 10
+  # ODP bootstrap (preregistration/m3-method-comparison.md): draws per replicate, and
+  # the number of independent replicates. Replicate 1 is scored; replicate 2 measures
+  # the Monte Carlo error. The look-ahead test lowers the draws to keep it quick.
+  bootstrap_seed: 20071231
+  bootstrap_draws: 1000
+  bootstrap_replicates: 2
+  # A draw whose refitted factor is undefined (denominator <= 0) is degenerate and is
+  # replaced by the next candidate draw; this many candidates are made per kept draw.
+  bootstrap_candidate_draws_per_draw: 2
 
 on-run-start:
   - "{{ create_udfs() }}"
