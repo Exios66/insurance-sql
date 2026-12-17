@@ -3,9 +3,9 @@ version: 2
 unit_tests:
   - name: quality_rules_reject_bad_books_without_looking_ahead
     description: >
-      Three tiny books with development_lags = 2. "ok" is a clean 2 x 2 square. "dup"
-      repeats one cell in place of a missing one, so it has four rows but only three
-      distinct cells. "nul" has a NULL premium, which MIN alone would skip, but chain-ladder
+      Five tiny books with development_lags = 2. "ok" has every known cell of a 2 x 2
+      triangle. "dup" repeats one known cell in place of a missing one, so it has three
+      known rows but only two distinct cells. "nul" has a NULL premium, which MIN alone would skip, but chain-ladder
       can still run on it. "fut" pays back money only after the valuation date, which
       the paid-decrease count must not see; "dec" does so before it.
     model: int_quality__triangle_rules
@@ -37,8 +37,8 @@ unit_tests:
           - {triangle_id: dec, company_code: 5, company_name: E, lob: ppauto, accident_year: 2007, dev_lag: 2, premium_net: 10, paid_cumulative: 8, is_known: false}
     expect:
       rows:
-        - {triangle_id: ok, rule_complete_square: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 0}
-        - {triangle_id: dup, rule_complete_square: false, rule_positive_premium: true, passes_quality: false, is_estimable: false, n_paid_decreases: 0}
-        - {triangle_id: nul, rule_complete_square: true, rule_positive_premium: false, passes_quality: false, is_estimable: true, n_paid_decreases: 0}
-        - {triangle_id: fut, rule_complete_square: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 0}
-        - {triangle_id: dec, rule_complete_square: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 1}
+        - {triangle_id: ok, rule_complete_triangle: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 0}
+        - {triangle_id: dup, rule_complete_triangle: false, rule_positive_premium: true, passes_quality: false, is_estimable: false, n_paid_decreases: 0}
+        - {triangle_id: nul, rule_complete_triangle: true, rule_positive_premium: false, passes_quality: false, is_estimable: true, n_paid_decreases: 0}
+        - {triangle_id: fut, rule_complete_triangle: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 0}
+        - {triangle_id: dec, rule_complete_triangle: true, rule_positive_premium: true, passes_quality: true, is_estimable: true, n_paid_decreases: 1}

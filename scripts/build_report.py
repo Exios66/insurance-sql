@@ -96,9 +96,22 @@ def load() -> tuple[dict, list[dict]]:
     return res, books
 
 
+def odp_golden_book_count() -> int:
+    """How many CAS books the bootstrap golden test compares draw for draw."""
+    src = (ROOT / "tests" / "test_odp_bootstrap.py").read_text()
+    return int(re.search(r"^SAMPLE_SIZE = (\d+)", src, re.M).group(1))
+
+
 def golden_book_count() -> int:
     src = (ROOT / "tests" / "test_cas_triangles_match_chainladder.py").read_text()
     return int(re.search(r"^SAMPLE_SIZE = (\d+)", src, re.M).group(1))
+
+
+METHOD_NAMES = {
+    "paid_cl_mack": "Mack (lognormal)",
+    "paid_cl_odp": "ODP bootstrap",
+    "paid_cl_odp_shifted": "Bootstrap, centred",
+}
 
 
 def check(condition: bool, sentence: str) -> None:
@@ -167,6 +180,36 @@ def context(res: dict) -> dict:
     check(ex2_high >= 0.9 * ex2_n, f"nearly all of {ex2['company_name']}'s projections ran high")
     check(ex1_low > ex1_n / 2, f"{ex1['company_name']} developed faster than its history")
 
+    # chapter 9: the pre-registered comparison of Mack's interval with the ODP bootstrap
+    meth = {(m["method"], m["replicate"]): m for m in res["methods"]}
+    mack, odp = meth[("paid_cl_mack", 1)], meth[("paid_cl_odp", 1)]
+    shifted = meth[("paid_cl_odp_shifted", 1)]
+    mc = res["method_comparison"]
+    boot = res["bootstrap"]
+    check(mack["coverage_95"] == total["coverage_95"] and mack["triangles"] == total["triangles"],
+          "the comparison's Mack row is the headline")
+    check(mc["wording"] == "not distinguishable" and mc["monte_carlo"]["wording_replicate_2"] == mc["wording"],
+          "by the pre-registered rule the two intervals are not distinguishable, in both replicates")
+    check(mc["d"]["value"] < 0 and mc["d_without_top"]["ci"][0] < 0 < mc["d_without_top"]["ci"][1],
+          "the average leans to Mack, and without five books it sits on zero")
+    check(odp["coverage_95"] > mack["coverage_95"] and mc["coverage_95_difference"]["ci"][0] > 0,
+          "the bootstrap covers more, beyond resampling noise")
+    check(odp["coverage_95"] < 0.85 and odp["coverage_50"] < 0.40 and shifted["coverage_95"] < 0.85,
+          "the bootstrap is still far from its promise, centred or not")
+    check(odp["mean_interval_score_95"] > mack["mean_interval_score_95"],
+          "the bootstrap's mean interval score is higher (worse)")
+    check(mack["ran_out_covered_95"] == 0 < odp["ran_out_covered_95"] < odp["ran_out"],
+          "the bootstrap covers some, not all, of the books whose reserve ran out")
+    check(mc["share_odp_better"]["value"] < 0.5, "the bootstrap scored better on fewer than half the books")
+    check(abs(shifted["coverage_95"] - odp["coverage_95"]) < 0.01,
+          "centring the draws leaves the bootstrap's 95% coverage where it was")
+    check(abs(res["reference_odp"]["sd_reserve"] / 2_945_646 - 1) < 0.08,
+          "on Taylor-Ashe the bootstrap's prediction error is within 8% of the analytic value")
+
+    def ci(x: dict, d: int = 2) -> str:
+        lo, hi = x["ci"]
+        return f"{x['value']:.{d}f} ({lo:.{d}f} to {hi:.{d}f})".replace("-", "\u2212")
+
     sens_rows = "\n".join(
         f"<tr><td>{html.escape(r['subset'])}</td><td class=\"num\">{r['triangles']}</td>"
         f"<td class=\"num\">{pct(r['coverage_95'])}</td><td class=\"num\">{pct(r['coverage_50'])}</td></tr>"
@@ -216,6 +259,33 @@ def context(res: dict) -> dict:
         "ppauto_below": pct(lob["ppauto"]["share_below_95"]), "ppauto_above": pct(lob["ppauto"]["share_above_95"]),
         "medmal_n": lob["medmal"]["triangles"], "prodliab_n": lob["prodliab"]["triangles"],
         "sensitivity_table": sensitivity_table,
+        "odp_cov95": pct(odp["coverage_95"]), "odp_cov50": pct(odp["coverage_50"]),
+        "odp_shifted_cov95": pct(shifted["coverage_95"]),
+        "cov_diff": f"{100 * mc['coverage_95_difference']['value']:.1f}",
+        "cov_diff_lo": f"{100 * mc['coverage_95_difference']['ci'][0]:.1f}",
+        "cov_diff_hi": f"{100 * mc['coverage_95_difference']['ci'][1]:.1f}",
+        "is_mack": f"{mack['mean_interval_score_95']:.2f}", "is_odp": f"{odp['mean_interval_score_95']:.2f}",
+        "d_primary": ci(mc["d"]),
+        "d_without_top": ci(mc["d_without_top"], 3), "n_top": mc["d_without_top"]["books_removed"],
+        "share_better": pct(mc["share_odp_better"]["value"]),
+        "share_better_lo": f"{100 * mc['share_odp_better']['ci'][0]:.0f}",
+        "share_better_hi": pct(mc["share_odp_better"]["ci"][1]),
+        "d_rep2": f"{mc['monte_carlo']['d_replicate_2']:.2f}".replace("-", "\u2212"),
+        "d_shifted": ci(mc["d_mean_shifted"]),
+        "d_per_reserve": ci(mc["d_per_reserve"]),
+        "n_clean_books": mc["d_no_degenerate_draws"]["books"],
+        "d_clean": ci(mc["d_no_degenerate_draws"], 3),
+        "ran_out_odp": odp["ran_out_covered_95"], "n_ran_out": odp["ran_out"],
+        "boot_draws_per_book": f"{boot['kept_draws'] // boot['books']:,}",
+        "n_odp_golden_books": odp_golden_book_count(),
+        "boot_books": boot["books"], "boot_degenerate_books": boot["books_with_degenerate_draws"],
+        "boot_max_degenerate": pct(boot["max_degenerate_share"]),
+        "genins_odp_pe": thousands(res["reference_odp"]["sd_reserve"]),
+        "prereg_url": f"{REPO}/blob/main/preregistration/m3-method-comparison.md",
+        "sql_bootstrap": sql_block(
+            "The dbt model: bootstrap pseudo-triangles",
+            "Each known cell draws a residual with an MD5-keyed uniform, the pseudo-data are cumulated, and the factors are refitted, for every book, replicate and draw at once.",
+            ["intermediate/int_bootstrap__draw_factors.sql"]),
         "data_sha_short": res["data_sha256"]["clrd2025"][:12],
         "sql_quality": sql_block(
             "The dbt model: data-quality rules",
@@ -251,6 +321,9 @@ def payload(res: dict, books: list[dict]) -> dict:
              int(b["width_rank"])]
             for b in books
         ],
+        # replicate 1 only: replicate 2 exists to measure Monte Carlo error
+        "methods": [m for m in res["methods"] if m["replicate"] == 1],
+        "methodNames": METHOD_NAMES,
         "examples": res["example_triangles"],
         "valuationYear": res["valuation_year"],
     }

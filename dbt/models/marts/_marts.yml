@@ -27,6 +27,8 @@ models:
                 values: [10]
 
   - name: fct_reserve_backtest
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Estimates at the valuation date scored against paid losses at development lag 10. One row per estimable CAS book; is_scored marks the headline set.
     columns:
       - name: triangle_id
@@ -55,6 +57,8 @@ models:
         data_tests: [unique]
 
   - name: mart_backtest__by_lob
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Interval coverage and error by line of business, plus an all-lines row (is_total).
     columns:
       - name: lob
@@ -63,6 +67,8 @@ models:
         data_tests: [unique, not_null]
 
   - name: mart_backtest__by_interval_width
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Coverage by quarter of interval width (Mack CV), narrowest first.
     columns:
       - name: width_quartile
@@ -74,12 +80,16 @@ models:
                 values: [1, 2, 3, 4]
 
   - name: mart_backtest__pit_deciles
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Calibration histogram of PIT values in ten bins.
     columns:
       - name: decile
         data_tests: [unique, not_null]
 
   - name: mart_backtest__sensitivity
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Headline metrics on alternative subsets and with a normal interval, to show the finding does not hinge on one filtering or modelling choice.
     columns:
       - name: check_order
@@ -90,6 +100,8 @@ models:
           - within_range: {arguments: {min_value: 0, max_value: 1}}
 
   - name: mart_quality__funnel
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
     description: Books remaining after each successive data-quality rule.
     columns:
       - name: step
@@ -104,3 +116,48 @@ models:
     columns:
       - name: company_code
         data_tests: [unique, not_null]
+
+  - name: fct_reserve_odp
+    description: ODP bootstrap predictive distribution of the reserve per book and replicate. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, replicate]
+    columns:
+      - name: n_draws
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["{{ var('bootstrap_draws') }}"]
+                quote: false
+
+  - name: fct_method_backtest
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
+    description: Every method's 95% and 50% intervals per scored book, scored against paid at lag 10. One row per book, method and replicate.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, method, replicate]
+    columns:
+      - name: method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [paid_cl_mack, paid_cl_odp, paid_cl_odp_shifted]
+      - name: interval_score_95
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: pit
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+
+  - name: mart_method_comparison
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
+    description: Coverage and mean interval score per method and replicate.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, replicate]

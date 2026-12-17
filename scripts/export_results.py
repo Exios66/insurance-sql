@@ -144,6 +144,116 @@ def uncertainty(con) -> dict:
     }
 
 
+TOP_INFLUENTIAL = 5  # D is always also reported without this many books (pre-registered)
+
+
+def _cluster_resamples(companies: list[int]) -> list[list[int]]:
+    """The company-cluster resamples shared by every statistic of the method comparison,
+    so paired statistics see the same resampled companies. Same seed and draws as M2.
+    Each resample lists companies (by code), drawn with replacement."""
+    clusters = sorted(set(companies))
+    rng = random.Random(BOOTSTRAP_SEED)
+    return [rng.choices(clusters, k=len(clusters)) for _ in range(BOOTSTRAP_DRAWS)]
+
+
+def _cluster_ci(books: list[tuple[int, float]], stat, resamples: list[list[int]]) -> dict:
+    """Point value and percentile 95% interval of stat over company-cluster resamples.
+    books are (company_code, value) pairs; stat maps a list of values to a number. A
+    company with no book in this subset contributes nothing to a resample, and a
+    resample with no book at all (possible only for a tiny subset) is skipped."""
+    by_company: dict = {}
+    for company, value in books:
+        by_company.setdefault(company, []).append(value)
+    draws = []
+    for companies in resamples:
+        values = [v for c in companies for v in by_company.get(c, [])]
+        if values:
+            draws.append(stat(values))
+    point = stat([v for _, v in books])
+    return {"value": round(point, 6), "ci": _interval(draws), "draws": draws}
+
+
+def _mean(v: list[float]) -> float:
+    return sum(v) / len(v)
+
+
+def _median(v: list[float]) -> float:
+    s = sorted(v)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def _share_positive(v: list[float]) -> float:
+    return sum(1 for x in v if x > 0) / len(v)
+
+
+def _wording(d_ci: list[float], s_ci: list[float]) -> str:
+    """The pre-registered wording rule: D decides the direction, and the share of books
+    where the bootstrap scores better must not point the other way."""
+    if d_ci[0] > 0:
+        return "mixed" if s_ci[1] < 0.5 else "better"
+    if d_ci[1] < 0:
+        return "mixed" if s_ci[0] > 0.5 else "worse"
+    return "not distinguishable"
+
+
+def method_comparison(con) -> dict:
+    """The pre-registered primary contrast (preregistration/m3-method-comparison.md):
+    Mack's interval against the ODP bootstrap's, by the interval score at 95% per unit
+    of net earned premium, with company-cluster intervals."""
+    rows_ = con.sql("""
+        select m.triangle_id, m.company_code, m.premium_net_total, m.estimated_reserve,
+               m.interval_score_95, o.interval_score_95, o2.interval_score_95,
+               s.interval_score_95, m.interval_score_50, o.interval_score_50,
+               m.covered_95::int, o.covered_95::int, r.n_degenerate
+        from fct_method_backtest m
+        join fct_method_backtest o  on o.triangle_id = m.triangle_id and o.method = 'paid_cl_odp' and o.replicate = 1
+        join fct_method_backtest o2 on o2.triangle_id = m.triangle_id and o2.method = 'paid_cl_odp' and o2.replicate = 2
+        join fct_method_backtest s  on s.triangle_id = m.triangle_id and s.method = 'paid_cl_odp_shifted'
+        join fct_reserve_odp r      on r.triangle_id = m.triangle_id and r.replicate = 1
+        where m.method = 'paid_cl_mack'
+        order by m.triangle_id""").fetchall()
+    resamples = _cluster_resamples([r[1] for r in rows_])
+
+    def books(f, subset=lambda r: True):
+        return [(r[1], f(r)) for r in rows_ if subset(r)]
+
+    d = lambda r: (r[4] - r[5]) / r[2]                       # noqa: E731
+    primary = _cluster_ci(books(d), _mean, resamples)
+    share = _cluster_ci(books(d), _share_positive, resamples)
+    top = {r[0] for r in sorted(rows_, key=lambda r: -abs(d(r)))[:TOP_INFLUENTIAL]}
+    without_top = _cluster_ci(books(d, lambda r: r[0] not in top), _mean, resamples)
+    replicate_2 = _mean([(r[4] - r[6]) / r[2] for r in rows_])
+    wording = _wording(primary["ci"], share["ci"])
+    wording_2 = _wording(_cluster_ci(books(lambda r: (r[4] - r[6]) / r[2]), _mean, resamples)["ci"],
+                         _cluster_ci(books(lambda r: (r[4] - r[6]) / r[2]), _share_positive, resamples)["ci"])
+
+    def strip(x: dict) -> dict:
+        return {k: v for k, v in x.items() if k != "draws"}
+
+    return {
+        "preregistration": "preregistration/m3-method-comparison.md",
+        "books": len(rows_),
+        "statistic": "mean over books of (IS_Mack - IS_ODP) / net earned premium, interval score at 95%",
+        "d": strip(primary),
+        "share_odp_better": strip(share),
+        "wording": wording,
+        "d_without_top": {"books_removed": TOP_INFLUENTIAL,
+                          **strip(without_top)},
+        "monte_carlo": {"d_replicate_2": round(replicate_2, 6),
+                        "abs_difference": round(abs(primary["value"] - replicate_2), 6),
+                        "wording_replicate_2": wording_2},
+        "median_d": strip(_cluster_ci(books(d), _median, resamples)),
+        "d_per_reserve": strip(_cluster_ci(books(lambda r: (r[4] - r[5]) / r[3]), _mean, resamples)),
+        "d_interval_score_50": strip(_cluster_ci(books(lambda r: (r[8] - r[9]) / r[2]), _mean, resamples)),
+        "d_mean_shifted": strip(_cluster_ci(books(lambda r: (r[4] - r[7]) / r[2]), _mean, resamples)),
+        "d_no_degenerate_draws": {
+            "books": sum(1 for r in rows_ if r[12] == 0),
+            **strip(_cluster_ci(books(d, lambda r: r[12] == 0), _mean, resamples))},
+        "coverage_95_difference": strip(_cluster_ci(books(lambda r: r[11] - r[10]), _mean, resamples)),
+    }
+
+
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
     manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
@@ -171,6 +281,21 @@ def build_results(con) -> dict:
         "by_interval_width": rows(con, "from mart_backtest__by_interval_width order by width_quartile"),
         "example_triangles": example_triangles(con),
         "pit_deciles": rows(con, "select decile, triangles from mart_backtest__pit_deciles order by decile"),
+        "methods": rows(con, """
+            select method, replicate, triangles, coverage_95, coverage_50, share_above_95,
+                   share_below_95, mean_interval_score_95, mean_interval_score_50,
+                   ran_out, ran_out_covered_95
+            from mart_method_comparison order by method, replicate"""),
+        "method_comparison": method_comparison(con),
+        "bootstrap": rows(con, """
+            select count(*) as books, sum(n_draws) as kept_draws,
+                   count(*) filter (where n_degenerate > 0) as books_with_degenerate_draws,
+                   max(degenerate_share) as max_degenerate_share,
+                   median(phi) as median_phi
+            from fct_reserve_odp where replicate = 1 and triangle_id <> 'reference:genins'""")[0],
+        "reference_odp": rows(con, """
+            select mean_reserve, sd_reserve, sd_parameter_reserve, reserve_p02_5, reserve_p97_5
+            from fct_reserve_odp where triangle_id = 'reference:genins' and replicate = 1""")[0],
         "dbt_tests": dbt_test_counts(),
     }
 

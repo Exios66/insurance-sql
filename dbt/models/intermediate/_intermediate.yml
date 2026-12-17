@@ -6,8 +6,11 @@ models:
     columns:
       - name: triangle_id
         data_tests: [unique, not_null]
+      - name: is_estimable
+        description: Chain-ladder can run on the book. Read from known cells only.
+        data_tests: [not_null]
       - name: passes_quality
-        description: Complete 10x10 square, positive net earned premium every year, positive paid in every known cell.
+        description: Every accident year with every lag up to 2007, positive net earned premium every year, positive paid in every known cell. Read from known cells only.
         data_tests: [not_null]
 
   - name: int_reserving__known_cells
@@ -49,3 +52,54 @@ models:
         data_tests:
           - not_null
           - within_range: {arguments: {min_value: 0}}
+
+  - name: int_bootstrap__fit
+    description: The ODP model behind the bootstrap. Chain-ladder fitted increments and unscaled Pearson residuals for every known cell of every estimable book.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, dev_lag]
+    columns:
+      - name: fitted_incremental
+        data_tests: [not_null]
+
+  - name: int_bootstrap__books
+    description: The ODP scale parameter phi and residual counts per book.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: phi
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: has_one_year_per_latest_lag
+        description: The draws carry pseudo-diagonals by latest lag, which needs one accident year per latest lag.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+
+  - name: int_bootstrap__residual_pool
+    description: Scaled, re-centred residuals that each book's draws resample, indexed from 0.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, pool_index]
+
+  - name: int_bootstrap__draw_factors
+    description: Refitted factors and pseudo-diagonals per book, replicate, draw and lag.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, replicate, draw, dev_lag]
+
+  - name: int_bootstrap__reserve_draws
+    description: The reserve predicted by each non-degenerate bootstrap draw, with process variance.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, replicate, draw]
+    columns:
+      - name: reserve
+        description: NULL only if no gamma candidate was accepted, which this test forbids.
+        data_tests: [not_null]
