@@ -130,20 +130,50 @@
     return el("path", { d: "M" + pts.map((p) => p.join(",")).join("L"), class: "line " + cls }, g);
   }
   function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
-  function crosshair(f, xs, fn) {
-    /* nearest-x crosshair over the whole plot area */
+  function crosshair(f, xs, fn, label) {
+    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
+       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
+       readers hear the same text as the tooltip. */
     const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
     v.style.display = "none";
-    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit" }, f.svg);
+    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
+      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
+    let cur = 0;
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "");
+    function place(i) {
+      cur = i;
+      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(fn(i)));
+    }
+    function atPoint(i) {
+      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+      const s = pt.matrixTransform(f.svg.getScreenCTM());
+      return { clientX: s.x, clientY: s.y };
+    }
     r.addEventListener("mousemove", (e) => {
       const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
       const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
-      v.setAttribute("x1", f.x(xs[best])); v.setAttribute("x2", f.x(xs[best])); v.style.display = "";
+      place(best);
       showTip(e, fn(best));
     });
     r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur)); });
+    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = xs.length - 1;
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+      let i;
+      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      place(i);
+      showTip(atPoint(i), fn(i));
+    });
   }
 
 
@@ -152,7 +182,7 @@
     return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
   }
 
-  /* ================= Chart 2: Lorenz curves ================= */
+  /* ================= Shared formatting ================= */
 
   const thou = (v) => Math.round(v).toLocaleString("en-US");
   const SHORT = { comauto: "Commercial auto", medmal: "Medical malpractice", othliab: "Other liability",
@@ -321,7 +351,7 @@
       return `<b>${b.name}</b><br>${SHORT[b.lob]}<br>Estimate ${thou(b.est)} · interval ${thou(b.lo)}–${thou(b.hi)}` +
         `<br>Actual ${thou(b.act)} · ${inside ? "inside" : (b.pit < 0.025 ? "below" : "above")} · PIT ${b.pit.toFixed(2)}` +
         `<br>Coefficient of variation ${(100 * b.cv).toFixed(1)}%`;
-    });
+    }, "Books, from the narrowest interval to the widest. Use the arrow keys to step through them.");
     const note = document.createElement("p"); note.className = "chart-note";
     note.textContent = `${off} books whose actual reserve was outside 0.1× to 10× the estimate (including zero or negative, when recoveries exceeded payments) are drawn as triangles at the edge.`;
     host.appendChild(note);
