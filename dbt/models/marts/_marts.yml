@@ -1,0 +1,78 @@
+version: 2
+
+models:
+  - name: fct_reserve_by_accident_year
+    description: Chain-ladder ultimate, reserve and Mack standard error per triangle and accident year.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+    columns:
+      - name: ultimate
+        data_tests: [not_null]
+      - name: mack_se
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: fct_reserve_estimate
+    description: Reserve estimate and Mack standard error per triangle, including the correlation between accident years.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: n_accident_years
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [10]
+
+  - name: fct_reserve_backtest
+    description: Estimates at the valuation date scored against paid losses at development lag 10. One row per clean CAS triangle.
+    columns:
+      - name: triangle_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_quality__triangle_rules')
+                field: triangle_id
+      - name: actual_ultimate
+        data_tests: [not_null]
+      - name: pit
+        description: Predicted probability that the reserve is at or below the actual outcome. Uniform on [0, 1] when calibrated.
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+
+  - name: mart_backtest__by_lob
+    description: Interval coverage and error by line of business, plus an all-lines row (is_total).
+    columns:
+      - name: lob
+        data_tests: [unique, not_null]
+      - name: lob_name
+        data_tests: [unique, not_null]
+
+  - name: mart_backtest__pit_deciles
+    description: Calibration histogram of PIT values in ten bins.
+    columns:
+      - name: decile
+        data_tests: [unique, not_null]
+
+  - name: mart_backtest__sensitivity
+    description: Headline metrics on alternative subsets, to show the finding does not hinge on one filtering choice.
+
+  - name: mart_quality__funnel
+    description: Triangles remaining after each successive data-quality rule.
+    columns:
+      - name: step
+        data_tests: [unique, not_null]
+
+  - name: dim_line_of_business
+    columns:
+      - name: lob
+        data_tests: [unique, not_null]
+
+  - name: dim_company
+    columns:
+      - name: company_code
+        data_tests: [unique, not_null]

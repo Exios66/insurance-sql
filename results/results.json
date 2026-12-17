@@ -1,0 +1,179 @@
+{
+  "valuation_year": 2007,
+  "data_sha256": {
+    "clrd2025": "045f10559ec9ed2bb0b4e5f74f9d611e20723ce51c7192a30b0dabcb75111456"
+  },
+  "reference_mack_1993": {
+    "ultimate": 53038945.611924,
+    "reserve": 18680855.611924,
+    "mack_se": 2447094.860835
+  },
+  "quality_funnel": [
+    {
+      "step": 1,
+      "rule": "All triangles in the database",
+      "triangles": 772
+    },
+    {
+      "step": 2,
+      "rule": "Complete 10 x 10 square",
+      "triangles": 665
+    },
+    {
+      "step": 3,
+      "rule": "and positive net earned premium every year",
+      "triangles": 462
+    },
+    {
+      "step": 4,
+      "rule": "and positive paid in every known cell (estimation set)",
+      "triangles": 334
+    },
+    {
+      "step": 5,
+      "rule": "and a non-zero reserve and standard error (scored set)",
+      "triangles": 332
+    }
+  ],
+  "backtest_by_lob": [
+    {
+      "lob": "comauto",
+      "lob_name": "Commercial auto liability",
+      "triangles": 94,
+      "coverage_95": 0.787234,
+      "coverage_50": 0.319149,
+      "share_above_95": 0.138298,
+      "share_below_95": 0.074468,
+      "median_error_pct_of_premium": -0.00751,
+      "median_mack_cv": 0.285686
+    },
+    {
+      "lob": "medmal",
+      "lob_name": "Medical malpractice",
+      "triangles": 6,
+      "coverage_95": 0.666667,
+      "coverage_50": 0.333333,
+      "share_above_95": 0.333333,
+      "share_below_95": 0.0,
+      "median_error_pct_of_premium": -0.066651,
+      "median_mack_cv": 0.465786
+    },
+    {
+      "lob": "othliab",
+      "lob_name": "Other liability",
+      "triangles": 88,
+      "coverage_95": 0.738636,
+      "coverage_50": 0.352273,
+      "share_above_95": 0.170455,
+      "share_below_95": 0.090909,
+      "median_error_pct_of_premium": -0.002973,
+      "median_mack_cv": 0.422204
+    },
+    {
+      "lob": "ppauto",
+      "lob_name": "Private passenger auto liability",
+      "triangles": 96,
+      "coverage_95": 0.770833,
+      "coverage_50": 0.25,
+      "share_above_95": 0.041667,
+      "share_below_95": 0.1875,
+      "median_error_pct_of_premium": 0.003619,
+      "median_mack_cv": 0.169129
+    },
+    {
+      "lob": "prodliab",
+      "lob_name": "Product liability",
+      "triangles": 10,
+      "coverage_95": 0.8,
+      "coverage_50": 0.4,
+      "share_above_95": 0.1,
+      "share_below_95": 0.1,
+      "median_error_pct_of_premium": 0.071373,
+      "median_mack_cv": 0.412785
+    },
+    {
+      "lob": "wkcomp",
+      "lob_name": "Workers' compensation",
+      "triangles": 38,
+      "coverage_95": 0.684211,
+      "coverage_50": 0.289474,
+      "share_above_95": 0.184211,
+      "share_below_95": 0.131579,
+      "median_error_pct_of_premium": 0.006437,
+      "median_mack_cv": 0.159788
+    },
+    {
+      "lob": "all",
+      "lob_name": "All lines",
+      "triangles": 332,
+      "coverage_95": 0.756024,
+      "coverage_50": 0.307229,
+      "share_above_95": 0.126506,
+      "share_below_95": 0.11747,
+      "median_error_pct_of_premium": 0.000741,
+      "median_mack_cv": 0.272137
+    }
+  ],
+  "sensitivity": [
+    {
+      "subset": "All scored triangles",
+      "triangles": 332,
+      "coverage_95": 0.756024,
+      "coverage_50": 0.307229
+    },
+    {
+      "subset": "Net earned premium above the median",
+      "triangles": 166,
+      "coverage_95": 0.753012,
+      "coverage_50": 0.277108
+    },
+    {
+      "subset": "Cumulative paid decreases at most twice",
+      "triangles": 159,
+      "coverage_95": 0.742138,
+      "coverage_50": 0.308176
+    }
+  ],
+  "pit_deciles": [
+    {
+      "decile": 0,
+      "triangles": 65
+    },
+    {
+      "decile": 1,
+      "triangles": 30
+    },
+    {
+      "decile": 2,
+      "triangles": 20
+    },
+    {
+      "decile": 3,
+      "triangles": 18
+    },
+    {
+      "decile": 4,
+      "triangles": 21
+    },
+    {
+      "decile": 5,
+      "triangles": 21
+    },
+    {
+      "decile": 6,
+      "triangles": 20
+    },
+    {
+      "decile": 7,
+      "triangles": 20
+    },
+    {
+      "decile": 8,
+      "triangles": 33
+    },
+    {
+      "decile": 9,
+      "triangles": 84
+    }
+  ]
+}

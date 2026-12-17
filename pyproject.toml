@@ -1,0 +1,29 @@
+[project]
+name = "loss-ledger"
+version = "0.1.0"
+description = "An insurance data warehouse and reserving backtest, written in SQL."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "dbt-core>=1.9,<2",
+    "dbt-duckdb>=1.9,<2",
+    "duckdb>=1.1",
+]
+
+[dependency-groups]
+dev = [
+    "chainladder>=0.10",
+    "pandas>=2.2",
+    "pytest>=8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # chainladder and NumPy deprecation noise from the reference implementation
+    "ignore::DeprecationWarning",
+    "ignore::RuntimeWarning:chainladder.*",
+]

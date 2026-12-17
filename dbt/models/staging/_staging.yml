@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: stg_cas__triangle_cells
+    description: CAS Schedule P cells, one row per triangle x accident year x development lag.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, dev_lag]
+    columns:
+      - name: triangle_id
+        description: "'<lob>:<company_code>'; one insurer group's book in one line of business."
+        data_tests: [not_null]
+      - name: lob
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('lines_of_business')
+                field: lob
+      - name: accident_year
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 1998, max_value: 2007}}
+      - name: dev_lag
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 1, max_value: 10}}
+      - name: is_known
+        description: True when the cell's calendar year is at or before the valuation year (2007).
+        data_tests: [not_null]
+
+  - name: stg_reference__genins
+    description: Taylor-Ashe (GenIns) cumulative paid triangle from Mack (1993); 10 accident years, upper triangle only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [accident_year, dev_lag]
+    columns:
+      - name: paid_cumulative
+        data_tests: [not_null]
