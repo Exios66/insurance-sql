@@ -158,7 +158,7 @@ models:
                 min_value: 0.000000001
 
   - name: int_bootstrap__usable_draws
-    description: The first bootstrap_draws candidates per CAS book and replicate that are not degenerate and have every refitted factor > 0, shared by BF, Cape Cod and the matched chain-ladder bootstrap.
+    description: The first bootstrap_draws candidates per CAS book and replicate that are not degenerate and have every refitted factor > 0, shared by BF, Cape Cod and the matched chain-ladder bootstrap. assert_usable_draws_complete checks that every such book and replicate keeps that many draws, including a book that would otherwise emit no rows.
     data_tests:
       - unique_combination:
           arguments:

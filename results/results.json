@@ -2533,7 +2533,7 @@
     "reserve_p97_5": 25591874.557273
   },
   "dbt_tests": {
-    "data_tests": 122,
+    "data_tests": 123,
     "unit_tests": 4
   }
 }

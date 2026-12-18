@@ -14,13 +14,13 @@ implementation notes, "Look-ahead and verification").
 """
 import math
 import sys
-from collections import defaultdict
 
 import duckdb
 
 REL_TOL = 1e-9
 ABS_TOL = 1e-9  # values are in thousands of dollars; as in tests/test_lookahead.py
 FLOAT_TYPES = ("DOUBLE", "FLOAT", "REAL")
+FETCH_ROWS = 1_000
 
 
 def ident(name: str) -> str:
@@ -51,28 +51,57 @@ def same(a, b) -> bool:
     return a == b
 
 
-def _rows_match(base_rows: list[tuple], new_rows: list[tuple], n_exact: int) -> bool:
-    """Pair rows by their exact columns. Within a repeated key, match on the tolerance."""
-    def groups(rows):
-        grouped = defaultdict(list)
-        for row in rows:
-            grouped[row[:n_exact]].append(row)
-        return grouped
+def _key_groups(con, source: str, n_exact: int):
+    """Yield (exact key, rows) in the query's order, reading a bounded batch at a time.
 
-    left, right = groups(base_rows), groups(new_rows)
-    if left.keys() != right.keys():
-        return False
-    for key, candidates in left.items():
-        unused = list(right[key])
-        for row in candidates:
-            match = next((i for i, other in enumerate(unused)
-                          if all(same(x, y) for x, y in zip(row, other))), None)
-            if match is None:
-                return False
-            unused.pop(match)
-        if unused:
+    The query is ordered by the exact columns, so one key's rows are consecutive and a
+    group can be matched and released before the next batch is read.
+    """
+    cursor = con.execute(source)
+    key = None
+    group: list[tuple] = []
+    while True:
+        batch = cursor.fetchmany(FETCH_ROWS)
+        if not batch:
+            break
+        for row in batch:
+            row_key = row[:n_exact]
+            if key is None:
+                key = row_key
+            elif row_key != key:
+                yield key, group
+                key = row_key
+                group = []
+            group.append(row)
+    if key is not None:
+        yield key, group
+
+
+def _group_matches(base_rows: list[tuple], new_rows: list[tuple]) -> bool:
+    """Within one exact key, match each row once under the tolerance."""
+    unused = list(new_rows)
+    for row in base_rows:
+        match = next((i for i, other in enumerate(unused)
+                      if all(same(x, y) for x, y in zip(row, other))), None)
+        if match is None:
             return False
-    return True
+        unused.pop(match)
+    return not unused
+
+
+def _tables_match(base, new, source: str, n_exact: int) -> bool:
+    """Walk both builds one exact-key group at a time."""
+    left = _key_groups(base, source, n_exact)
+    right = _key_groups(new, source, n_exact)
+    while True:
+        a = next(left, None)
+        b = next(right, None)
+        if a is None and b is None:
+            return True
+        if a is None or b is None or a[0] != b[0]:
+            return False
+        if not _group_matches(a[1], b[1]):
+            return False
 
 
 def compare(base_path: str, new_path: str) -> int:
@@ -98,23 +127,23 @@ def compare(base_path: str, new_path: str) -> int:
             print(f"TYPES    {t}: {changed}")
             failures += 1
             continue
+        n_base = base.sql(f"select count(*) from main.{ident(t)}").fetchall()[0][0]
+        n_new = new.sql(f"select count(*) from main.{ident(t)}").fetchall()[0][0]
+        if n_base != n_new:
+            print(f"ROWS     {t}: {n_base} -> {n_new}")
+            failures += 1
+            continue
         select = ", ".join(ident(c) for c in cols)
         # Exact columns identify the row. Floats are compared, not used to decide
         # which rows are paired: a last-bit difference can reorder a float sort.
         exact = [c for c, kind in base_types if kind not in FLOAT_TYPES]
         order = ", ".join(ident(c) for c in exact) or "1"
         source = f"select {select} from main.{ident(t)} order by {order}"
-        a = base.sql(source).fetchall()
-        b = new.sql(source).fetchall()
-        if len(a) != len(b):
-            print(f"ROWS     {t}: {len(a)} -> {len(b)}")
-            failures += 1
-            continue
-        if not _rows_match(a, b, len(exact)):
+        if not _tables_match(base, new, source, len(exact)):
             print(f"VALUES   {t}: rows differ")
             failures += 1
         else:
-            print(f"same     {t} ({len(a)} rows)")
+            print(f"same     {t} ({n_base} rows)")
     for t in sorted(new_tables - set(base_tables)):
         print(f"new      {t}")
     print(f"{len(base_tables)} tables compared, {failures} differ")
