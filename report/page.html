@@ -159,7 +159,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <p>On the interval score, Bornhuetter–Ferguson [[bf_phrase]], and Cape Cod [[cc_phrase]]. The Holm-adjusted p-values are [[bf_holm]] and [[cc_holm]]. Coverage is a different question: Bornhuetter–Ferguson's 95% intervals covered [[bf_cov95]], a difference of [[bf_cov_diff]] points ([[bf_cov_diff_lo]] to [[bf_cov_diff_hi]]) against the matched chain-ladder, and Cape Cod's covered [[cc_cov95]], a difference of [[cc_cov_diff]] points ([[cc_cov_diff_lo]] to [[cc_cov_diff_hi]]). A better score can be a narrower interval.</p>
 <ul>
   <li>The paired difference, chain-ladder minus Bornhuetter–Ferguson, is [[bf_d]] per unit of premium. A positive number means Bornhuetter–Ferguson scores better. It does so on [[bf_share]] of books. Without the [[n_top]] most influential books the difference is [[bf_d_without]].</li>
-  <li>Cape Cod's difference is [[cc_d]], and it scores better on [[cc_share]] of books. Without those [[n_top]] books the difference is [[cc_d_without]].</li>
+  <li>Cape Cod's difference is [[cc_d]], and it scores better on [[cc_share]] of books. Without Cape Cod's own [[n_top]] most influential books the difference is [[cc_d_without]].</li>
   <li>An independent second run of the random numbers gives [[bf_rep2]] for Bornhuetter–Ferguson and [[cc_rep2]] for Cape Cod, and it [[rep2_note]]</li>
 </ul>
 <p>Against the published bootstrap, Bornhuetter–Ferguson [[bf_pub_phrase]], and Cape Cod [[cc_pub_phrase]]. [[pub_wording_note]]</p>

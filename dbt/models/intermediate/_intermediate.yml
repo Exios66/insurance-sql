@@ -142,7 +142,11 @@ models:
       - name: elr0
         data_tests: [not_null]
       - name: elr0_single
-        data_tests: [not_null]
+        description: Null when the line has no other company. The single-ratio sensitivity is then not run for that book.
+        data_tests:
+          - not_null:
+              config:
+                where: n_other_books > 0
       - name: sigma
         data_tests: [not_null]
       - name: sigma_mature

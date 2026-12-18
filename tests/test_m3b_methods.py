@@ -80,9 +80,14 @@ def pandas_apriori(warehouse, raw):
         n_other = others["triangle_id"].nunique()
         other_totals = totals[(totals["lob"] == lob) & (totals["company"] != company)]
         for year in range(1998, VALUATION_YEAR + 1):
+            line = others.loc[others["year"] == year, "lr"]
+            # Notes: if no other book in the line qualifies, the median is over every
+            # line's other books. The single-ratio sensitivity has no such fallback.
+            elr0 = (line.median() if len(line)
+                    else pool.loc[(pool["year"] == year) & (pool["company"] != company), "lr"].median())
             out[(tid, year)] = {
-                "elr0": others.loc[others["year"] == year, "lr"].median(),
-                "elr0_single": other_totals["lr"].median(),
+                "elr0": elr0,
+                "elr0_single": other_totals["lr"].median() if len(other_totals) else None,
                 "sigma": sigma_all if n_other < MIN_OTHER_BOOKS else sigma_line[lob],
                 "sigma_mature": sigma_mature[lob],
                 "premium": premium[(tid, year)],
@@ -97,7 +102,10 @@ def test_apriori_matches_pandas(warehouse, pandas_apriori):
     for tid, year, *values in sql:
         expect = pandas_apriori[(tid, year)]
         for name, got in zip(["elr0", "elr0_single", "sigma", "sigma_mature", "premium"], values):
-            assert got == pytest.approx(expect[name], rel=1e-9), (tid, year, name)
+            if expect[name] is None:
+                assert got is None, (tid, year, name)
+            else:
+                assert got == pytest.approx(expect[name], rel=1e-9), (tid, year, name)
 
 
 @pytest.fixture(scope="module")
@@ -177,11 +185,14 @@ def test_every_method_keeps_its_draws(warehouse):
     rows = warehouse.sql("""select method, replicate, count(*), min(n_draws), max(n_draws)
                             from fct_reserve_methods group by method, replicate""").fetchall()
     books = warehouse.sql("select count(*) from int_bf__apriori where accident_year = 2007").fetchall()[0][0]
+    single = warehouse.sql("""select count(*) from int_bf__apriori
+                              where accident_year = 2007 and elr0_single is not null""").fetchall()[0][0]
     assert {(m, r) for m, r, *_ in rows} == {
         ("cl_usable", 1), ("cl_usable", 2), ("bf", 1), ("bf", 2), ("cc", 1), ("cc", 2),
         ("bf_single_lr", 1), ("bf_mature_sigma", 1), ("cc_decay_1", 1)}
     for method, rep, n_books, lo, hi in rows:
-        assert n_books == books and lo == hi == n_draws, (method, rep)
+        expect = single if method == "bf_single_lr" else books
+        assert n_books == expect and lo == hi == n_draws, (method, rep)
 
 
 def test_prior_normals_are_standard_normal(warehouse):

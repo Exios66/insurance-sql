@@ -112,7 +112,7 @@ ultimates as (
     select y.*, 'bf_single_lr', 'bf', y.premium * y.elr0_single * exp(y.sigma * z.z)
     from years as y
     inner join prior_z as z on z.triangle_id = y.triangle_id and z.replicate = y.replicate and z.draw = y.draw
-    where y.replicate = 1
+    where y.replicate = 1 and y.elr0_single is not null
     union all
     select y.*, 'bf_mature_sigma', 'bf', y.premium * y.elr0 * exp(y.sigma_mature * z.z)
     from years as y
