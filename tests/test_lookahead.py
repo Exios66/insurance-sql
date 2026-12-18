@@ -42,6 +42,12 @@ SCORING_MODELS = {
     "mart_quality__funnel",
     "fct_method_backtest",
     "mart_method_comparison",
+    "fct_m3b_backtest",
+    "mart_m3b_methods",
+    "fct_incurred_backtest",
+    "mart_incurred_backtest",
+    "fct_carried_backtest",
+    "fct_point_method_backtest",
 }
 VARIANTS = ("scaled", "negated", "nulled", "deleted")
 DRAWS = 20  # bootstrap draws per replicate: enough to exercise every code path

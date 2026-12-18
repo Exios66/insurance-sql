@@ -1,0 +1,45 @@
+version: 2
+
+unit_tests:
+  - name: bf_apriori_leaves_the_company_out
+    description: >
+      Line aa has three quality books (loss ratios 0.5, 0.75 and 1.0) and one that is
+      estimable but fails the premium rule (1.25), which is neither in the pool nor
+      given an a priori. Line bb has one
+      book, from the same company as aa:1. Each book's a priori is the median of the
+      other companies' books in its line; bb:1 has none, so it falls back to every
+      line's other books and to the pooled sigma. A premium on a cell after the
+      valuation date (999) must not be read. bf_min_other_books is 2 here.
+    model: int_bf__apriori
+    overrides:
+      vars:
+        bf_min_other_books: 2
+    given:
+      - input: ref('stg_cas__triangle_cells')
+        rows:
+          - {triangle_id: "aa:1", company_code: 1, lob: aa, accident_year: 2007, dev_lag: 1, premium_net: 100, is_known: true}
+          - {triangle_id: "aa:1", company_code: 1, lob: aa, accident_year: 2007, dev_lag: 2, premium_net: 999, is_known: false}
+          - {triangle_id: "aa:2", company_code: 2, lob: aa, accident_year: 2007, dev_lag: 1, premium_net: 100, is_known: true}
+          - {triangle_id: "aa:3", company_code: 3, lob: aa, accident_year: 2007, dev_lag: 1, premium_net: 100, is_known: true}
+          - {triangle_id: "aa:4", company_code: 4, lob: aa, accident_year: 2007, dev_lag: 1, premium_net: 100, is_known: true}
+          - {triangle_id: "bb:1", company_code: 1, lob: bb, accident_year: 2007, dev_lag: 1, premium_net: 100, is_known: true}
+      - input: ref('int_quality__triangle_rules')
+        rows:
+          - {triangle_id: "aa:1", passes_quality: true, is_estimable: true}
+          - {triangle_id: "aa:2", passes_quality: true, is_estimable: true}
+          - {triangle_id: "aa:3", passes_quality: true, is_estimable: true}
+          - {triangle_id: "aa:4", passes_quality: false, is_estimable: true}
+          - {triangle_id: "bb:1", passes_quality: true, is_estimable: true}
+      - input: ref('fct_reserve_by_accident_year')
+        rows:
+          - {triangle_id: "aa:1", accident_year: 2007, ultimate: 50}
+          - {triangle_id: "aa:2", accident_year: 2007, ultimate: 75}
+          - {triangle_id: "aa:3", accident_year: 2007, ultimate: 100}
+          - {triangle_id: "aa:4", accident_year: 2007, ultimate: 125}
+          - {triangle_id: "bb:1", accident_year: 2007, ultimate: 200}
+    expect:
+      rows:
+        - {triangle_id: "aa:1", accident_year: 2007, premium: 100, elr0: 0.875, uses_all_lines_median: false, elr0_single: 0.875, n_other_books: 2, uses_pooled_sigma: false}
+        - {triangle_id: "aa:2", accident_year: 2007, premium: 100, elr0: 0.75, uses_all_lines_median: false, elr0_single: 0.75, n_other_books: 2, uses_pooled_sigma: false}
+        - {triangle_id: "aa:3", accident_year: 2007, premium: 100, elr0: 0.625, uses_all_lines_median: false, elr0_single: 0.625, n_other_books: 2, uses_pooled_sigma: false}
+        - {triangle_id: "bb:1", accident_year: 2007, premium: 100, elr0: 0.875, uses_all_lines_median: true, elr0_single: null, n_other_books: 0, uses_pooled_sigma: true}

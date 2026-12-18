@@ -38,6 +38,10 @@ It doesn't hinge on how the data was filtered or on the interval's shape: books 
 
 **Is it Mack's formula? No.** A pre-registered test ([`preregistration/m3-method-comparison.md`](preregistration/m3-method-comparison.md)) kept the same chain-ladder and swapped Mack's interval for the over-dispersed Poisson bootstrap (England & Verrall 2002), simulated in SQL with hash-based random numbers. Its 95% intervals caught 79% of outcomes (+3.3 points over Mack, 95% CI +0.3 to +6.2), and its 50% intervals 35%. By the interval score, which charges for width as well as for misses, the two are not distinguishable: the paired difference per unit of premium was −0.24 (−0.83 to 0.09), and the bootstrap scored better on 46% of books (40–52%). So the shortfall is not a quirk of one formula.
 
+**Do other methods do better?** The remaining choices were fixed in [`preregistration/m3b-implementation-notes.md`](preregistration/m3b-implementation-notes.md) before any of these scores. Against a matched chain-ladder bootstrap on the same 332 books, Bornhuetter–Ferguson is mixed: the paired difference per unit of premium was 0.645 (0.048 to 1.518), Holm-adjusted p 0.029, and it scored better on 32% of books (26–37%). Bornhuetter–Ferguson's 95% intervals covered 90%, a difference of +11.7 points against the matched chain-ladder (95% CI +6.3 to +17.0). Cape Cod's difference was 0.415 (0.001 to 1.178), Holm-adjusted p 0.049, and it scored better on 74% of books (70–79%), so the pre-registered rule calls it better. Cape Cod's 95% intervals covered 69%, a difference of −9.9 points against the matched chain-ladder (95% CI −14.2 to −5.5): the score rewards a narrower interval. Without the five most influential books Cape Cod's difference is −0.020 (−0.076 to 0.039), and a second run of the random numbers changes Cape Cod's wording to not distinguishable.
+
+Reported incurred is scored on its own outcome, not against the paid methods. A lognormal interval covered 60% of 288 books (95% CI 54–66%), and a normal interval covered 79% of 330 books (95% CI 74–84%). The reserve insurers carried sat above their own lag-10 incurred on 77% of books (73–82%).
+
 This replicates, on the 1998–2007 edition of the database and in SQL, the kind of retrospective test Meyers (2015, CAS Monograph No. 1) ran on the earlier 1988–1997 edition, where standard models' predictive distributions also failed to match the outcomes.
 
 ## Quick start
@@ -86,6 +90,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `tests/test_lookahead.py` | Changing every value after 2007 (scaled, negated, nulled, deleted) changes no estimation model |
 | `test_odp_bootstrap.py` | The SQL bootstrap equals an independent Python implementation draw for draw (Taylor–Ashe and 25 CAS books). Its uniforms are uniform and uncorrelated, its gamma sampler matches SciPy, and on Taylor–Ashe its prediction error is within 8% of the analytic ODP value, 2,945,646 |
 | `test_method_comparison.py` | The pre-registered wording rule and the paired company-cluster bootstrap |
+| `test_m3b_scoring.py` | Bornhuetter–Ferguson, Cape Cod, reported incurred and the carried reserve stay on the books and the eligibility the notes fixed |
 | `development_factors_are_volume_weighted` (dbt unit test) | Factors are weighted by volume, not a simple average of link ratios |
 | `quality_rules_reject_bad_books_without_looking_ahead` (dbt unit test) | Duplicated or missing cells fail the rules, and the paid-decrease flag never counts a cell after the valuation year |
 | `test_udfs.py` | The SQL normal CDF is within 2e-7 of `math.erf`; the lognormal CDF matches SciPy |
@@ -106,7 +111,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 - **One valuation year.** Every book is evaluated at 2007, so a shock shared across insurers in 2008–2016 affects many books at once. The confidence intervals resample insurer groups, but a shock shared by a whole line or by every book is not in them, so the real uncertainty is wider.
 - **Target.** The outcome is paid by the tenth year of development, not the true ultimate; the estimate targets the same thing.
 - **Selected on survival.** The CAS kept only insurers whose data were complete through 2016 and agreed with later filings. Insurers that failed or restated their reserves are missing, which probably flatters every method's coverage.
-- **Paid chain-ladder so far.** Two intervals for it (Mack and the bootstrap). Bornhuetter–Ferguson, Cape Cod and reported-incurred chain-ladder are next, under the same pre-registration.
+- **The shortfall is not one method.** Mack, the bootstrap, Bornhuetter–Ferguson and Cape Cod are all scored above, and none of the 95% intervals reaches 95%. Bornhuetter–Ferguson's a priori uses other companies' diagonals, which were not public on 31 December 2007, and its interval is conditional on that a priori.
 
 ## Repository layout
 

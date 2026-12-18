@@ -27,6 +27,12 @@ vars:
   # A draw whose refitted factor is undefined (denominator <= 0) is degenerate and is
   # replaced by the next candidate draw; this many candidates are made per kept draw.
   bootstrap_candidate_draws_per_draw: 2
+  # M3b (preregistration/m3b-implementation-notes.md): Cape Cod's decay (Gluck), the
+  # last accident year counted as mature for the BF sigma sensitivity, and how many
+  # quality books from other companies a line needs for its own BF sigma.
+  cape_cod_decay: 0.75
+  bf_mature_last_year: 2002
+  bf_min_other_books: 10
 
 on-run-start:
   - "{{ create_udfs() }}"

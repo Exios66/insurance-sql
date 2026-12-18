@@ -131,6 +131,125 @@ models:
                 values: ["{{ var('bootstrap_draws') }}"]
                 quote: false
 
+  - name: fct_reserve_incurred_by_accident_year
+    description: Reported-incurred chain-ladder ultimate, reserve and Mack standard error per accident year. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+
+  - name: fct_reserve_incurred_estimate
+    description: Reported-incurred chain-ladder totals per book with Mack's standard error. Estimation only.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+
+  - name: fct_reserve_carried
+    description: The insurer's carried reserve on the 2007 diagonal (IncurredLosses - CumPaidLoss), a point benchmark. Estimation only.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+
+  - name: fct_reserve_point_methods
+    description: Deterministic Bornhuetter-Ferguson and Cape Cod on the original fit, per book and accident year. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+
+  - name: fct_reserve_methods
+    description: Predictive distributions of the M3b bootstrap methods per method, book and replicate. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, triangle_id, replicate]
+    columns:
+      - name: n_draws
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["{{ var('bootstrap_draws') }}"]
+                quote: false
+
+  - name: fct_m3b_backtest
+    config:
+      tags: [scoring]
+    description: >
+      M3b intervals on the scored books, against paid at lag 10. The quantiles come
+      from fct_reserve_methods; this model joins the outcome.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, method, replicate]
+    columns:
+      - name: method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [cl_usable, bf, cc, bf_single_lr, bf_mature_sigma, cc_decay_1]
+      - name: interval_score_95
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: mart_m3b_methods
+    config:
+      tags: [scoring]
+    description: Coverage and mean interval score of each M3b method and replicate.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, replicate]
+
+  - name: fct_incurred_backtest
+    config:
+      tags: [scoring]
+    description: >
+      Reported-incurred chain-ladder against reported incurred at lag 10, with a
+      lognormal interval where it is defined and a normal interval on every eligible book.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, interval_shape]
+    columns:
+      - name: interval_shape
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [lognormal, normal]
+      - name: interval_score_95
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: mart_incurred_backtest
+    config:
+      tags: [scoring]
+    description: Coverage of reported-incurred chain-ladder, one row per interval shape.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [interval_shape]
+
+  - name: fct_carried_backtest
+    config:
+      tags: [scoring]
+    description: >
+      The carried reserve scored against the insurer's lag-10 incurred and, beside
+      chain-ladder, against the paid outcome.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+
+  - name: fct_point_method_backtest
+    config:
+      tags: [scoring]
+    description: Point Bornhuetter-Ferguson and Cape Cod errors on the scored books.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, method]
+
   - name: fct_method_backtest
     config:
       tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
