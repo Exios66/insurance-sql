@@ -7,6 +7,7 @@ import csv
 import json
 import pathlib
 import random
+from decimal import Decimal
 
 import duckdb
 
@@ -17,13 +18,20 @@ OUT = ROOT / "results"
 LAGS = 10
 
 
+def _json_number(v):
+    """DuckDB 2 returns some aggregates as Decimal. Counts stay integers; other
+    numbers keep the six-decimal rounding results.json already uses."""
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() else round(float(v), 6)
+    if isinstance(v, float):
+        return round(v, 6)
+    return v
+
+
 def rows(con, sql):
     rel = con.sql(sql)
     cols = rel.columns
-    return [
-        {c: (round(v, 6) if isinstance(v, float) else v) for c, v in zip(cols, r)}
-        for r in rel.fetchall()
-    ]
+    return [{c: _json_number(v) for c, v in zip(cols, r)} for r in rel.fetchall()]
 
 
 EXAMPLE_COUNT = 2  # the largest scored books by net earned premium
@@ -197,6 +205,38 @@ def _wording(d_ci: list[float], s_ci: list[float]) -> str:
     return "not distinguishable"
 
 
+def _two_sided_p(draws: list[float]) -> float:
+    """Two-sided p-value from the company-cluster resamples of D (M3b notes)."""
+    b = len(draws)
+    n_le = sum(d <= 0 for d in draws)
+    n_ge = sum(d >= 0 for d in draws)
+    return min(1.0, 2 * min((1 + n_le) / (b + 1), (1 + n_ge) / (b + 1)))
+
+
+def _holm_two(p_first: float, p_second: float) -> tuple[float, float]:
+    """Holm adjustment over the two exploratory contrasts, in the order given.
+
+    The smaller raw p becomes min(1, 2·p_min). The larger becomes max(2·p_min, p_max),
+    capped at 1. The notes fix this over E1 and E2 only.
+    """
+    if p_first <= p_second:
+        p_min, p_max = p_first, p_second
+        adj_min = min(1.0, 2 * p_min)
+        adj_max = min(1.0, max(2 * p_min, p_max))
+        return adj_min, adj_max
+    adj_for_second, adj_for_first = _holm_two(p_second, p_first)
+    return adj_for_first, adj_for_second
+
+
+def _m3b_wording(d_value: float, holm_p: float, s_ci: list[float]) -> str:
+    """E1 and E2 wording. Holm decides; the share of books must not point the other way."""
+    if holm_p >= 0.05 or d_value == 0:
+        return "not distinguishable"
+    if d_value > 0:
+        return "mixed" if s_ci[1] < 0.5 else "better"
+    return "mixed" if s_ci[0] > 0.5 else "worse"
+
+
 def method_comparison(con) -> dict:
     """The pre-registered primary contrast (preregistration/m3-method-comparison.md):
     Mack's interval against the ODP bootstrap's, by the interval score at 95% per unit
@@ -254,6 +294,233 @@ def method_comparison(con) -> dict:
     }
 
 
+def _strip(stat: dict) -> dict:
+    return {k: v for k, v in stat.items() if k != "draws"}
+
+
+def _m3b_raw(rows: list[dict], resamples: list[list[int]]) -> dict:
+    """D, the share of books where the challenger scores better, and the coverage gap.
+
+    rows carry company_code, triangle_id, score (the challenger's interval score),
+    base_score (the chain-ladder interval it is set against) and covered_delta
+    (challenger coverage minus the base coverage, 1, 0 or -1).
+    """
+    def d_of(r: dict) -> float:
+        return (r["base_score"] - r["score"]) / r["premium"]
+
+    books = [(r["company_code"], d_of(r)) for r in rows]
+    primary = _cluster_ci(books, _mean, resamples)
+    share = _cluster_ci(books, _share_positive, resamples)
+    if len(primary["draws"]) != BOOTSTRAP_DRAWS:
+        raise RuntimeError(
+            f"a contrast kept {len(primary['draws'])} resamples, not {BOOTSTRAP_DRAWS}")
+    top = {r["triangle_id"] for r in sorted(rows, key=lambda r: -abs(d_of(r)))[:TOP_INFLUENTIAL]}
+    without = _cluster_ci(
+        [(r["company_code"], d_of(r)) for r in rows if r["triangle_id"] not in top], _mean, resamples)
+    gap = _cluster_ci([(r["company_code"], r["covered_delta"]) for r in rows], _mean, resamples)
+    return {"d": primary, "share": share, "p": _two_sided_p(primary["draws"]),
+            "d_without_top": without, "coverage_difference": gap}
+
+
+def _m3b_publish(raw: dict, holm_p: float) -> dict:
+    """Round a contrast the way results.json stores it, then apply the wording rule
+    to those rounded figures, so a reader of the file and the report agree."""
+    holm = round(holm_p, 6)
+    return {
+        "d": _strip(raw["d"]),
+        "share_better": _strip(raw["share"]),
+        "p": round(raw["p"], 6),
+        "holm_p": holm,
+        "wording": _m3b_wording(raw["d"]["value"], holm, raw["share"]["ci"]),
+        "d_without_top": {"books_removed": TOP_INFLUENTIAL, **_strip(raw["d_without_top"])},
+        "coverage_difference": _strip(raw["coverage_difference"]),
+    }
+
+
+def _grouped(con, sql: str) -> dict[tuple, list[dict]]:
+    rel = con.sql(sql)
+    cols = rel.columns
+    out: dict[tuple, list[dict]] = {}
+    for record in rel.fetchall():
+        row = dict(zip(cols, record))
+        out.setdefault((row["method"], row["replicate"]), []).append(row)
+    return out
+
+
+def m3b_results(con) -> dict:
+    """E1, E2 and the two separate scoreboards (preregistration/m3b-implementation-notes.md).
+
+    The company resamples are rebuilt from the primary contrast's books. The book list
+    is asserted equal to that contrast, so the resamples are the same 4,000.
+    """
+    primary_books = con.sql("""
+        select triangle_id, company_code from fct_method_backtest
+        where method = 'paid_cl_mack' order by triangle_id""").fetchall()
+    m3b_books = con.sql("""
+        select triangle_id, company_code from fct_m3b_backtest
+        where method = 'bf' and replicate = 1 order by triangle_id""").fetchall()
+    if primary_books != m3b_books:
+        raise RuntimeError("E1 and E2 must run on the primary contrast's books")
+    resamples = _cluster_resamples([company for _, company in primary_books])
+
+    grouped = _grouped(con, """
+        select b.triangle_id, b.company_code, b.method, b.replicate,
+               b.premium_net_total as premium, b.interval_score_95 as score,
+               c.interval_score_95 as base_score,
+               b.covered_95::int - c.covered_95::int as covered_delta,
+               p.interval_score_95 as published_score,
+               b.covered_95::int - p.covered_95::int as published_covered_delta
+        from fct_m3b_backtest as b
+        join fct_m3b_backtest as c
+          on c.triangle_id = b.triangle_id and c.replicate = b.replicate and c.method = 'cl_usable'
+        left join fct_method_backtest as p
+          on p.triangle_id = b.triangle_id and p.replicate = b.replicate and p.method = 'paid_cl_odp'
+        where b.method <> 'cl_usable'
+        order by b.method, b.replicate, b.triangle_id""")
+
+    def matched(method: str, replicate: int) -> dict:
+        return _m3b_raw(grouped[(method, replicate)], resamples)
+
+    def against_published(method: str) -> dict:
+        rows = []
+        for r in grouped[(method, 1)]:
+            rows.append({**r, "base_score": r["published_score"], "covered_delta": r["published_covered_delta"]})
+        return _m3b_raw(rows, resamples)
+
+    bf1, cc1 = matched("bf", 1), matched("cc", 1)
+    bf2, cc2 = matched("bf", 2), matched("cc", 2)
+    holm1 = _holm_two(bf1["p"], cc1["p"])
+    holm2 = _holm_two(bf2["p"], cc2["p"])
+    published = (against_published("bf"), against_published("cc"))
+    # Reported, not decisive: its own Holm over the two published-draw contrasts.
+    pub_holm = _holm_two(published[0]["p"], published[1]["p"])
+
+    def one(raw: dict, holm_p: float, replicate_raw: dict | None, replicate_holm: float | None,
+            published_raw: dict | None, published_holm: float | None) -> dict:
+        out = _m3b_publish(raw, holm_p)
+        if replicate_raw is not None:
+            rep = _m3b_publish(replicate_raw, replicate_holm)
+            out["monte_carlo"] = {
+                "d_replicate_2": rep["d"]["value"],
+                "wording_replicate_2": rep["wording"],
+                "wording_changed": rep["wording"] != out["wording"],
+            }
+        if published_raw is not None:
+            pub = _m3b_publish(published_raw, published_holm)
+            out["against_published"] = {
+                "d": pub["d"], "share_better": pub["share_better"], "p": pub["p"],
+                "holm_p": pub["holm_p"], "wording": pub["wording"],
+                "wording_differs": pub["wording"] != out["wording"],
+                "coverage_difference": pub["coverage_difference"],
+            }
+        return out
+
+    contrasts = {
+        "bf": one(bf1, holm1[0], bf2, holm2[0], published[0], pub_holm[0]),
+        "cc": one(cc1, holm1[1], cc2, holm2[1], published[1], pub_holm[1]),
+    }
+    sensitivities = {}
+    for method in ("bf_single_lr", "bf_mature_sigma", "cc_decay_1"):
+        raw = matched(method, 1)
+        published_one = _m3b_publish(raw, raw["p"])
+        sensitivities[method] = {
+            "d": published_one["d"],
+            "share_better": published_one["share_better"],
+            "coverage_difference": published_one["coverage_difference"],
+        }
+
+    incurred_books = _grouped(con, """
+        select interval_shape as method, 1 as replicate, company_code, covered_95::int as covered_95,
+               error_per_premium
+        from fct_incurred_backtest""")
+    incurred = {}
+    for shape in ("lognormal", "normal"):
+        books = incurred_books[(shape, 1)]
+        coverage = _cluster_ci([(r["company_code"], r["covered_95"]) for r in books], _mean, resamples)
+        median_error = _cluster_ci(
+            [(r["company_code"], r["error_per_premium"]) for r in books], _median, resamples)
+        incurred[shape] = {"books": len(books), "coverage_95": _strip(coverage),
+                           "median_error_per_premium": _strip(median_error)}
+
+    carried_rows = con.sql("""
+        select company_code, carried_reserve, carried_error_vs_incurred, carried_error_vs_paid,
+               chain_ladder_error_vs_paid
+        from fct_carried_backtest""").fetchall()
+
+    def _median_and_share(index: int, positive_means: str) -> dict:
+        values = [(r[0], r[index]) for r in carried_rows]
+        flags = [(r[0], 1.0 if r[index] > 0 else 0.0) for r in carried_rows]
+        absolute = [(r[0], abs(r[index])) for r in carried_rows]
+        return {
+            "median_error_per_premium": _strip(_cluster_ci(values, _median, resamples)),
+            "median_absolute_error_per_premium": _strip(_cluster_ci(absolute, _median, resamples)),
+            positive_means: _strip(_cluster_ci(flags, _mean, resamples)),
+        }
+
+    point_rows = con.sql("""
+        select method, company_code, error_per_chain_ladder_reserve,
+               case when estimate > actual_reserve then 1.0 else 0.0 end as above
+        from fct_point_method_backtest""").fetchall()
+    point = {}
+    for method in ("bf_point", "cc_point"):
+        subset = [r for r in point_rows if r[0] == method]
+        point[method] = {
+            "median_error_per_chain_ladder_reserve": _strip(_cluster_ci(
+                [(r[1], float(r[2])) for r in subset], _median, resamples)),
+            "share_above_outcome": _strip(_cluster_ci(
+                [(r[1], float(r[3])) for r in subset], _mean, resamples)),
+        }
+
+    return {
+        "notes": "preregistration/m3b-implementation-notes.md",
+        "books": len(primary_books),
+        "companies": len({company for _, company in primary_books}),
+        "contrasts": contrasts,
+        "sensitivities": sensitivities,
+        "methods": rows(con, """
+            select method, replicate, triangles, coverage_95, coverage_50, share_above_95,
+                   share_below_95, mean_interval_score_95, ran_out, ran_out_covered_95
+            from mart_m3b_methods order by method, replicate"""),
+        "draws": rows(con, """
+            select
+                count(*) as books,
+                count(*) filter (where n_nonpositive_factor > 0) as books_with_nonpositive_factor,
+                sum(n_nonpositive_factor) as nonpositive_factor_draws,
+                sum(n_share_paid_above_2) as draws_with_share_paid_above_2,
+                max(last_candidate) as max_last_candidate
+            from fct_reserve_methods
+            where method = 'cl_usable' and replicate = 1
+              and triangle_id in (select triangle_id from fct_reserve_backtest where is_scored)""")[0],
+        "sigma_by_line": rows(con, """
+            select lob, any_value(sigma) as sigma, any_value(sigma_mature) as sigma_mature,
+                   any_value(uses_pooled_sigma) as uses_pooled_sigma
+            from int_bf__apriori group by lob order by lob"""),
+        "incurred": {
+            # The notes' 79: scored books with a negative bulk reserve in a cell known at
+            # the 2007 valuation. Later cells are not part of that count.
+            "negative_bulk_books": _json_number(con.sql("""
+                select count(distinct s.triangle_id)
+                from stg_cas__triangle_cells s
+                join fct_reserve_backtest b
+                  on b.triangle_id = s.triangle_id and b.is_scored
+                where s.bulk_ibnr_reserve < 0 and s.is_known""").fetchall()[0][0]),
+            "by_shape": rows(con, """
+                select interval_shape, triangles, coverage_95, coverage_50, share_above_95,
+                       share_below_95, median_error_per_premium
+                from mart_incurred_backtest order by interval_shape"""),
+            **incurred,
+        },
+        "carried": {
+            "books": len(carried_rows),
+            "nonpositive": sum(1 for r in carried_rows if r[1] <= 0),
+            "against_incurred": _median_and_share(2, "share_over_reserved"),
+            "against_paid": _median_and_share(3, "share_above_outcome"),
+            "chain_ladder_against_paid": _median_and_share(4, "share_above_outcome"),
+        },
+        "point": point,
+    }
+
+
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
     manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
@@ -287,6 +554,7 @@ def build_results(con) -> dict:
                    ran_out, ran_out_covered_95
             from mart_method_comparison order by method, replicate"""),
         "method_comparison": method_comparison(con),
+        "m3b": m3b_results(con),
         "bootstrap": rows(con, """
             select count(*) as books, sum(n_draws) as kept_draws,
                    count(*) filter (where n_degenerate > 0) as books_with_degenerate_draws,

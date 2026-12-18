@@ -1989,6 +1989,535 @@
       ]
     }
   },
+  "m3b": {
+    "notes": "preregistration/m3b-implementation-notes.md",
+    "books": 332,
+    "companies": 181,
+    "contrasts": {
+      "bf": {
+        "d": {
+          "value": 0.644614,
+          "ci": [
+            0.047835,
+            1.517684
+          ]
+        },
+        "share_better": {
+          "value": 0.316265,
+          "ci": [
+            0.263006,
+            0.370717
+          ]
+        },
+        "p": 0.014496,
+        "holm_p": 0.028993,
+        "wording": "mixed",
+        "d_without_top": {
+          "books_removed": 5,
+          "value": 0.095125,
+          "ci": [
+            -0.007799,
+            0.205359
+          ]
+        },
+        "coverage_difference": {
+          "value": 0.11747,
+          "ci": [
+            0.063444,
+            0.169935
+          ]
+        },
+        "monte_carlo": {
+          "d_replicate_2": 0.662579,
+          "wording_replicate_2": "mixed",
+          "wording_changed": false
+        },
+        "against_published": {
+          "d": {
+            "value": 0.650028,
+            "ci": [
+              0.055448,
+              1.525534
+            ]
+          },
+          "share_better": {
+            "value": 0.319277,
+            "ci": [
+              0.266055,
+              0.374233
+            ]
+          },
+          "p": 0.012997,
+          "holm_p": 0.025994,
+          "wording": "mixed",
+          "wording_differs": false,
+          "coverage_difference": {
+            "value": 0.114458,
+            "ci": [
+              0.060606,
+              0.167647
+            ]
+          }
+        }
+      },
+      "cc": {
+        "d": {
+          "value": 0.415477,
+          "ci": [
+            0.000761,
+            1.178315
+          ]
+        },
+        "share_better": {
+          "value": 0.743976,
+          "ci": [
+            0.701493,
+            0.786585
+          ]
+        },
+        "p": 0.049488,
+        "holm_p": 0.049488,
+        "wording": "better",
+        "d_without_top": {
+          "books_removed": 5,
+          "value": -0.020139,
+          "ci": [
+            -0.076074,
+            0.038938
+          ]
+        },
+        "coverage_difference": {
+          "value": -0.099398,
+          "ci": [
+            -0.142077,
+            -0.055072
+          ]
+        },
+        "monte_carlo": {
+          "d_replicate_2": 0.431221,
+          "wording_replicate_2": "not distinguishable",
+          "wording_changed": true
+        },
+        "against_published": {
+          "d": {
+            "value": 0.42089,
+            "ci": [
+              0.004991,
+              1.183099
+            ]
+          },
+          "share_better": {
+            "value": 0.746988,
+            "ci": [
+              0.705722,
+              0.789625
+            ]
+          },
+          "p": 0.042489,
+          "holm_p": 0.042489,
+          "wording": "better",
+          "wording_differs": false,
+          "coverage_difference": {
+            "value": -0.10241,
+            "ci": [
+              -0.146269,
+              -0.056962
+            ]
+          }
+        }
+      }
+    },
+    "sensitivities": {
+      "bf_single_lr": {
+        "d": {
+          "value": 0.621686,
+          "ci": [
+            0.034522,
+            1.493962
+          ]
+        },
+        "share_better": {
+          "value": 0.292169,
+          "ci": [
+            0.242075,
+            0.345566
+          ]
+        },
+        "coverage_difference": {
+          "value": 0.108434,
+          "ci": [
+            0.053125,
+            0.163077
+          ]
+        }
+      },
+      "bf_mature_sigma": {
+        "d": {
+          "value": 0.672161,
+          "ci": [
+            0.077845,
+            1.550525
+          ]
+        },
+        "share_better": {
+          "value": 0.316265,
+          "ci": [
+            0.265092,
+            0.368902
+          ]
+        },
+        "coverage_difference": {
+          "value": 0.11747,
+          "ci": [
+            0.06414,
+            0.169697
+          ]
+        }
+      },
+      "cc_decay_1": {
+        "d": {
+          "value": 0.369259,
+          "ci": [
+            -0.070283,
+            1.148156
+          ]
+        },
+        "share_better": {
+          "value": 0.671687,
+          "ci": [
+            0.624242,
+            0.720497
+          ]
+        },
+        "coverage_difference": {
+          "value": -0.150602,
+          "ci": [
+            -0.205882,
+            -0.09434
+          ]
+        }
+      }
+    },
+    "methods": [
+      {
+        "method": "bf",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.903614,
+        "coverage_50": 0.551205,
+        "share_above_95": 0.03012,
+        "share_below_95": 0.066265,
+        "mean_interval_score_95": 0.411467,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "bf",
+        "replicate": 2,
+        "triangles": 332,
+        "coverage_95": 0.903614,
+        "coverage_50": 0.53012,
+        "share_above_95": 0.03012,
+        "share_below_95": 0.066265,
+        "mean_interval_score_95": 0.415694,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "bf_mature_sigma",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.903614,
+        "coverage_50": 0.554217,
+        "share_above_95": 0.033133,
+        "share_below_95": 0.063253,
+        "mean_interval_score_95": 0.383921,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "bf_single_lr",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.894578,
+        "coverage_50": 0.524096,
+        "share_above_95": 0.024096,
+        "share_below_95": 0.081325,
+        "mean_interval_score_95": 0.434396,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "cc",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.686747,
+        "coverage_50": 0.277108,
+        "share_above_95": 0.138554,
+        "share_below_95": 0.174699,
+        "mean_interval_score_95": 0.640605,
+        "ran_out": 6,
+        "ran_out_covered_95": 0
+      },
+      {
+        "method": "cc",
+        "replicate": 2,
+        "triangles": 332,
+        "coverage_95": 0.695783,
+        "coverage_50": 0.28012,
+        "share_above_95": 0.141566,
+        "share_below_95": 0.162651,
+        "mean_interval_score_95": 0.647052,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "cc_decay_1",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.635542,
+        "coverage_50": 0.256024,
+        "share_above_95": 0.123494,
+        "share_below_95": 0.240964,
+        "mean_interval_score_95": 0.686822,
+        "ran_out": 6,
+        "ran_out_covered_95": 1
+      },
+      {
+        "method": "cl_usable",
+        "replicate": 1,
+        "triangles": 332,
+        "coverage_95": 0.786145,
+        "coverage_50": 0.346386,
+        "share_above_95": 0.114458,
+        "share_below_95": 0.099398,
+        "mean_interval_score_95": 1.056082,
+        "ran_out": 6,
+        "ran_out_covered_95": 3
+      },
+      {
+        "method": "cl_usable",
+        "replicate": 2,
+        "triangles": 332,
+        "coverage_95": 0.786145,
+        "coverage_50": 0.334337,
+        "share_above_95": 0.114458,
+        "share_below_95": 0.099398,
+        "mean_interval_score_95": 1.078273,
+        "ran_out": 6,
+        "ran_out_covered_95": 3
+      }
+    ],
+    "draws": {
+      "books": 332,
+      "books_with_nonpositive_factor": 23,
+      "nonpositive_factor_draws": 232,
+      "draws_with_share_paid_above_2": 384,
+      "max_last_candidate": 1843
+    },
+    "sigma_by_line": [
+      {
+        "lob": "comauto",
+        "sigma": 0.394403,
+        "sigma_mature": 0.397295,
+        "uses_pooled_sigma": false
+      },
+      {
+        "lob": "medmal",
+        "sigma": 0.352096,
+        "sigma_mature": 0.521091,
+        "uses_pooled_sigma": true
+      },
+      {
+        "lob": "othliab",
+        "sigma": 0.646201,
+        "sigma_mature": 0.593187,
+        "uses_pooled_sigma": false
+      },
+      {
+        "lob": "ppauto",
+        "sigma": 0.206313,
+        "sigma_mature": 0.207004,
+        "uses_pooled_sigma": false
+      },
+      {
+        "lob": "prodliab",
+        "sigma": 0.352096,
+        "sigma_mature": 0.721028,
+        "uses_pooled_sigma": true
+      },
+      {
+        "lob": "wkcomp",
+        "sigma": 0.328923,
+        "sigma_mature": 0.373918,
+        "uses_pooled_sigma": false
+      }
+    ],
+    "incurred": {
+      "negative_bulk_books": 79,
+      "by_shape": [
+        {
+          "interval_shape": "lognormal",
+          "triangles": 288,
+          "coverage_95": 0.600694,
+          "coverage_50": 0.239583,
+          "share_above_95": 0.114583,
+          "share_below_95": 0.284722,
+          "median_error_per_premium": 0.004212
+        },
+        {
+          "interval_shape": "normal",
+          "triangles": 330,
+          "coverage_95": 0.787879,
+          "coverage_50": 0.372727,
+          "share_above_95": 0.115152,
+          "share_below_95": 0.09697,
+          "median_error_per_premium": 0.002201
+        }
+      ],
+      "lognormal": {
+        "books": 288,
+        "coverage_95": {
+          "value": 0.600694,
+          "ci": [
+            0.544218,
+            0.655914
+          ]
+        },
+        "median_error_per_premium": {
+          "value": 0.004212,
+          "ci": [
+            -0.000132,
+            0.007514
+          ]
+        }
+      },
+      "normal": {
+        "books": 330,
+        "coverage_95": {
+          "value": 0.787879,
+          "ci": [
+            0.736686,
+            0.838095
+          ]
+        },
+        "median_error_per_premium": {
+          "value": 0.002201,
+          "ci": [
+            -0.000767,
+            0.007004
+          ]
+        }
+      }
+    },
+    "carried": {
+      "books": 332,
+      "nonpositive": 3,
+      "against_incurred": {
+        "median_error_per_premium": {
+          "value": 0.01744,
+          "ci": [
+            0.013871,
+            0.021085
+          ]
+        },
+        "median_absolute_error_per_premium": {
+          "value": 0.023836,
+          "ci": [
+            0.020109,
+            0.030757
+          ]
+        },
+        "share_over_reserved": {
+          "value": 0.774096,
+          "ci": [
+            0.727273,
+            0.819876
+          ]
+        }
+      },
+      "against_paid": {
+        "median_error_per_premium": {
+          "value": 0.023241,
+          "ci": [
+            0.018381,
+            0.028954
+          ]
+        },
+        "median_absolute_error_per_premium": {
+          "value": 0.029452,
+          "ci": [
+            0.023937,
+            0.033764
+          ]
+        },
+        "share_above_outcome": {
+          "value": 0.825301,
+          "ci": [
+            0.782353,
+            0.866261
+          ]
+        }
+      },
+      "chain_ladder_against_paid": {
+        "median_error_per_premium": {
+          "value": 0.000741,
+          "ci": [
+            -0.004163,
+            0.004977
+          ]
+        },
+        "median_absolute_error_per_premium": {
+          "value": 0.024108,
+          "ci": [
+            0.017581,
+            0.029339
+          ]
+        },
+        "share_above_outcome": {
+          "value": 0.512048,
+          "ci": [
+            0.454545,
+            0.566154
+          ]
+        }
+      }
+    },
+    "point": {
+      "bf_point": {
+        "median_error_per_chain_ladder_reserve": {
+          "value": -0.047159,
+          "ci": [
+            -0.097551,
+            0.021483
+          ]
+        },
+        "share_above_outcome": {
+          "value": 0.460843,
+          "ci": [
+            0.402367,
+            0.516035
+          ]
+        }
+      },
+      "cc_point": {
+        "median_error_per_chain_ladder_reserve": {
+          "value": 0.058112,
+          "ci": [
+            0.012165,
+            0.097509
+          ]
+        },
+        "share_above_outcome": {
+          "value": 0.584337,
+          "ci": [
+            0.524638,
+            0.643068
+          ]
+        }
+      }
+    }
+  },
   "bootstrap": {
     "books": 356,
     "kept_draws": 356000,
@@ -2004,7 +2533,7 @@
     "reserve_p97_5": 25591874.557273
   },
   "dbt_tests": {
-    "data_tests": 84,
-    "unit_tests": 3
+    "data_tests": 122,
+    "unit_tests": 4
   }
 }

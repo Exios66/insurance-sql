@@ -13,10 +13,14 @@ from __future__ import annotations
 import csv
 import html
 import json
+import math
 import pathlib
 import re
 import shutil
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+from export_results import _m3b_wording  # noqa: E402
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "report"
@@ -122,6 +126,152 @@ def check(condition: bool, sentence: str) -> None:
         raise AssertionError(f"narrative guard failed, the page would claim: {sentence}")
 
 
+_M3B_LABELS = {
+    "cl_usable": "Chain-ladder, usable draws",
+    "bf": "Bornhuetter–Ferguson",
+    "cc": "Cape Cod",
+    "bf_single_lr": "Bornhuetter–Ferguson, one loss ratio",
+    "bf_mature_sigma": "Bornhuetter–Ferguson, mature-year σ",
+    "cc_decay_1": "Cape Cod, decay 1",
+}
+
+
+def _phrase(wording: str, base: str) -> str:
+    if wording == "better":
+        return f"scores better than the {base}"
+    if wording == "worse":
+        return f"scores worse than the {base}"
+    if wording == "mixed":
+        return "is mixed: the average and the typical book disagree"
+    if wording == "not distinguishable":
+        return f"is not distinguishable from the {base}"
+    raise RuntimeError(f"unknown M3b wording {wording}")
+
+
+def _p_value(p: float) -> str:
+    return "<0.001" if p < 0.001 else f"{p:.3f}"
+
+
+def _points(x: float) -> str:
+    return f"{100 * x:+.1f}".replace("-", "\u2212")
+
+
+def _rep2_note(bf: dict, cc: dict) -> str:
+    """Which pre-registered wordings a second set of random numbers would change."""
+    changed = []
+    for label, contrast in (("Bornhuetter–Ferguson", bf), ("Cape Cod", cc)):
+        if contrast["monte_carlo"]["wording_changed"]:
+            changed.append(f"{label}'s wording to {contrast['monte_carlo']['wording_replicate_2']}")
+    if not changed:
+        return "leaves both wordings unchanged."
+    joined = changed[0] if len(changed) == 1 else f"{changed[0]} and {changed[1]}"
+    return f"changes {joined}."
+
+
+def _m3b_table(methods: list[dict], names: list[str]) -> str:
+    order = {name: i for i, name in enumerate(names)}
+    rows = sorted((m for m in methods if m["replicate"] == 1 and m["method"] in order),
+                  key=lambda m: order[m["method"]])
+    body = "\n".join(
+        f"<tr><td>{html.escape(_M3B_LABELS[m['method']])}</td>"
+        f"<td class=\"num\">{m['triangles']}</td>"
+        f"<td class=\"num\">{pct(m['coverage_95'])}</td>"
+        f"<td class=\"num\">{pct(m['coverage_50'])}</td>"
+        f"<td class=\"num\">{m['mean_interval_score_95']:.2f}</td></tr>"
+        for m in rows)
+    return (
+        '<div class="table-scroll" tabindex="0" role="region" '
+        'aria-label="Coverage and interval score of the premium-anchored methods">'
+        '<table class="metrics"><thead><tr><th>Method</th><th class="num">Books</th>'
+        '<th class="num">In 95% interval</th><th class="num">In 50% interval</th>'
+        '<th class="num">Mean interval score</th></tr></thead>'
+        f"<tbody>\n{body}\n</tbody></table></div>")
+
+
+def _m3b_page(m3b: dict, ci) -> dict:
+    """Sentences for the M3b section. Each verdict is the pre-registered wording, so the
+    page cannot say "better" when Holm says otherwise."""
+    bf, cc = m3b["contrasts"]["bf"], m3b["contrasts"]["cc"]
+    matched = "matched chain-ladder bootstrap"
+    published = "published chain-ladder bootstrap"
+    by_shape = {r["interval_shape"]: r for r in m3b["incurred"]["by_shape"]}
+    logn, norm = by_shape["lognormal"], by_shape["normal"]
+    oth = next(r for r in m3b["sigma_by_line"] if r["lob"] == "othliab")
+    carried, draws = m3b["carried"], m3b["draws"]
+    pub_differs = bf["against_published"]["wording_differs"] or cc["against_published"]["wording_differs"]
+    return {
+        "bf_phrase": _phrase(bf["wording"], matched),
+        "cc_phrase": _phrase(cc["wording"], matched),
+        "bf_holm": _p_value(bf["holm_p"]), "cc_holm": _p_value(cc["holm_p"]),
+        # Three decimals: Cape Cod's lower bound is 0.001, which two decimals would print as 0.00.
+        "bf_d": ci(bf["d"], 3), "cc_d": ci(cc["d"], 3),
+        "bf_share": pct(bf["share_better"]["value"]),
+        "cc_share": pct(cc["share_better"]["value"]),
+        "bf_d_without": ci(bf["d_without_top"], 3),
+        "cc_d_without": ci(cc["d_without_top"], 3),
+        "bf_pub_phrase": _phrase(bf["against_published"]["wording"], published),
+        "cc_pub_phrase": _phrase(cc["against_published"]["wording"], published),
+        "pub_wording_note": (
+            "That wording differs from the matched comparison." if pub_differs
+            else "That wording matches the matched comparison."),
+        "rep2_note": _rep2_note(bf, cc),
+        "bf_rep2": f"{bf['monte_carlo']['d_replicate_2']:.2f}".replace("-", "−"),
+        "cc_rep2": f"{cc['monte_carlo']['d_replicate_2']:.2f}".replace("-", "−"),
+        "m3b_table": _m3b_table(m3b["methods"], ["cl_usable", "bf", "cc"]),
+        "m3b_sensitivity_table": _m3b_table(
+            m3b["methods"], ["bf_single_lr", "bf_mature_sigma", "cc_decay_1"]),
+        "n_nonpos_books": int(draws["books_with_nonpositive_factor"]),
+        "n_nonpos_draws": f"{int(draws['nonpositive_factor_draws']):,}",
+        "n_share_above_2": f"{int(draws['draws_with_share_paid_above_2']):,}",
+        "max_candidate": f"{int(draws['max_last_candidate']):,}",
+        "sigma_othliab": f"{oth['sigma']:.2f}",
+        "shift_othliab": pct(math.exp(oth["sigma"] ** 2 / 2) - 1),
+        "n_inc_normal": norm["triangles"], "n_inc_log": logn["triangles"],
+        "inc_log_cov95": pct(logn["coverage_95"]), "inc_log_cov50": pct(logn["coverage_50"]),
+        "inc_log_cov_lo": f"{100 * m3b['incurred']['lognormal']['coverage_95']['ci'][0]:.0f}",
+        "inc_log_cov_hi": pct(m3b["incurred"]["lognormal"]["coverage_95"]["ci"][1]),
+        "inc_norm_cov95": pct(norm["coverage_95"]), "inc_norm_cov50": pct(norm["coverage_50"]),
+        "inc_norm_cov_lo": f"{100 * m3b['incurred']['normal']['coverage_95']['ci'][0]:.0f}",
+        "inc_norm_cov_hi": pct(m3b["incurred"]["normal"]["coverage_95"]["ci"][1]),
+        "inc_log_above": pct(logn["share_above_95"]), "inc_log_below": pct(logn["share_below_95"]),
+        "inc_norm_above": pct(norm["share_above_95"]), "inc_norm_below": pct(norm["share_below_95"]),
+        "inc_log_med": signed_pct(logn["median_error_per_premium"]),
+        "inc_norm_med": signed_pct(norm["median_error_per_premium"]),
+        "n_neg_bulk": m3b["incurred"]["negative_bulk_books"],
+        "carried_med_inc": signed_pct(carried["against_incurred"]["median_error_per_premium"]["value"]),
+        "carried_abs_inc": pct(carried["against_incurred"]["median_absolute_error_per_premium"]["value"], 1),
+        "carried_over": pct(carried["against_incurred"]["share_over_reserved"]["value"]),
+        "carried_over_lo": f"{100 * carried['against_incurred']['share_over_reserved']['ci'][0]:.0f}",
+        "carried_over_hi": pct(carried["against_incurred"]["share_over_reserved"]["ci"][1]),
+        "carried_med_paid": signed_pct(carried["against_paid"]["median_error_per_premium"]["value"]),
+        "carried_abs_paid": pct(carried["against_paid"]["median_absolute_error_per_premium"]["value"], 1),
+        "carried_above_paid": pct(carried["against_paid"]["share_above_outcome"]["value"]),
+        "carried_above_lo": f"{100 * carried['against_paid']['share_above_outcome']['ci'][0]:.0f}",
+        "carried_above_hi": pct(carried["against_paid"]["share_above_outcome"]["ci"][1]),
+        "cl_med_paid": signed_pct(carried["chain_ladder_against_paid"]["median_error_per_premium"]["value"]),
+        "cl_abs_paid": pct(carried["chain_ladder_against_paid"]["median_absolute_error_per_premium"]["value"], 1),
+        "n_carried_nonpos": carried["nonpositive"],
+        "bf_point_med": signed_pct(m3b["point"]["bf_point"]["median_error_per_chain_ladder_reserve"]["value"]),
+        "cc_point_med": signed_pct(m3b["point"]["cc_point"]["median_error_per_chain_ladder_reserve"]["value"]),
+        "bf_point_above": pct(m3b["point"]["bf_point"]["share_above_outcome"]["value"]),
+        "cc_point_above": pct(m3b["point"]["cc_point"]["share_above_outcome"]["value"]),
+        "bf_cov95": pct(next(r["coverage_95"] for r in m3b["methods"]
+                             if r["method"] == "bf" and r["replicate"] == 1)),
+        "cc_cov95": pct(next(r["coverage_95"] for r in m3b["methods"]
+                             if r["method"] == "cc" and r["replicate"] == 1)),
+        "bf_cov_diff": _points(bf["coverage_difference"]["value"]),
+        "bf_cov_diff_lo": _points(bf["coverage_difference"]["ci"][0]),
+        "bf_cov_diff_hi": _points(bf["coverage_difference"]["ci"][1]),
+        "cc_cov_diff": _points(cc["coverage_difference"]["value"]),
+        "cc_cov_diff_lo": _points(cc["coverage_difference"]["ci"][0]),
+        "cc_cov_diff_hi": _points(cc["coverage_difference"]["ci"][1]),
+        "sql_m3b": sql_block(
+            "The dbt models: the a priori, and the score",
+            "The loss ratio leaves the company out. The score joins those intervals to the outcome; it does not refit them.",
+            ["intermediate/int_bf__apriori.sql", "marts/reserving/fct_m3b_backtest.sql"]),
+    }
+
+
 def context(res: dict) -> dict:
     lob = {r["lob"]: r for r in res["backtest_by_lob"]}
     total = lob["all"]
@@ -209,6 +359,31 @@ def context(res: dict) -> dict:
     check(abs(res["reference_odp"]["sd_reserve"] / 2_945_646 - 1) < 0.08,
           "on Taylor-Ashe the bootstrap's prediction error is within 8% of the analytic value")
 
+    # chapter 9 continued: Bornhuetter-Ferguson, Cape Cod, incurred and the carried reserve
+    m3b = res["m3b"]
+    bf, cc = m3b["contrasts"]["bf"], m3b["contrasts"]["cc"]
+    for name, contrast in (("Bornhuetter–Ferguson", bf), ("Cape Cod", cc)):
+        check(contrast["wording"] == _m3b_wording(
+            contrast["d"]["value"], contrast["holm_p"], contrast["share_better"]["ci"]),
+              f"{name}'s wording is the pre-registered Holm rule")
+        pub = contrast["against_published"]
+        check(pub["wording"] == _m3b_wording(pub["d"]["value"], pub["holm_p"], pub["share_better"]["ci"]),
+              f"{name}'s published-draw wording is the same rule")
+    check(m3b["companies"] == unc["companies"] and m3b["books"] == total["triangles"],
+          "E1 and E2 use the primary contrast's books and insurer groups")
+    check(all(m["triangles"] == total["triangles"] for m in m3b["methods"] if m["replicate"] == 1
+              and m["method"] in ("cl_usable", "bf", "cc")),
+          "the matched chain-ladder, Bornhuetter–Ferguson and Cape Cod are scored on every book")
+    inc = {r["interval_shape"]: r for r in m3b["incurred"]["by_shape"]}
+    check(inc["lognormal"]["triangles"] < inc["normal"]["triangles"] <= total["triangles"],
+          "the lognormal incurred interval drops books, and every headline has both counts")
+    check(m3b["carried"]["books"] == total["triangles"],
+          "the carried reserve is scored on the same books")
+    check(cc["wording"] != "better" or round(cc["d"]["ci"][0], 3) > 0,
+          "a better wording is not printed with an interval that rounds onto zero")
+    check(bf["wording"] != "better" or round(bf["d"]["ci"][0], 3) > 0,
+          "a better wording is not printed with an interval that rounds onto zero")
+
     def ci(x: dict, d: int = 2) -> str:
         lo, hi = x["ci"]
         return f"{x['value']:.{d}f} ({lo:.{d}f} to {hi:.{d}f})".replace("-", "\u2212")
@@ -288,6 +463,8 @@ def context(res: dict) -> dict:
         "boot_max_degenerate": pct(boot["max_degenerate_share"]),
         "genins_odp_pe": thousands(res["reference_odp"]["sd_reserve"]),
         "prereg_url": f"{REPO}/blob/main/preregistration/m3-method-comparison.md",
+        "m3b_url": f"{REPO}/blob/main/preregistration/m3b-implementation-notes.md",
+        **_m3b_page(m3b, ci),
         "sql_bootstrap": sql_block(
             "The dbt model: bootstrap pseudo-triangles",
             "Each known cell draws a residual with an MD5-keyed uniform, the pseudo-data are cumulated, and the factors are refitted, for every book, replicate and draw at once.",
