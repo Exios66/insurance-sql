@@ -5,6 +5,8 @@
 --   paid_cl_odp          chain-ladder with the ODP bootstrap's predictive distribution
 --   paid_cl_odp_shifted  the same draws shifted so their mean is the chain-ladder
 --                        reserve (a sensitivity: separates width from the drift in mean)
+--   paid_bf_odp, paid_cc_odp  Bornhuetter-Ferguson and Cape Cod on the same draws (M3b),
+--                        with their sensitivities paid_bf_odp_line_lr and paid_cc_odp_decay1
 
 with scored as (
     select *
@@ -39,6 +41,11 @@ draws as (
     inner join {{ ref('fct_reserve_odp') }} as o
         on o.triangle_id = d.triangle_id and o.replicate = d.replicate
     where d.replicate = 1
+    union all
+    select
+        d.triangle_id, d.replicate, d.method, d.reserve
+    from {{ ref('fct_method_reserve_draws') }} as d
+    semi join scored as s on s.triangle_id = d.triangle_id
 ),
 
 odp as (

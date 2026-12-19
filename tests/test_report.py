@@ -25,22 +25,32 @@ def test_page_has_no_placeholders_and_every_chart_has_a_function():
     assert used and used <= registered
 
 
-def test_sql_shown_is_each_model_verbatim():
+def test_sql_shown_is_each_model_or_macro_verbatim():
     page = build_report.render()
     blocks = re.findall(
-        r'<a href="[^"]*/dbt/models/([^"]+)"><code>[^<]+</code></a>.*?</p>\s*'
+        r'<a href="[^"]*/dbt/(models|macros)/([^"]+)"><code>([^<]+)</code></a>.*?</p>\s*'
         r'<pre class="code"><code>(.*?)</code></pre>', page, re.S)
-    assert {rel for rel, _ in blocks} == {
-        "intermediate/int_quality__triangle_rules.sql",
-        "intermediate/int_reserving__development_factors.sql",
-        "marts/reserving/fct_reserve_by_accident_year.sql",
-        "marts/reserving/fct_reserve_estimate.sql",
-        "intermediate/int_bootstrap__draw_factors.sql",
+    shown = {(kind, rel if kind == "models" else f"{rel}#{name}"): code for kind, rel, name, code in blocks}
+    assert set(shown) == {
+        ("models", "intermediate/int_quality__triangle_rules.sql"),
+        ("macros", "chain_ladder.sql#chain_ladder_development_factors"),
+        ("macros", "chain_ladder.sql#chain_ladder_reserve_by_accident_year"),
+        ("macros", "chain_ladder.sql#chain_ladder_reserve_totals"),
+        ("models", "intermediate/int_bootstrap__draw_factors.sql"),
+        ("models", "marts/reserving/fct_reserve_apriori.sql"),
+        ("models", "marts/reserving/fct_method_reserve_draws.sql"),
+        ("models", "marts/reserving/mart_benchmark__point_estimates.sql"),
     }
-    for rel, code in blocks:
-        shown = html.unescape(re.sub(r"<[^>]+>", "", code))
-        assert shown == (ROOT / "dbt" / "models" / rel).read_text().rstrip(), (
-            f"the page does not show {rel} as written")
+    for (kind, rel), code in shown.items():
+        text = html.unescape(re.sub(r"<[^>]+>", "", code))
+        if kind == "models":
+            want = (ROOT / "dbt" / "models" / rel).read_text().rstrip()
+        else:
+            file, name = rel.split("#")
+            source = (ROOT / "dbt" / "macros" / file).read_text()
+            start = source.index("{% macro " + name + "(")
+            want = source[start:source.index("{% endmacro %}", start) + len("{% endmacro %}")]
+        assert text == want, f"the page does not show {rel} as written"
 
 
 def test_chart_payload_keeps_the_exported_precision():

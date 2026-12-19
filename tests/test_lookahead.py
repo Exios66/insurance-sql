@@ -42,6 +42,9 @@ SCORING_MODELS = {
     "mart_quality__funnel",
     "fct_method_backtest",
     "mart_method_comparison",
+    "fct_incurred_backtest",
+    "mart_incurred__scoreboard",
+    "mart_benchmark__point_estimates",
 }
 VARIANTS = ("scaled", "negated", "nulled", "deleted")
 DRAWS = 20  # bootstrap draws per replicate: enough to exercise every code path
@@ -143,8 +146,11 @@ def test_scoring_models_are_exactly_the_listed_ones(builds):
 def test_no_estimate_changes_when_the_future_does(builds, variant):
     con, manifest = builds
     estimation = sorted(m for m, scoring in _models(manifest).items() if not scoring)
+    # every a-priori input of M3b is an estimation model, so the future cannot reach it
     assert {"int_quality__triangle_rules", "fct_reserve_estimate", "fct_reserve_odp",
-            "int_bootstrap__reserve_draws"} <= set(estimation)
+            "int_bootstrap__reserve_draws", "fct_reserve_apriori", "fct_reserve_methods",
+            "fct_method_reserve_draws", "fct_incurred_reserve_estimate",
+            "fct_carried_reserve"} <= set(estimation)
     diffs = [d for m in estimation for d in _differences(con, "original", variant, m)]
     assert not diffs, "\n".join(diffs)
 

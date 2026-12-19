@@ -254,6 +254,138 @@ def method_comparison(con) -> dict:
     }
 
 
+# The exploratory contrasts of M3b (preregistration, "Exploratory contrasts"): each paid
+# method against CL-ODP, by the same D statistic, Holm-adjusted across the two.
+EXPLORATORY = {"E1": "paid_bf_odp", "E2": "paid_cc_odp"}
+SENSITIVITIES = {"paid_bf_odp_line_lr": "E1", "paid_cc_odp_decay1": "E2"}
+ALPHA = 0.05
+
+
+def _p_value(draws: list[float]) -> float:
+    """Two-sided p-value of D from its cluster-bootstrap draws, as pre-registered:
+    2 min((1 + #{D* <= 0}) / (B + 1), (1 + #{D* >= 0}) / (B + 1)), capped at 1."""
+    b = len(draws)
+    low = (1 + sum(1 for x in draws if x <= 0)) / (b + 1)
+    high = (1 + sum(1 for x in draws if x >= 0)) / (b + 1)
+    return min(1.0, 2 * min(low, high))
+
+
+def _holm(p: dict[str, float]) -> dict[str, float]:
+    """Holm step-down adjustment: the k-th smallest of m p-values is multiplied by
+    m - k + 1, kept at least as large as the one before, and capped at 1."""
+    out, running = {}, 0.0
+    m = len(p)
+    for k, (name, value) in enumerate(sorted(p.items(), key=lambda kv: (kv[1], kv[0]))):
+        running = max(running, min(1.0, (m - k) * value))
+        out[name] = running
+    return out
+
+
+def _exploratory_wording(d: float, p_holm: float, s_ci: list[float]) -> str:
+    """A direction only if the Holm-adjusted p-value is below 0.05 and the share of books
+    where the method scores better does not point the other way; otherwise mixed or not
+    distinguishable, as for the primary contrast."""
+    if p_holm >= ALPHA:
+        return "not distinguishable"
+    if d > 0:
+        return "mixed" if s_ci[1] < 0.5 else "better"
+    return "mixed" if s_ci[0] > 0.5 else "worse"
+
+
+def exploratory_contrasts(con) -> dict:
+    """E1 (Bornhuetter-Ferguson) and E2 (Cape Cod) against CL-ODP on the scored books:
+    d_b = (IS_CL-ODP - IS_method) / premium, so a positive D means the method scores
+    better. Same company-cluster resamples as the primary contrast."""
+    scores: dict = {}
+    for tid, company, premium, method, rep, is95, is50, cov95 in con.sql("""
+            select triangle_id, company_code, premium_net_total, method, replicate,
+                   interval_score_95, interval_score_50, covered_95::int
+            from fct_method_backtest
+            where method in ('paid_cl_odp', 'paid_bf_odp', 'paid_cc_odp',
+                             'paid_bf_odp_line_lr', 'paid_cc_odp_decay1')
+            order by triangle_id""").fetchall():
+        scores[(method, rep, tid)] = (company, premium, is95, is50, cov95)
+    books = sorted({tid for (_, _, tid) in scores})
+    company = {tid: scores[("paid_cl_odp", 1, tid)][0] for tid in books}
+    resamples = _cluster_resamples([company[t] for t in books])
+
+    def paired(method, rep=1, field=2):
+        base = [scores[("paid_cl_odp", rep, t)] for t in books]
+        other = [scores[(method, rep, t)] for t in books]
+        if field == 4:      # coverage: method minus CL-ODP
+            return [(company[t], o[4] - b[4]) for t, b, o in zip(books, base, other)]
+        return [(company[t], (b[field] - o[field]) / b[1]) for t, b, o in zip(books, base, other)]
+
+    def strip(x: dict) -> dict:
+        return {k: v for k, v in x.items() if k != "draws"}
+
+    def contrast(method, rep):
+        d = _cluster_ci(paired(method, rep), _mean, resamples)
+        share = _cluster_ci(paired(method, rep), _share_positive, resamples)
+        return d, share, _p_value(d["draws"])
+
+    out = {"against": "paid_cl_odp", "books": len(books), "alpha": ALPHA,
+           "statistic": "mean over books of (IS_CL-ODP - IS_method) / net earned premium, interval score at 95%",
+           "contrasts": {}, "sensitivities": {}}
+    reps = {rep: {label: contrast(method, rep) for label, method in EXPLORATORY.items()} for rep in (1, 2)}
+    holm = {rep: _holm({label: r[2] for label, r in reps[rep].items()}) for rep in (1, 2)}
+    for label, method in EXPLORATORY.items():
+        (d, share, p), (d2, share2, _) = reps[1][label], reps[2][label]
+        values = paired(method)
+        top = {t for t, _ in sorted(zip(books, values), key=lambda tv: -abs(tv[1][1]))[:TOP_INFLUENTIAL]}
+        without_top = _cluster_ci([v for t, v in zip(books, values) if t not in top], _mean, resamples)
+        out["contrasts"][label] = {
+            "method": method,
+            "d": strip(d),
+            "share_method_better": strip(share),
+            "p_value": round(p, 6),
+            "p_holm": round(holm[1][label], 6),
+            "wording": _exploratory_wording(d["value"], holm[1][label], share["ci"]),
+            "d_without_top": {"books_removed": TOP_INFLUENTIAL, **strip(without_top)},
+            "monte_carlo": {
+                "d_replicate_2": d2["value"],
+                "abs_difference": round(abs(d["value"] - d2["value"]), 6),
+                "wording_replicate_2": _exploratory_wording(d2["value"], holm[2][label], share2["ci"])},
+            "median_d": strip(_cluster_ci(values, _median, resamples)),
+            "d_interval_score_50": strip(_cluster_ci(paired(method, field=3), _mean, resamples)),
+            "coverage_95_difference": strip(_cluster_ci(paired(method, field=4), _mean, resamples)),
+        }
+    for method, label in SENSITIVITIES.items():
+        out["sensitivities"][method] = {
+            "of": label,
+            "d": strip(_cluster_ci(paired(method), _mean, resamples)),
+            "share_method_better": strip(_cluster_ci(paired(method), _share_positive, resamples)),
+            "coverage_95_difference": strip(_cluster_ci(paired(method, field=4), _mean, resamples)),
+        }
+    return out
+
+
+def incurred_scoreboard(con) -> dict:
+    """The reported-incurred scoreboard (never compared with the paid methods)."""
+    counts = rows(con, """
+        select
+            (select count(*) from fct_reserve_backtest where is_scored)          as scored_paid_books,
+            count(*)                                                             as with_incurred_estimate,
+            count(*) filter (where is_scored_normal)                             as with_complete_outcome,
+            count(*) filter (where is_scored)                                    as scored,
+            count(*) filter (where is_scored_normal and not is_scored)           as nonpositive_reserve,
+            count(*) filter (where is_scored and n_negative_known_bulk > 0)      as scored_with_negative_bulk,
+            -- reported incurred fell after the valuation date: a lognormal cannot cover it
+            count(*) filter (where is_scored and actual_reserve <= 0)            as scored_actual_nonpositive,
+            median(mack_cv) filter (where is_scored)                             as median_mack_cv
+        from fct_incurred_backtest""")[0]
+    return {
+        **counts,
+        "intervals": rows(con, "select * from mart_incurred__scoreboard order by check_order"),
+        "pit_deciles": rows(con, """
+            select r.range as decile, count(b.pit) as triangles
+            from range(0, 10) as r
+            left join fct_incurred_backtest as b
+                on b.is_scored and least(floor(b.pit * 10), 9)::int = r.range
+            group by r.range order by decile"""),
+    }
+
+
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
     manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
@@ -296,6 +428,17 @@ def build_results(con) -> dict:
         "reference_odp": rows(con, """
             select mean_reserve, sd_reserve, sd_parameter_reserve, reserve_p02_5, reserve_p97_5
             from fct_reserve_odp where triangle_id = 'reference:genins' and replicate = 1""")[0],
+        "exploratory_contrasts": exploratory_contrasts(con),
+        "apriori": rows(con, """
+            select lob, count(distinct triangle_id) as books, any_value(apriori_sigma) as sigma,
+                   any_value(sigma_is_pooled) as sigma_is_pooled,
+                   median(apriori_loss_ratio) as median_apriori_loss_ratio
+            from fct_reserve_apriori group by lob order by lob"""),
+        "point_estimates": rows(con, """
+            select method, lob, triangles, median_error_pct_of_estimate, nonpositive_estimates,
+                   share_over, median_error_pct_of_premium
+            from mart_benchmark__point_estimates order by method, is_total, lob"""),
+        "incurred_scoreboard": incurred_scoreboard(con),
         "dbt_tests": dbt_test_counts(),
     }
 
@@ -314,12 +457,26 @@ def write_backtest_csv(con, path: pathlib.Path) -> None:
     """)
 
 
+def write_methods_csv(con, path: pathlib.Path) -> None:
+    """Every paid method's intervals per scored book (replicate 1), rounded in SQL."""
+    con.sql(f"""
+        copy (
+            select triangle_id, method, round(lower_95, 2) as lower_95, round(upper_95, 2) as upper_95,
+                   round(lower_50, 2) as lower_50, round(upper_50, 2) as upper_50, actual_reserve,
+                   covered_95, covered_50, round(interval_score_95, 2) as interval_score_95,
+                   round(pit, 6) as pit
+            from fct_method_backtest where replicate = 1 order by triangle_id, method
+        ) to '{str(path).replace("'", "''")}' (header)
+    """)
+
+
 def main() -> None:
     con = duckdb.connect(str(warehouse_path()), read_only=True)
     OUT.mkdir(exist_ok=True)
     (OUT / "results.json").write_text(json.dumps(build_results(con), indent=2) + "\n")
     write_backtest_csv(con, OUT / "backtest_by_triangle.csv")
-    print(f"wrote {OUT / 'results.json'} and {OUT / 'backtest_by_triangle.csv'}")
+    write_methods_csv(con, OUT / "methods_by_triangle.csv")
+    print(f"wrote {OUT / 'results.json'}, {OUT / 'backtest_by_triangle.csv'} and {OUT / 'methods_by_triangle.csv'}")
 
 
 if __name__ == "__main__":

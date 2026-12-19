@@ -31,7 +31,14 @@ per_triangle as (
         min(paid_cumulative)                                      as min_known_paid,
         count(*) filter (
             where paid_cumulative < prev_paid_cumulative
-        )                                                         as n_paid_decreases
+        )                                                         as n_paid_decreases,
+        -- reported incurred = incurred less bulk and IBNR reserves (Schedule P Part 2
+        -- less Part 4); used only by the reported-incurred scoreboard
+        count(*) filter (
+            where incurred_cumulative is null or bulk_ibnr_reserve is null
+        )                                                         as n_null_known_reported_incurred,
+        min(incurred_cumulative - bulk_ibnr_reserve)              as min_known_reported_incurred,
+        count(*) filter (where bulk_ibnr_reserve < 0)             as n_negative_known_bulk
     from cells
     group by triangle_id
 ),
@@ -47,7 +54,11 @@ rules as (
         n_null_known_paid = 0 and min_known_paid > 0              as rule_positive_known_paid,
         -- Diagnostic only. Cumulative paid can legitimately fall (salvage, subrogation),
         -- so this flag drives a sensitivity check, not a filter.
-        n_paid_decreases <= 2                                     as flag_mostly_monotone_paid
+        n_paid_decreases <= 2                                     as flag_mostly_monotone_paid,
+        -- Chain-ladder on reported incurred needs it positive in every known cell. This
+        -- rule decides only the reported-incurred scoreboard, never the paid books.
+        n_null_known_reported_incurred = 0
+            and min_known_reported_incurred > 0                   as rule_positive_known_reported_incurred
     from per_triangle
 )
 

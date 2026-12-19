@@ -103,3 +103,38 @@ models:
       - name: reserve
         description: NULL only if no gamma candidate was accepted, which this test forbids.
         data_tests: [not_null]
+
+  - name: int_incurred__known_cells
+    description: Estimation input for the reported-incurred scoreboard. Reported incurred (incurred less bulk and IBNR) in known cells of estimable books where it is positive in every known cell.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, dev_lag]
+    columns:
+      - name: incurred_cumulative
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: int_incurred__link_ratios
+    description: Age-to-age link ratios of reported incurred.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year, from_lag]
+
+  - name: int_incurred__development_factors
+    description: Volume-weighted development factors and Mack sigma^2 on reported incurred.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, from_lag]
+    columns:
+      - name: dev_factor
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: sigma2
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}

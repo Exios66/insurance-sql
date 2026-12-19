@@ -1,4 +1,5 @@
--- Each method's calibration on the scored books: coverage, misses on either side, and
+-- Each method's calibration on the scored books (paid methods, all scored against paid
+-- at lag 10): coverage, misses on either side, and
 -- the mean interval score per unit of premium (lower is better). The paired contrast
 -- and its company-cluster interval are computed in scripts/export_results.py.
 
