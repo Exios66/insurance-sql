@@ -365,7 +365,8 @@
 
   /* ================= PIT histogram ================= */
   function pit(host) {
-    const rows = D.pit, total = rows.reduce((s, r) => s + r.triangles, 0), expect = total / rows.length;
+    // data-source names another histogram in CASE_DATA (the reported-incurred scoreboard)
+    const rows = D[host.dataset.source || "pit"], total = rows.reduce((s, r) => s + r.triangles, 0), expect = total / rows.length;
     const ymax = Math.max(...rows.map((r) => r.triangles)) * 1.12;
     const f = frame(host, { width: 720, height: 300, minH: 240, x: [-0.5, 9.5], y: [0, ymax],
       xticks: Array.from({ length: 11 }, (_, i) => [i - 0.5, f2(i / 10)]), margin: { b: 44, l: 48, r: 20 },
@@ -425,7 +426,9 @@
 
   /* ================= Coverage by method: two dot-plot panels ================= */
   function methods(host) {
-    const rows = D.methods;
+    // data-methods lists the methods to show, in order; every method if absent
+    const pick = host.dataset.methods ? host.dataset.methods.split(",") : null;
+    const rows = pick ? pick.map((m) => D.methods.find((r) => r.method === m)) : D.methods;
     const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
     [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
       const cell = document.createElement("div"); wrap.appendChild(cell);

@@ -5,7 +5,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from export_results import build_results, write_backtest_csv  # noqa: E402
+from export_results import build_results, write_backtest_csv, write_methods_csv  # noqa: E402
 
 
 def test_committed_results_are_current(warehouse):
@@ -20,6 +20,14 @@ def test_committed_backtest_csv_is_current(warehouse, tmp_path):
     committed = (ROOT / "results" / "backtest_by_triangle.csv").read_bytes()
     assert committed == fresh.read_bytes(), (
         "results/backtest_by_triangle.csv is stale: run `make results` and review the diff")
+
+
+def test_committed_methods_csv_is_current(warehouse, tmp_path):
+    fresh = tmp_path / "methods_by_triangle.csv"
+    write_methods_csv(warehouse, fresh)
+    committed = (ROOT / "results" / "methods_by_triangle.csv").read_bytes()
+    assert committed == fresh.read_bytes(), (
+        "results/methods_by_triangle.csv is stale: run `make results` and review the diff")
 
 
 def _pct(x: float) -> str:
@@ -58,6 +66,37 @@ def test_headline_quoted_in_docs():
         f"the two are {mc['wording']}: the paired difference per unit of premium was "
         f"{_num(d['value'])} ({_num(d['ci'][0])} to {_num(d['ci'][1])}), and the bootstrap scored better on "
         f"{_pct(sb['value'])}% of books ({_pct(sb['ci'][0])}\u2013{_pct(sb['ci'][1])}%)",
+    ]
+    # M3b: the exploratory contrasts and the two yardsticks, each in its own sentence
+    ex = res["exploratory_contrasts"]["contrasts"]
+    rep1 = {m["method"]: m for m in res["methods"] if m["replicate"] == 1}
+    bf, cc = rep1["paid_bf_odp"], rep1["paid_cc_odp"]
+
+    def _num3(x: float) -> str:
+        return f"{x:.3f}".replace("-", "\u2212")
+
+    def _contrast(c) -> str:
+        return (f"{_num3(c['d']['value'])}, 95% CI {_num3(c['d']['ci'][0])} to "
+                f"{_num3(c['d']['ci'][1])}, Holm-adjusted p = {c['p_holm']:.3f}")
+
+    e1, e2 = ex["E1"], ex["E2"]
+    inc = res["incurred_scoreboard"]
+    logn, normal = inc["intervals"]
+    carried = next(r for r in res["point_estimates"]
+                   if r["method"] == "carried" and r["lob"] == "all")
+    both += [
+        f"its 95% intervals caught {_pct(bf['coverage_95'])}% of outcomes and its 50% intervals "
+        f"{_pct(bf['coverage_50'])}%",
+        f"(paired difference per unit of premium {_contrast(e1)}), but it scored better on only "
+        f"{_pct(e1['share_method_better']['value'])}% of books "
+        f"({_pct(e1['share_method_better']['ci'][0])}\u2013{_pct(e1['share_method_better']['ci'][1])}%), "
+        f"so by the pre-registered rule the result is {e1['wording']}",
+        f"Cape Cod, with each book's own loss ratio, scored {e2['wording']} "
+        f"({_contrast(e2).replace('95% CI ', '')}, better on {_pct(e2['share_method_better']['value'])}% "
+        f"of books) while its 95% intervals caught only {_pct(cc['coverage_95'])}%",
+        f"its 95% intervals caught {_pct(logn['coverage_95'])}% of outcomes on {logn['triangles']} books, "
+        f"and {_pct(normal['coverage_95'])}% of {normal['triangles']} with a normal interval",
+        f"ran over the tenth-year paid outcome on {_pct(carried['share_over'])}% of books",
     ]
     c95 = _pct(total["coverage_95"])
     ci95 = f"(95% CI {_pct(lo95)}\u2013{_pct(hi95)}%"

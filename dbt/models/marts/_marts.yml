@@ -144,7 +144,8 @@ models:
         data_tests:
           - accepted_values:
               arguments:
-                values: [paid_cl_mack, paid_cl_odp, paid_cl_odp_shifted]
+                values: [paid_cl_mack, paid_cl_odp, paid_cl_odp_shifted, paid_bf_odp,
+                         paid_bf_odp_line_lr, paid_cc_odp, paid_cc_odp_decay1]
       - name: interval_score_95
         data_tests:
           - not_null
@@ -161,3 +162,134 @@ models:
       - unique_combination:
           arguments:
             columns: [method, replicate]
+
+  - name: fct_reserve_apriori
+    description: Bornhuetter-Ferguson and Cape Cod inputs per quality book and accident year, all known at the valuation date. The a priori leaves the company out. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+    columns:
+      - name: apriori_loss_ratio
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: line_loss_ratio
+        data_tests: [not_null]
+      - name: apriori_sigma
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: cc_loss_ratio
+        data_tests: [not_null]
+      - name: n_other_books
+        data_tests:
+          - within_range: {arguments: {min_value: 1}}
+
+  - name: fct_reserve_methods
+    description: Each method's point reserve on the original data, per quality book. Estimation only.
+    columns:
+      - name: triangle_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('int_quality__triangle_rules')
+                field: triangle_id
+      - name: n_accident_years
+        description: Every accident year has its a priori; a book whose line had no other company would be short.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [10]
+      - name: bf_reserve
+        data_tests: [not_null]
+      - name: cc_reserve
+        data_tests: [not_null]
+
+  - name: fct_method_reserve_draws
+    description: Bornhuetter-Ferguson and Cape Cod draws on CL-ODP's kept pseudo-triangles, per method, book, replicate and draw. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, triangle_id, replicate, draw]
+    columns:
+      - name: method
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [paid_bf_odp, paid_bf_odp_line_lr, paid_cc_odp, paid_cc_odp_decay1]
+      - name: reserve
+        description: NULL only if no gamma candidate was accepted, which this test forbids.
+        data_tests: [not_null]
+
+  - name: fct_incurred_reserve_by_accident_year
+    description: Reported-incurred chain-ladder ultimate, reserve and Mack standard error per book and accident year. Estimation only.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [triangle_id, accident_year]
+    columns:
+      - name: mack_se
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: fct_incurred_reserve_estimate
+    description: Reported-incurred chain-ladder totals and Mack standard error per book. Estimation only.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: n_accident_years
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [10]
+
+  - name: fct_carried_reserve
+    description: The reserve each insurer carried at the valuation date (incurred less paid on the 2007 diagonal), per estimable book. Estimation only.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: n_accident_years
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [10]
+      - name: n_missing_incurred
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [0]
+
+  - name: fct_incurred_backtest
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
+    description: Reported-incurred chain-ladder with Mack's interval, scored against reported incurred at lag 10. One row per scored paid book with a reported-incurred estimate. Never compared with paid methods.
+    columns:
+      - name: triangle_id
+        data_tests: [unique, not_null]
+      - name: pit
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: interval_score_95
+        data_tests:
+          - within_range: {arguments: {min_value: 0}}
+
+  - name: mart_incurred__scoreboard
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
+    description: Coverage and interval score of reported-incurred chain-ladder, lognormal and normal intervals.
+    columns:
+      - name: check_order
+        data_tests: [unique, not_null]
+
+  - name: mart_benchmark__point_estimates
+    config:
+      tags: [scoring]  # reads outcomes after 2007; exempt from the look-ahead test
+    description: Point errors of paid chain-ladder, Bornhuetter-Ferguson, Cape Cod and the carried reserve on the scored books, by line and in total.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [method, lob]

@@ -24,6 +24,7 @@ RESULTS = ROOT / "results"
 OUT = ROOT / "docs" / "index.html"
 FONTS = ASSETS / "fonts"
 MODELS = ROOT / "dbt" / "models"
+MACROS = ROOT / "dbt" / "macros"
 
 AUTHOR = "Jack J. Burleson"
 REPO = "https://github.com/Exios66/insurance-sql"
@@ -78,15 +79,30 @@ def highlight(sql: str) -> str:
     return "".join(out)
 
 
+def macro_source(rel: str, name: str) -> str:
+    """One macro of a dbt macro file, from its opening tag to its closing tag."""
+    text = (MACROS / rel).read_text()
+    m = re.search(r"\{% macro " + re.escape(name) + r"\(.*?\{% endmacro %\}", text, re.S)
+    return m.group(0)
+
+
 def sql_block(title: str, note: str, files: list[str]) -> str:
+    """SQL shown verbatim. A file is a model path under dbt/models, or
+    "macros/<file>#<macro>" for one macro of a file under dbt/macros."""
     parts = [f'<details class="sql"><summary>{title}</summary>',
              f'<p class="sql-note">{note}</p>']
     for rel in files:
-        path = MODELS / rel
-        name = path.name
-        parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/models/{rel}"><code>{name}</code></a>, '
-                     'as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>')
-        parts.append(f'<pre class="code"><code>{highlight(path.read_text().rstrip())}</code></pre>')
+        if rel.startswith("macros/"):
+            file, name = rel.removeprefix("macros/").split("#")
+            code = macro_source(file, name)
+            parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/macros/{file}"><code>{name}</code></a>, '
+                         f'a macro in <code>{file}</code>, as written: paid and reported-incurred models call it, and dbt '
+                         'fills in its arguments before DuckDB runs it</p>')
+        else:
+            code = (MODELS / rel).read_text().rstrip()
+            parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/models/{rel}"><code>{pathlib.Path(rel).name}</code></a>, '
+                         'as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>')
+        parts.append(f'<pre class="code"><code>{highlight(code)}</code></pre>')
     parts.append("</details>")
     return "\n".join(parts)
 
@@ -112,9 +128,22 @@ def golden_book_count() -> int:
 
 METHOD_NAMES = {
     "paid_cl_mack": "Mack (lognormal)",
-    "paid_cl_odp": "ODP bootstrap",
+    "paid_cl_odp": "Chain-ladder bootstrap",
     "paid_cl_odp_shifted": "Bootstrap, centred",
+    "paid_bf_odp": "Bornhuetter–Ferguson",
+    "paid_bf_odp_line_lr": "BF, one line ratio",
+    "paid_cc_odp": "Cape Cod",
+    "paid_cc_odp_decay1": "Cape Cod, no decay",
 }
+POINT_NAMES = {"paid_cl": "Paid chain-ladder", "paid_bf": "Bornhuetter–Ferguson",
+               "paid_cc": "Cape Cod", "carried": "Carried by the insurer"}
+
+
+def methods_golden_counts() -> tuple[int, int]:
+    """Books compared with chainladder, and books compared draw for draw, in test_methods.py."""
+    src = (ROOT / "tests" / "test_methods.py").read_text()
+    return (int(re.search(r"^SAMPLE_SIZE = (\d+)", src, re.M).group(1)),
+            int(re.search(r"^DRAW_SAMPLE_SIZE = (\d+)", src, re.M).group(1)))
 
 
 def check(condition: bool, sentence: str) -> None:
@@ -209,9 +238,103 @@ def context(res: dict) -> dict:
     check(abs(res["reference_odp"]["sd_reserve"] / 2_945_646 - 1) < 0.08,
           "on Taylor-Ashe the bootstrap's prediction error is within 8% of the analytic value")
 
+    def num(x: float, d: int = 2) -> str:
+        return f"{x:.{d}f}".replace("-", "\u2212")
+
     def ci(x: dict, d: int = 2) -> str:
         lo, hi = x["ci"]
-        return f"{x['value']:.{d}f} ({lo:.{d}f} to {hi:.{d}f})".replace("-", "\u2212")
+        return f"{num(x['value'], d)} ({num(lo, d)} to {num(hi, d)})"
+
+    # chapter 9, M3b: Bornhuetter-Ferguson and Cape Cod against the chain-ladder bootstrap
+    ec = res["exploratory_contrasts"]
+    e1, e2 = ec["contrasts"]["E1"], ec["contrasts"]["E2"]
+    bf, cc = meth[("paid_bf_odp", 1)], meth[("paid_cc_odp", 1)]
+    bf_line, cc1 = meth[("paid_bf_odp_line_lr", 1)], meth[("paid_cc_odp_decay1", 1)]
+    sens_bf, sens_cc = ec["sensitivities"]["paid_bf_odp_line_lr"], ec["sensitivities"]["paid_cc_odp_decay1"]
+    inc = res["incurred_scoreboard"]
+    inc_ln, inc_norm = inc["intervals"]
+    point = {(r["method"], r["lob"]): r for r in res["point_estimates"]}
+    apr = {r["lob"]: r for r in res["apriori"]}
+    check(e1["method"] == "paid_bf_odp" and e2["method"] == "paid_cc_odp" and ec["books"] == total["triangles"],
+          "both contrasts are on the scored books")
+    check(e1["wording"] == "mixed" and e1["monte_carlo"]["wording_replicate_2"] == "mixed",
+          "by the pre-registered rule Bornhuetter-Ferguson is mixed, in both replicates")
+    check(e1["d"]["value"] > 0 and e1["p_holm"] < 0.05 and e1["share_method_better"]["ci"][1] < 0.5,
+          "Bornhuetter-Ferguson wins the average but loses on most books")
+    check(e2["wording"] == "better" and e2["monte_carlo"]["wording_replicate_2"] == "better",
+          "by the pre-registered rule Cape Cod is better, in both replicates")
+    check(e2["d"]["value"] > 0 and 0.04 < e2["p_holm"] < 0.05 and e2["share_method_better"]["ci"][0] > 0.5,
+          "Cape Cod scores better on most books, with an adjusted p-value just under 0.05")
+    check(all(c["d_without_top"]["ci"][0] < 0 < c["d_without_top"]["ci"][1] for c in (e1, e2)),
+          "without five books, neither average advantage is distinguishable from zero")
+    check(e1["median_d"]["ci"][1] < 0 < e2["median_d"]["ci"][0],
+          "on the typical book, the bootstrap beats Bornhuetter-Ferguson and Cape Cod beats the bootstrap")
+    check(bf["coverage_95"] > odp["coverage_95"] and e1["coverage_95_difference"]["ci"][0] > 0,
+          "Bornhuetter-Ferguson covers more than the chain-ladder bootstrap, beyond resampling noise")
+    check(cc["coverage_95"] < odp["coverage_95"] and e2["coverage_95_difference"]["ci"][1] < 0,
+          "Cape Cod covers less than the chain-ladder bootstrap, beyond resampling noise")
+    main4 = [mack, odp, bf, cc]
+    check(all(abs(bf[k] - n) == min(abs(m[k] - n) for m in main4) for k, n in (("coverage_95", 0.95), ("coverage_50", 0.5))),
+          "Bornhuetter-Ferguson comes closest to the promise at both levels")
+    check(bf["coverage_95"] < 0.95 and bf["coverage_50"] > 0.5,
+          "Bornhuetter-Ferguson's 95% intervals still fall short, while its 50% intervals cover a little more than half")
+    check(bf["mean_interval_score_95"] == min(m["mean_interval_score_95"] for m in main4),
+          "Bornhuetter-Ferguson has the lowest mean interval score")
+    check(cc["coverage_95"] < mack["coverage_95"], "Cape Cod covers less than even Mack's interval")
+    check(sens_bf["share_method_better"]["ci"][1] < 0.5 and sens_bf["coverage_95_difference"]["ci"][0] > 0
+          and sens_bf["d"]["ci"][0] > 0,
+          "with one line loss ratio, Bornhuetter-Ferguson tells the same story")
+    check(sens_cc["d"]["ci"][0] < 0 < sens_cc["d"]["ci"][1] and sens_cc["share_method_better"]["ci"][0] > 0.5
+          and cc1["coverage_95"] < cc["coverage_95"],
+          "without decay, Cape Cod's average advantage is not distinguishable from zero, it covers even less, "
+          "and it still scores better on most books")
+    check(apr["medmal"]["sigma_is_pooled"] and apr["prodliab"]["sigma_is_pooled"]
+          and not any(apr[k]["sigma_is_pooled"] for k in ("comauto", "othliab", "ppauto", "wkcomp")),
+          "medical malpractice and product liability use the pooled sigma, the other lines their own")
+    check(point[("paid_bf", "all")]["median_error_pct_of_estimate"] < 0 < point[("paid_cc", "all")]["median_error_pct_of_estimate"],
+          "Bornhuetter-Ferguson's median estimate fell short and Cape Cod's ran over")
+    check(point[("carried", "all")]["share_over"] > 0.75
+          and point[("carried", "all")]["share_over"] > max(point[(m, "all")]["share_over"] for m in ("paid_cl", "paid_bf", "paid_cc")),
+          "the carried reserve ran over the tenth-year outcome on most books, more often than any method")
+    check(inc_ln["share_below_95"] > inc_ln["share_above_95"] and inc["scored_actual_nonpositive"] > 0,
+          "reported-incurred misses fell mostly below, some because reported incurred fell")
+    check(inc_ln["coverage_95"] < 0.85 and inc_ln["coverage_50"] < 0.40 and inc_norm["coverage_95"] < 0.85,
+          "reported-incurred chain-ladder is also far from its promise, with either shape")
+    check(inc["scored"] + inc["nonpositive_reserve"] == inc["with_complete_outcome"] == inc_norm["triangles"]
+          and inc["scored"] == inc_ln["triangles"],
+          "the incurred book counts add up")
+    n_methods_golden, n_methods_draw_books = methods_golden_counts()
+
+    def contrast_row(label, c, m):
+        lo, hi = c["share_method_better"]["ci"]
+        d_lo, d_hi = c["d"]["ci"]
+        d_cell = f"{num(c['d']['value'], 3)}<span class=\"cell-ci\">{num(d_lo, 3)} to {num(d_hi, 3)}</span>"
+        return (f"<tr><td>{label} {METHOD_NAMES[c['method']]}</td><td class=\"num\">{pct(m['coverage_95'])}</td>"
+                f"<td class=\"num\">{pct(m['coverage_50'])}</td>"
+                f"<td class=\"num\">{d_cell}</td>"
+                f"<td class=\"num\">{pct(c['share_method_better']['value'])}"
+                f"<span class=\"cell-ci\">{100 * lo:.0f}–{pct(hi)}</span></td>"
+                f"<td class=\"num\">{c['p_holm']:.3f}</td><td>{c['wording'].capitalize()}</td></tr>")
+
+    contrast_table = (
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Pre-registered contrasts with the chain-ladder bootstrap">'
+        '<table class="metrics wrap-cells"><thead><tr><th>Against the chain-ladder bootstrap</th>'
+        '<th class="num">In 95% interval</th><th class="num">In 50% interval</th>'
+        '<th class="num">Score difference D (95% CI)</th><th class="num">Scored better on</th>'
+        '<th class="num">Holm-adjusted p</th><th>Pre-registered wording</th></tr></thead><tbody>\n'
+        + contrast_row("E1", e1, bf) + "\n" + contrast_row("E2", e2, cc)
+        + "\n</tbody></table></div>")
+    point_rows = "\n".join(
+        f"<tr><td>{POINT_NAMES[m]}</td><td class=\"num\">{signed_pct(point[(m, 'all')]['median_error_pct_of_estimate'])}</td>"
+        f"<td class=\"num\">{pct(point[(m, 'all')]['share_over'])}</td>"
+        f"<td class=\"num\">{signed_pct(point[(m, 'all')]['median_error_pct_of_premium'])}</td></tr>"
+        for m in ("paid_cl", "paid_bf", "paid_cc", "carried"))
+    point_table = (
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Point estimates against the paid outcome">'
+        '<table class="metrics wrap-cells"><thead><tr><th>Estimate</th><th class="num">Median error, % of the estimate</th>'
+        '<th class="num">Ran over</th><th class="num">Median error, % of premium</th></tr></thead>'
+        f"<tbody>\n{point_rows}\n</tbody></table></div>")
+
 
     sens_rows = "\n".join(
         f"<tr><td>{html.escape(r['subset'])}</td><td class=\"num\">{r['triangles']}</td>"
@@ -288,6 +411,60 @@ def context(res: dict) -> dict:
         "boot_max_degenerate": pct(boot["max_degenerate_share"]),
         "genins_odp_pe": thousands(res["reference_odp"]["sd_reserve"]),
         "prereg_url": f"{REPO}/blob/main/preregistration/m3-method-comparison.md",
+        "contrast_table": contrast_table, "point_table": point_table,
+        "bf_cov95": pct(bf["coverage_95"]), "bf_cov50": pct(bf["coverage_50"]),
+        "cc_cov95": pct(cc["coverage_95"]), "cc_cov50": pct(cc["coverage_50"]),
+        "is_bf": f"{bf['mean_interval_score_95']:.2f}", "is_cc": f"{cc['mean_interval_score_95']:.2f}",
+        "bf_cov_diff": f"{100 * e1['coverage_95_difference']['value']:.1f}",
+        "bf_cov_diff_lo": f"{100 * e1['coverage_95_difference']['ci'][0]:.1f}",
+        "bf_cov_diff_hi": f"{100 * e1['coverage_95_difference']['ci'][1]:.1f}",
+        "cc_cov_diff": f"{100 * abs(e2['coverage_95_difference']['value']):.1f}",
+        "cc_cov_diff_lo": f"{100 * abs(e2['coverage_95_difference']['ci'][1]):.1f}",
+        "cc_cov_diff_hi": f"{100 * abs(e2['coverage_95_difference']['ci'][0]):.1f}",
+        "bf_d": ci(e1["d"], 3), "cc_d": ci(e2["d"], 3),
+        "bf_p_holm": f"{e1['p_holm']:.3f}", "cc_p_holm": f"{e2['p_holm']:.3f}",
+        "bf_share": pct(e1["share_method_better"]["value"]),
+        "bf_share_lo": f"{100 * e1['share_method_better']['ci'][0]:.0f}",
+        "bf_share_hi": pct(e1["share_method_better"]["ci"][1]),
+        "cc_share": pct(e2["share_method_better"]["value"]),
+        "cc_share_lo": f"{100 * e2['share_method_better']['ci'][0]:.0f}",
+        "cc_share_hi": pct(e2["share_method_better"]["ci"][1]),
+        "bf_odp_share": pct(1 - e1["share_method_better"]["value"]),
+        "bf_d_without_top": ci(e1["d_without_top"], 3), "cc_d_without_top": ci(e2["d_without_top"], 3),
+        "bf_median_d": ci(e1["median_d"], 3), "cc_median_d": ci(e2["median_d"], 3),
+        "bf_d_rep2": num(e1['monte_carlo']['d_replicate_2'], 3), "cc_d_rep2": num(e2['monte_carlo']['d_replicate_2'], 3),
+        "bf_mc_gap": num(e1['monte_carlo']['abs_difference'], 3), "cc_mc_gap": num(e2['monte_carlo']['abs_difference'], 3),
+        "bf_line_d": ci(sens_bf["d"]), "bf_line_share": pct(sens_bf["share_method_better"]["value"]),
+        "bf_line_cov95": pct(bf_line["coverage_95"]),
+        "cc1_d": ci(sens_cc["d"]), "cc1_share": pct(sens_cc["share_method_better"]["value"]),
+        "cc1_cov95": pct(cc1["coverage_95"]),
+        "sigma_ppauto": f"{apr['ppauto']['sigma']:.2f}", "sigma_othliab": f"{apr['othliab']['sigma']:.2f}",
+        "sigma_pooled": f"{apr['medmal']['sigma']:.2f}",
+        "bf_point_err": signed_pct(point[("paid_bf", "all")]["median_error_pct_of_estimate"]),
+        "cc_point_err": signed_pct(point[("paid_cc", "all")]["median_error_pct_of_estimate"]),
+        "bf_point_over": pct(point[("paid_bf", "all")]["share_over"]),
+        "cc_point_over": pct(point[("paid_cc", "all")]["share_over"]),
+        "cl_point_over": pct(point[("paid_cl", "all")]["share_over"]),
+        "carried_over": pct(point[("carried", "all")]["share_over"]),
+        "carried_err": signed_pct(point[("carried", "all")]["median_error_pct_of_estimate"]),
+        "carried_nonpos": point[("carried", "all")]["nonpositive_estimates"],
+        "inc_n_est": inc["with_incurred_estimate"], "inc_n_scored": inc["scored"],
+        "inc_nonpos": inc["nonpositive_reserve"], "inc_n_normal": inc_norm["triangles"],
+        "inc_cov95": pct(inc_ln["coverage_95"]), "inc_cov50": pct(inc_ln["coverage_50"]),
+        "inc_below": pct(inc_ln["share_below_95"]), "inc_above": pct(inc_ln["share_above_95"]),
+        "inc_ran_out": inc["scored_actual_nonpositive"],
+        "inc_normal_cov95": pct(inc_norm["coverage_95"]), "inc_normal_cov50": pct(inc_norm["coverage_50"]),
+        "inc_neg_bulk": inc["scored_with_negative_bulk"],
+        "inc_pit_expected": f"{inc['scored'] / 10:.0f}",
+        "n_methods_golden": n_methods_golden, "n_methods_draw_books": n_methods_draw_books,
+        "sql_methods": sql_block(
+            "The dbt models: the a priori and the Bornhuetter–Ferguson and Cape Cod draws",
+            "The a priori leaves the company out with a self-join and a median; the draws reuse the bootstrap's pseudo-triangles and add each method's own process variance.",
+            ["marts/reserving/fct_reserve_apriori.sql", "marts/reserving/fct_method_reserve_draws.sql"]),
+        "sql_point": sql_block(
+            "The dbt model: point estimates by line, with UNPIVOT and GROUPING SETS",
+            "Each method's estimate becomes a row, and one GROUP BY gives every line and the total.",
+            ["marts/reserving/mart_benchmark__point_estimates.sql"]),
         "sql_bootstrap": sql_block(
             "The dbt model: bootstrap pseudo-triangles",
             "Each known cell draws a residual with an MD5-keyed uniform, the pseudo-data are cumulated, and the factors are refitted, for every book, replicate and draw at once.",
@@ -300,11 +477,12 @@ def context(res: dict) -> dict:
         "sql_factors": sql_block(
             "The dbt model: development factors and Mack's sigma",
             "Volume-weighted factors, the variance parameter for each age, Mack's extrapolation for the last one, and the cumulative factor to ultimate as a window product.",
-            ["intermediate/int_reserving__development_factors.sql"]),
+            ["macros/chain_ladder.sql#chain_ladder_development_factors"]),
         "sql_mack": sql_block(
             "The dbt model: reserves and Mack standard errors",
             "Per accident year, then per book with the covariance between years that share estimated factors.",
-            ["marts/reserving/fct_reserve_by_accident_year.sql", "marts/reserving/fct_reserve_estimate.sql"]),
+            ["macros/chain_ladder.sql#chain_ladder_reserve_by_accident_year",
+             "macros/chain_ladder.sql#chain_ladder_reserve_totals"]),
     }
 
 
@@ -330,6 +508,7 @@ def payload(res: dict, books: list[dict]) -> dict:
         # replicate 1 only: replicate 2 exists to measure Monte Carlo error
         "methods": [m for m in res["methods"] if m["replicate"] == 1],
         "methodNames": METHOD_NAMES,
+        "incurredPit": res["incurred_scoreboard"]["pit_deciles"],
         "examples": res["example_triangles"],
         "valuationYear": res["valuation_year"],
     }

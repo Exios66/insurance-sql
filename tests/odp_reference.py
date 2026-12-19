@@ -111,10 +111,10 @@ def fit(c: np.ndarray) -> dict:
             "n": n, "p": p, "pool": pool, "last": last}
 
 
-def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
-         seed=SEED, process=True) -> dict:
-    """One bootstrap draw: pseudo-data, refitted factors, projection from the pseudo
-    diagonal, and the aggregated gamma pair for process variance."""
+def pseudo_triangle(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
+                    seed=SEED) -> tuple[np.ndarray, np.ndarray | None]:
+    """One draw's cumulative pseudo-triangle and its refitted factors (None if a
+    refitted factor is undefined, i.e. the draw is degenerate)."""
     n_ay, lags = c.shape
     m, pool = fitted["m"], fitted["pool"]
     pseudo_inc = np.zeros(c.shape)
@@ -127,7 +127,15 @@ def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: i
             elif fitted["has_resid"][i, j]:
                 pseudo_inc[i, j] = m[i, j]          # an empty pool: no residual to add
     pseudo = np.where(fitted["known"], np.cumsum(pseudo_inc, axis=1), np.nan)
-    f = chain_ladder(pseudo)
+    return pseudo, chain_ladder(pseudo)
+
+
+def draw(c: np.ndarray, years: list[int], fitted: dict, tid: str, rep: int, d: int,
+         seed=SEED, process=True) -> dict:
+    """One bootstrap draw: pseudo-data, refitted factors, projection from the pseudo
+    diagonal, and the aggregated gamma pair for process variance."""
+    n_ay, lags = c.shape
+    pseudo, f = pseudo_triangle(c, years, fitted, tid, rep, d, seed)
     if f is None:
         return {"degenerate": True}
     pos = neg = 0.0

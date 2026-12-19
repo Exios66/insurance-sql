@@ -4,9 +4,8 @@
 --      Poisson-like variable of mean m / phi. Gammas with a common scale add, so the
 --      positive expected increments become one Gamma(sum m+ / phi, scale phi) and the
 --      negative ones another, and the reserve is their difference.
--- Gamma variates use Marsaglia & Tsang (2000): up to 8 candidates per draw, the first
--- accepted is kept (a test fails if none is); shapes below 1 are boosted by one and
--- scaled by U^(1/shape). Normal deviates come from Box-Muller.
+-- Gamma variates come from macros/gamma.sql (Marsaglia & Tsang 2000, exact), which
+-- the Bornhuetter-Ferguson and Cape Cod draws share.
 
 -- The first bootstrap_draws non-degenerate candidates of each book and replicate, in
 -- candidate order: a degenerate draw is replaced by the next candidate.
@@ -82,53 +81,8 @@ shapes as (
     where b.phi > 0
 ),
 
-candidates as (
-    select
-        s.*,
-        a.attempt,
-        (case when s.shape >= 1 then s.shape else s.shape + 1 end) - 1.0 / 3 as mt_d,
-        rng_hash({{ var('bootstrap_seed') }}, s.stream, s.triangle_id, s.replicate, s.draw, a.attempt) as h
-    from shapes as s
-    cross join range(1, 9) as a(attempt)
-    where s.shape > 0
-),
-
-normals as (
-    select
-        *,
-        sqrt(-2 * ln(rng_uniform(h, 0))) * cos(2 * pi() * rng_uniform(h, 1)) as z,
-        ln(rng_uniform(h, 2))                                                as ln_u
-    from candidates
-),
-
-cubed as (
-    select *, (1 + z / sqrt(9 * mt_d)) ^ 3 as v from normals
-),
-
-accepted as (
-    select
-        triangle_id, replicate, draw, stream,
-        any_value(shape)                    as shape,
-        arg_min(mt_d * v, attempt)          as gamma_boosted
-    from cubed
-    where v > 0
-      and ln_u < 0.5 * z * z + mt_d - mt_d * v + mt_d * ln(greatest(v, 1e-300))
-    group by triangle_id, replicate, draw, stream
-),
-
 gammas as (
-    select
-        s.triangle_id, s.replicate, s.draw, s.stream, s.phi,
-        case
-            when s.shape = 0 then 0.0
-            when s.shape >= 1 then a.gamma_boosted
-            else a.gamma_boosted * exp(ln(rng_uniform(rng_hash(
-                {{ var('bootstrap_seed') }}, s.stream, s.triangle_id, s.replicate, s.draw, 0), 0)) / s.shape)
-        end as gamma_unit
-    from shapes as s
-    left join accepted as a
-        on a.triangle_id = s.triangle_id and a.replicate = s.replicate
-       and a.draw = s.draw and a.stream = s.stream
+    select * from {{ gamma_unit_draws('shapes') }}
 )
 
 select

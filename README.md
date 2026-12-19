@@ -38,6 +38,10 @@ It doesn't hinge on how the data was filtered or on the interval's shape: books 
 
 **Is it Mack's formula? No.** A pre-registered test ([`preregistration/m3-method-comparison.md`](preregistration/m3-method-comparison.md)) kept the same chain-ladder and swapped Mack's interval for the over-dispersed Poisson bootstrap (England & Verrall 2002), simulated in SQL with hash-based random numbers. Its 95% intervals caught 79% of outcomes (+3.3 points over Mack, 95% CI +0.3 to +6.2), and its 50% intervals 35%. By the interval score, which charges for width as well as for misses, the two are not distinguishable: the paired difference per unit of premium was −0.24 (−0.83 to 0.09), and the bootstrap scored better on 46% of books (40–52%). So the shortfall is not a quirk of one formula.
 
+**Is it chain-ladder? Partly.** Under the same pre-registration, Bornhuetter–Ferguson and Cape Cod, which anchor the reserve to premium, ran on the same bootstrap draws and were scored against the chain-ladder bootstrap. Bornhuetter–Ferguson, with an a priori loss ratio from other insurers' books in the line, came closest to the promise: its 95% intervals caught 90% of outcomes and its 50% intervals 54%. Its average interval score was better (paired difference per unit of premium 0.643, 95% CI 0.047 to 1.517, Holm-adjusted p = 0.029), but it scored better on only 32% of books (27–38%), so by the pre-registered rule the result is mixed: the average and the typical book disagree. Cape Cod, with each book's own loss ratio, scored better (0.419, 0.003 to 1.179, Holm-adjusted p = 0.045, better on 75% of books) while its 95% intervals caught only 70%. No method tried is both honest and sharp.
+
+Two yardsticks are scored apart, against what each predicts. Chain-ladder on reported incurred losses (paid plus case reserves) also fell short: its 95% intervals caught 60% of outcomes on 288 books, and 79% of 330 with a normal interval. The reserves the insurers actually carried ran over the tenth-year paid outcome on 83% of books; they also cover payments after the tenth year, so this is a benchmark, not a contest.
+
 This replicates, on the 1998–2007 edition of the database and in SQL, the kind of retrospective test Meyers (2015, CAS Monograph No. 1) ran on the earlier 1988–1997 edition, where standard models' predictive distributions also failed to match the outcomes.
 
 ## Quick start
@@ -47,7 +51,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published page, `docs/index.html`, from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json) and per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv).
+`make report` rebuilds the published page, `docs/index.html`, from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -66,6 +70,12 @@ flowchart LR
   bt --> lob[mart_backtest__by_lob]
   bt --> pit[mart_backtest__pit_deciles]
   bt --> sens[mart_backtest__sensitivity]
+  dev --> boot[int_bootstrap__*<br/>ODP pseudo-triangles and draws]
+  ay --> apr[fct_reserve_apriori<br/>a priori, Cape Cod loss ratios]
+  boot --> md[fct_method_reserve_draws<br/>Bornhuetter–Ferguson, Cape Cod]
+  apr --> md
+  boot --> mb[fct_method_backtest<br/>every method's interval vs. actuals]
+  md --> mb
 ```
 
 All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB through dbt:
@@ -74,6 +84,8 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 - **Data quality as data.** Each rule is a named boolean column, and the funnel shows how many books each rule removes: 772 → 665 complete 10 × 10 squares → 462 with positive premium → 334 with positive paid in every known cell → 332 with a positive reserve to score. Premium is needed only as the denominator for error as a share of premium, so the 22 books that fail that rule alone are still estimated, for a sensitivity check.
 - **Chain-ladder.** Volume-weighted development factors, cumulative factors as `exp(sum(ln f))` window products, and the latest diagonal via `arg_max`.
 - **Mack (1993) standard errors.** Process and parameter variance per accident year, Mack's rule for extrapolating the last sigma, and the covariance between accident years that share estimated factors.
+- **Bornhuetter–Ferguson and Cape Cod.** The a priori is a leave-the-company-out median over the line's other books, a self-join in SQL; both methods run on the bootstrap's pseudo-triangles, with process variance from the same exact gamma sampler.
+- **One implementation, two measures.** Chain-ladder and Mack live in dbt macros (`dbt/macros/chain_ladder.sql`) that the paid and the reported-incurred models both call.
 - **Calibration.** A method-of-moments lognormal per book and the probability integral transform, using normal and lognormal CDFs written as SQL macros (DuckDB has none built in). The export adds a company-cluster bootstrap (fixed seed) for the confidence intervals.
 
 ## Why you can trust the numbers
@@ -83,9 +95,10 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `assert_reproduces_mack_1993` (dbt) and `test_reference_mack_1993.py` | The Taylor–Ashe triangle from Mack's paper flows through the **production** models and reproduces the published total ultimate 53,038,946 and standard error 2,447,095, and every accident year matches the `chainladder` package |
 | `test_cas_triangles_match_chainladder.py` | 40 real books across the lines match `chainladder` fitted independently from the raw CSV (ultimates to 1e-9, standard errors to 1e-6 relative) |
 | `assert_no_lookahead` | No cell after the valuation year reaches the estimation models |
-| `tests/test_lookahead.py` | Changing every value after 2007 (scaled, negated, nulled, deleted) changes no estimation model |
+| `tests/test_lookahead.py` | Changing every value after 2007 (scaled, negated, nulled, deleted) changes no estimation model, including every a-priori input of Bornhuetter–Ferguson and Cape Cod |
 | `test_odp_bootstrap.py` | The SQL bootstrap equals an independent Python implementation draw for draw (Taylor–Ashe and 25 CAS books). Its uniforms are uniform and uncorrelated, its gamma sampler matches SciPy, and on Taylor–Ashe its prediction error is within 8% of the analytic ODP value, 2,945,646 |
-| `test_method_comparison.py` | The pre-registered wording rule and the paired company-cluster bootstrap |
+| `test_methods.py` | chainladder's own Bornhuetter–Ferguson and Cape Cod give the SQL's point reserves; the a priori is recomputed with pandas from the raw CSV; a Python reference matches every Bornhuetter–Ferguson and Cape Cod draw; reported-incurred chain-ladder and Mack match chainladder |
+| `test_method_comparison.py` | The pre-registered wording rules, the Holm adjustment, the bootstrap p-value and the paired company-cluster bootstrap |
 | `development_factors_are_volume_weighted` (dbt unit test) | Factors are weighted by volume, not a simple average of link ratios |
 | `quality_rules_reject_bad_books_without_looking_ahead` (dbt unit test) | Duplicated or missing cells fail the rules, and the paid-decrease flag never counts a cell after the valuation year |
 | `test_udfs.py` | The SQL normal CDF is within 2e-7 of `math.erf`; the lognormal CDF matches SciPy |
@@ -106,7 +119,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 - **One valuation year.** Every book is evaluated at 2007, so a shock shared across insurers in 2008–2016 affects many books at once. The confidence intervals resample insurer groups, but a shock shared by a whole line or by every book is not in them, so the real uncertainty is wider.
 - **Target.** The outcome is paid by the tenth year of development, not the true ultimate; the estimate targets the same thing.
 - **Selected on survival.** The CAS kept only insurers whose data were complete through 2016 and agreed with later filings. Insurers that failed or restated their reserves are missing, which probably flatters every method's coverage.
-- **Paid chain-ladder so far.** Two intervals for it (Mack and the bootstrap). Bornhuetter–Ferguson, Cape Cod and reported-incurred chain-ladder are next, under the same pre-registration.
+- **Methods anchored to peers.** For recent accident years, Bornhuetter–Ferguson's a priori is close to the industry's own chain-ladder, so a shock shared across insurers moves both together. The comparison asks about methods anchored to peers, not about independent information.
 
 ## Repository layout
 

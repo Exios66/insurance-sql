@@ -25,7 +25,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <div class="bar-in">
     <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
     <nav class="toc" aria-label="Sections">
-      <a href="#question">Question</a><a href="#data">Data</a><a href="#chain-ladder">Chain-ladder</a><a href="#backtest">Backtest</a><a href="#meaning">What it means</a><a href="#built">How it's built</a><a href="#next">Next</a><a href="#glossary">Glossary</a>
+      <a href="#question">Question</a><a href="#data">Data</a><a href="#chain-ladder">Chain-ladder</a><a href="#backtest">Backtest</a><a href="#methods">Methods compared</a><a href="#meaning">What it means</a><a href="#built">How it's built</a><a href="#next">Next</a><a href="#glossary">Glossary</a>
     </nav>
     <button id="theme-toggle" type="button">Dark mode</button>
   </div>
@@ -64,14 +64,15 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
     <ul class="glance-list">
       <li><b>Warehouse.</b> A dbt project on DuckDB: typed staging with an explicit valuation cut, data-quality rules stored as columns, and marts for reserves, the backtest and calibration.</li>
       <li><b>Actuarial SQL.</b> Chain-ladder development factors and Mack (1993) standard errors, including the covariance between accident years, written as window functions and joins, not exported to Python.</li>
-      <li><b>Simulation in SQL.</b> An ODP bootstrap of [[boot_draws_per_book]] reserve draws per book, with reproducible hash-based random numbers and an exact gamma sampler. It was compared with Mack's interval in a pre-registered test: it covered [[odp_cov95]] against [[cov95]], and by the interval score the two could not be told apart.</li>
+      <li><b>Simulation in SQL.</b> An ODP bootstrap of [[boot_draws_per_book]] reserve draws per book, with reproducible hash-based random numbers and an exact gamma sampler. It was compared with Mack's interval in a pre-registered test: it covered [[odp_cov95]] against [[cov95]], and by the interval score the two could not be told apart. Bornhuetter–Ferguson and Cape Cod run on the same draws.</li>
+      <li><b>Other methods.</b> Anchored to other insurers' loss ratios, Bornhuetter–Ferguson's 95% intervals covered [[bf_cov95]], the closest to the promise, though chain-ladder's intervals scored better on most books. Cape Cod scored better than chain-ladder on most books while covering only [[cc_cov95]].</li>
       <li><b>Proof.</b> The SQL reproduces the published figures in Mack's paper exactly ([[genins_ultimate]] and [[genins_se]]) and matches the <code>chainladder</code> package on [[n_golden_books]] real books fitted independently.</li>
       <li><b>Engineering.</b> Hash-pinned data, [[n_dbt_tests]] dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
     </ul>
     <div>
       <p class="chips-h" id="skills-h">Skills shown</p>
       <ul class="chips" aria-labelledby="skills-h">
-        <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration (PIT)</li><li>Bootstrap simulation</li><li>Pre-registration</li><li>Backtesting</li><li>pytest golden tests</li>
+        <li>SQL</li><li>DuckDB</li><li>dbt (models, tests, unit tests)</li><li>Window functions</li><li>Chain-ladder</li><li>Mack standard errors</li><li>Calibration (PIT)</li><li>Bootstrap simulation</li><li>Bornhuetter–Ferguson</li><li>Cape Cod</li><li>Pre-registration</li><li>Holm correction</li><li>Backtesting</li><li>pytest golden tests</li>
       </ul>
     </div>
   </div>
@@ -131,7 +132,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <p>The comparison was <a href="[[prereg_url]]">pre-registered</a>: the books, the score and the wording rule were fixed and merged before any bootstrap interval was scored.</p>
 <figure>
   <figcaption><b>A different interval, the same shortfall</b><span>Share of actual outcomes inside each method's interval, on the same [[n_scored]] books. The vertical line marks the share an honest interval promises.</span></figcaption>
-  <div data-chart="methods"></div>
+  <div data-chart="methods" data-methods="paid_cl_mack,paid_cl_odp,paid_cl_odp_shifted"></div>
 </figure>
 <p><b>The bootstrap covers a little more, and still not nearly enough.</b></p>
 <ul>
@@ -149,7 +150,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <li>An independent second run of the random numbers gives [[d_rep2]].</li>
 </ul>
 <p>By the pre-registered rule, the two intervals are <b>not distinguishable</b>.</p>
-<p><b>So the shortfall is not a quirk of Mack's formula.</b> A second standard interval around the same chain-ladder misses almost as often. Whether chain-ladder itself is the problem is the next question.</p>
+<p><b>So the shortfall is not a quirk of Mack's formula.</b> A second standard interval around the same chain-ladder misses almost as often. Whether chain-ladder itself is the problem is the <a href="#other-methods">next question</a>.</p>
 [[sql_bootstrap]]
 <details class="more">
   <summary>Sensitivity checks and how the bootstrap was checked</summary>
@@ -161,25 +162,89 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   </ul>
 </details>
 
-<h2 id="meaning"><span class="num">6</span>What it means</h2>
+<h2 id="other-methods"><span class="num">6</span>Is it chain-ladder?</h2>
+<p>Both intervals so far rest on chain-ladder: they measure noise around the pattern each book's own history implies. Two standard methods lean on premium instead.</p>
+<ul>
+  <li><b>Bornhuetter–Ferguson</b> expects each accident year to cost what other insurers' books in the same line cost per dollar of premium (its <b>a priori</b> loss ratio). It uses the book's own pattern only to decide how much of that is still to come.</li>
+  <li><b>Cape Cod</b> does the same with the book's own loss ratio, estimated from all its accident years at once and weighted towards nearby years.</li>
+</ul>
+<p>Both run on the bootstrap's [[boot_draws_per_book]] alternative histories per book, so every comparison with the chain-ladder bootstrap is paired draw by draw. Bornhuetter–Ferguson also draws its a priori from the spread of other books' loss ratios. The test is the same interval score, and the rules were fixed in advance: in the <a href="[[prereg_url]]">pre-registration</a>, and in one <a href="[[prereg_url]]#amendment-1-details-fixed-before-m3b-was-scored-december-2026">amendment</a> that settled the details it left open before either method was scored. These two contrasts are exploratory, so their p-values are Holm-adjusted for testing two.</p>
+<figure>
+  <figcaption><b>Anchoring to premium moves coverage both ways</b><span>Share of actual outcomes inside each method's interval, on the same [[n_scored]] books. All three are built from the same bootstrap histories. The vertical line marks the share an honest interval promises.</span></figcaption>
+  <div data-chart="methods" data-methods="paid_cl_odp,paid_bf_odp,paid_cc_odp"></div>
+</figure>
+[[contrast_table]]
+<p class="chart-note">D is the mean, over books, of the chain-ladder bootstrap's interval score minus the method's, per unit of premium: positive means the method scored better. The confidence intervals resample insurer groups.</p>
+<p><b>Bornhuetter–Ferguson comes closest to its promise, but not on the typical book.</b></p>
+<ul>
+  <li>Its 95% intervals caught [[bf_cov95]] of outcomes and its 50% intervals [[bf_cov50]], the closest of any method here. At 95% that is [[bf_cov_diff]] points more than the chain-ladder bootstrap ([[bf_cov_diff_lo]] to [[bf_cov_diff_hi]]).</li>
+  <li>It has the lowest mean interval score, [[is_bf]] per unit of premium. The paired difference from the chain-ladder bootstrap is [[bf_d]], with a Holm-adjusted p-value of [[bf_p_holm]].</li>
+  <li>That average rests on a few books where chain-ladder missed badly and Bornhuetter–Ferguson did not. Without the [[n_top]] most influential, it is [[bf_d_without_top]]. On most books, [[bf_odp_share]], the chain-ladder bootstrap had the lower interval score. The score adds width and misses together, so it does not say which of the two decided each book.</li>
+  <li>By the pre-registered rule this is <b>mixed: the average and the typical book disagree</b>.</li>
+</ul>
+<p><b>Cape Cod scores better while covering less.</b></p>
+<ul>
+  <li>Its 95% intervals caught only [[cc_cov95]] of outcomes, [[cc_cov_diff]] points fewer than the chain-ladder bootstrap ([[cc_cov_diff_lo]] to [[cc_cov_diff_hi]]), and its 50% intervals [[cc_cov50]].</li>
+  <li>The interval score favours it all the same: [[cc_d]], Holm-adjusted p [[cc_p_holm]], better on [[cc_share]] of books ([[cc_share_lo]]–[[cc_share_hi]]).</li>
+  <li>The margin is thin. The adjusted p-value is just under 0.05, and without the [[n_top]] most influential books the average is [[cc_d_without_top]]. By the pre-registered rule it is <b>better</b>, and an independent second run of the random numbers gives the same wording.</li>
+</ul>
+<p><b>So part of the shortfall belongs to chain-ladder.</b> Anchoring the reserve to other insurers' loss ratios recovers most of the coverage that a different interval around chain-ladder could not. But no method here both keeps its promise and scores better on the typical book. The one that covers best scores worse than chain-ladder on most books, and the one that scores better than chain-ladder on most books covers [[cc_cov95]].</p>
+[[sql_methods]]
+<details class="more">
+  <summary>Sensitivity checks, point estimates and how the methods were checked</summary>
+  <ul>
+    <li><b>One loss ratio per line.</b> With a single a priori for all accident years, Bornhuetter–Ferguson tells the same story: D is [[bf_line_d]], it scored better on [[bf_line_share]] of books, and its 95% intervals caught [[bf_line_cov95]].</li>
+    <li><b>Cape Cod without decay.</b> Weighting every accident year equally, its 95% intervals caught [[cc1_cov95]] and D is [[cc1_d]], which includes zero, though it still scored better on [[cc1_share]] of books.</li>
+    <li><b>The typical book.</b> The median per-book difference is [[bf_median_d]] for Bornhuetter–Ferguson and [[cc_median_d]] for Cape Cod. Independent second runs of the random numbers give D of [[bf_d_rep2]] and [[cc_d_rep2]], differences of [[bf_mc_gap]] and [[cc_mc_gap]] from the first run.</li>
+    <li><b>The a priori's spread.</b> It is estimated per line from how far books' loss ratios sit from the median: from [[sigma_ppauto]] on the log scale in private passenger auto to [[sigma_othliab]] in other liability. Medical malpractice and product liability have fewer than ten other books, so they use the spread of all lines, [[sigma_pooled]].</li>
+    <li><b>Point estimates.</b> Without the bootstrap, Bornhuetter–Ferguson's median estimate was [[bf_point_err]] of the estimate against the outcome, running over on [[bf_point_over]] of books. Cape Cod's was [[cc_point_err]] ([[cc_point_over]]).</li>
+    <li><b>Correctness.</b> chainladder's own Bornhuetter–Ferguson and Cape Cod give the same point reserves on [[n_methods_golden]] books. The a priori and its spread are recomputed with pandas from the raw file. A Python reference written from the pre-registration matches every draw of every method on [[n_methods_draw_books]] books. The look-ahead test covers every input of both methods, and it failed when premium was read from a cell after [[valuation_year]] on purpose.</li>
+    <li><b>A stated limit.</b> For recent accident years, the a priori is close to the industry's own chain-ladder. A shock shared across insurers moves both together, so this asks about methods anchored to peers, not about independent information.</li>
+  </ul>
+</details>
+
+<h2 id="yardsticks"><span class="num">7</span>Two other yardsticks</h2>
+<p>Two more estimates answer different questions, so they are kept off the comparison above and scored against what each one predicts.</p>
+<h3 id="incurred">Chain-ladder on reported incurred losses</h3>
+<p>Insurers also report what they expect to pay on the claims they know about: paid so far plus case reserves, called <b>reported incurred</b>. The same chain-ladder and Mack SQL runs on it, and it is scored against reported incurred at the tenth year less reported incurred to date. Of the [[n_scored]] books, [[inc_n_est]] have positive reported incurred in every known cell; [[inc_nonpos]] of those have an estimated reserve of zero or less, which a lognormal cannot represent, leaving [[inc_n_scored]].</p>
+<ul>
+  <li>Its 95% intervals caught [[inc_cov95]] of outcomes and its 50% intervals [[inc_cov50]].</li>
+  <li>The misses fell mostly below: [[inc_below]] of outcomes were under the interval and [[inc_above]] above. On [[inc_ran_out]] books reported incurred did not increase after [[valuation_year]], an outcome a lognormal cannot cover at all.</li>
+  <li>A normal interval, which can go below zero and scores all [[inc_n_normal]] books, caught [[inc_normal_cov95]] and [[inc_normal_cov50]].</li>
+  <li>[[inc_neg_bulk]] of the [[inc_n_scored]] books report a negative bulk reserve in at least one known cell, so there their reported incurred exceeds their total incurred.</li>
+</ul>
+<figure>
+  <figcaption><b>The same U shape on reported incurred</b><span>Where each outcome landed in its predicted distribution, for the [[inc_n_scored]] books. Calibrated intervals would give about [[inc_pit_expected]] books per bar.</span></figcaption>
+  <div data-chart="pit" data-source="incurredPit"></div>
+</figure>
+<h3 id="carried">The reserve insurers actually carried</h3>
+<p>Each insurer booked its own reserve: incurred less paid at the end of [[valuation_year]]. It is a point with no interval, and it covers everything still to be paid, including after the tenth year, so it should run over a tenth-year outcome. It did on [[carried_over]] of books, by a median of [[carried_err]] of the carried reserve. How much of that is later payments and how much is margin, this data cannot separate. Chain-ladder ran over on [[cl_point_over]].</p>
+[[point_table]]
+<p class="chart-note">Median error is (estimate − outcome) / estimate, so a positive number means the estimate ran over. [[carried_nonpos]] books carried a reserve of zero or less and are left out of that median. The outcome is paid at the tenth year less paid to date for every row.</p>
+[[sql_point]]
+
+<h2 id="meaning"><span class="num">8</span>What it means</h2>
 <ul>
   <li><b>The intervals were too narrow, and the centre was only right on average.</b> A reserving team that relied on Mack intervals for capital or for a range in an actuarial opinion would have been overconfident here, most of all on the books with the narrowest intervals. Pooled, the median estimate was close; within a line, it could be several percent off in a consistent direction.</li>
   <li><b>A likely reason.</b> Mack's standard error measures noise around a <i>stable</i> development pattern. It has no term for the pattern itself shifting: changes in claims handling, settlement speed, legal environment or inflation move every accident year together. When a book's noise is small, a shared risk like that is a larger share of its true uncertainty, which is consistent with the narrowest quarter missing most. This backtest shows the pattern; it does not prove the cause.</li>
   <li><b>Not a new finding, and that is the point.</b> Meyers (2015) ran retrospective tests on the earlier edition of this database (accident years 1988 to 1997), the Mack model on incurred losses and a bootstrap model on paid losses, and found that neither model's predictive distributions matched the outcomes. This is a replication of that kind of test on the 1998 to 2007 edition, with paid losses and Mack's model, written in SQL.</li>
   <li><b>Not just the formula.</b> Swapping Mack's interval for the bootstrap, the other standard interval for chain-ladder, moved 95% coverage only from [[cov95]] to [[odp_cov95]]. By a score that also charges for width, the two cannot be told apart. Both intervals measure noise around the pattern chain-ladder fitted, so a pattern that shifts after [[valuation_year]] escapes both.</li>
-  <li><b>What I'd do in practice.</b> Treat either interval as a lower bound, widen it with a calendar-year or model-uncertainty margin calibrated on backtests like this one, and check the method on incurred losses and with premium-anchored methods such as Bornhuetter–Ferguson, which are next on the list.</li>
-  <li><b>Limits.</b> One valuation date, aggregated data, paid losses only, and a lognormal shape for the interval. The confidence intervals resample insurer groups, but a shock shared by a whole line, or by every book (all [[n_scored]] share 2008 to 2016, with a financial crisis in it), is not in them, so the real uncertainty is wider. The outcome is paid by the tenth year, not the true ultimate, for both estimate and actual. And the CAS kept only insurers whose data were complete through 2016 and agreed with later filings, so the sample is selected on survival. Insurers that failed or restated their reserves are missing, which probably flatters every method's coverage.</li>
+  <li><b>Partly the method.</b> Anchoring to other insurers' loss ratios (Bornhuetter–Ferguson) brought 95% coverage to [[bf_cov95]], but chain-ladder's intervals still scored better on most books. The book's own loss ratio (Cape Cod) scored better than chain-ladder on most books and covered only [[cc_cov95]]. Chain-ladder on reported incurred losses fell short too. No standard method tried here is both honest and sharp.</li>
+  <li><b>What I'd do in practice.</b> Treat a chain-ladder interval as a lower bound. Run Bornhuetter–Ferguson beside it, since where the two disagree is where chain-ladder's pattern is least to be trusted, and widen the range with a margin calibrated on backtests like this one.</li>
+  <li><b>Limits.</b> One valuation date, aggregated data, and a lognormal shape for Mack's interval. The confidence intervals resample insurer groups, but a shock shared by a whole line, or by every book (all [[n_scored]] share 2008 to 2016, with a financial crisis in it), is not in them, so the real uncertainty is wider. In the paid comparison the outcome is paid by the tenth year, not the true ultimate, for both estimate and actual; the reported-incurred benchmark uses reported incurred at the tenth year, and the carried reserve also covers payments after it. And the CAS kept only insurers whose data were complete through 2016 and agreed with later filings, so the sample is selected on survival. Insurers that failed or restated their reserves are missing, which probably flatters every method's coverage.</li>
 </ul>
 
-<h2 id="built"><span class="num">7</span>How it's built</h2>
-<p>Everything above comes from one dbt project on DuckDB. Data flows from the raw file to staging (typed, renamed, one row per cell), to intermediate models (quality rules, the estimation input, link ratios, development factors), to marts (reserves by accident year and by book, the backtest, and the summaries charted here). The Python around it only fetches the data, exports the marts to <code>results.json</code>, and writes this page.</p>
+<h2 id="built"><span class="num">9</span>How it's built</h2>
+<p>Everything above comes from one dbt project on DuckDB. Data flows from the raw file to staging (typed, renamed, one row per cell), to intermediate models (quality rules, the estimation input, link ratios, development factors, the bootstrap), to marts (reserves by accident year and by book, the a priori, every method's draws, the backtests, and the summaries charted here). Chain-ladder and Mack are written once, as dbt macros, and run on both paid and reported incurred losses. The Python around it only fetches the data, exports the marts to <code>results.json</code>, and writes this page.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
   <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
   <tbody>
     <tr><td>Mack (1993) reproduced</td><td>The paper's worked example, run through the production models, gives [[genins_ultimate]] and [[genins_se]].</td></tr>
     <tr><td>[[n_golden_books]] real books vs <code>chainladder</code></td><td>Partitioning, the valuation cut and the covariance terms are right on real data, not only on the textbook case.</td></tr>
-    <tr><td>No look-ahead</td><td>A dbt test fails if any cell after [[valuation_year]] reaches the estimation input. A second test rebuilds the warehouse four times, with every value after [[valuation_year]] scaled, negated, emptied or deleted. Every estimation model, including the bootstrap, must come out unchanged.</td></tr>
+    <tr><td>No look-ahead</td><td>A dbt test fails if any cell after [[valuation_year]] reaches the estimation input. A second test rebuilds the warehouse four times, with every value after [[valuation_year]] scaled, negated, emptied or deleted. Every estimation model, including the bootstrap and every input of Bornhuetter–Ferguson and Cape Cod, must come out unchanged.</td></tr>
     <tr><td>Bootstrap reproduced</td><td>An independent Python implementation matches the SQL draw for draw. On Taylor–Ashe the bootstrap's prediction error is within 8% of the analytic ODP value.</td></tr>
+    <tr><td>Other methods reproduced</td><td>chainladder's Bornhuetter–Ferguson and Cape Cod give the same point reserves on [[n_methods_golden]] books, and its Mack model the same reported-incurred reserves and standard errors. The a priori is recomputed with pandas, and a Python reference matches every Bornhuetter–Ferguson and Cape Cod draw on [[n_methods_draw_books]] books.</td></tr>
+    <tr><td>Decision rules</td><td>The pre-registered wording rules, the Holm adjustment and the bootstrap p-value have unit tests of their own.</td></tr>
     <tr><td>dbt unit tests</td><td>Development factors are volume-weighted, not a simple average of link ratios. The quality rules reject duplicated or missing cells, and the paid-decrease flag never counts a cell after [[valuation_year]].</td></tr>
     <tr><td>Clustered uncertainty</td><td>Coverage is reported with a confidence interval from resampling whole insurer groups, with a fixed seed, so it is reproducible.</td></tr>
     <tr><td>Statistical functions</td><td>The SQL normal CDF is within 2 × 10<sup>−7</sup> of a reference; the lognormal CDF matches SciPy.</td></tr>
@@ -189,9 +254,8 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   </tbody>
 </table></div>
 
-<h2 id="next"><span class="num">8</span>What's next</h2>
+<h2 id="next"><span class="num">10</span>What's next</h2>
 <ul>
-  <li><b>Other methods on the same backtest:</b> Bornhuetter–Ferguson and Cape Cod, which lean on premium as well as on the book's own history. Reported-incurred chain-ladder is scored separately, against the outcome it predicts. Each will be tested to see whether any keeps its promise, under the same pre-registration.</li>
   <li><b>Pricing marts</b> on real French motor policies, as a separate case: frequency and severity by rating factor, credibility, Lorenz curves and minimum-bias relativities in SQL.</li>
   <li><b>SQL patterns that need transaction-level data</b>, such as slowly changing dimensions, as-of joins, and gaps and islands, shown as worked examples on a small synthetic ledger and kept apart from the findings here.</li>
   <li><b>An in-browser SQL console</b> (DuckDB-WASM) to run every query on this page yourself.</li>
@@ -205,6 +269,12 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <dt>Triangle</dt><dd>Cumulative paid losses laid out by accident year and age. At any date only the upper-left half is known.</dd>
   <dt>Link ratio, development factor</dt><dd>How much cumulative paid grows from one age to the next. A development factor is the volume-weighted average of link ratios across accident years.</dd>
   <dt>Ultimate</dt><dd>The total that will eventually be paid for an accident year. Ultimate minus paid to date is the reserve. Here it is measured as paid by the tenth year of development, for both the estimate and the outcome.</dd>
+  <dt>Bornhuetter–Ferguson</dt><dd>A reserving method that sets each accident year's expected cost from premium and an a priori loss ratio, and uses the development pattern only to decide how much of it is still to come.</dd>
+  <dt>A priori loss ratio</dt><dd>The loss ratio assumed before looking at a book's own losses. Here, the median of other insurers' books in the same line and accident year.</dd>
+  <dt>Cape Cod</dt><dd>Bornhuetter–Ferguson with the book's own loss ratio, estimated from all its accident years, weighted towards nearby years.</dd>
+  <dt>Reported incurred</dt><dd>Paid losses plus the case reserves set on claims already reported. It excludes reserves for claims not yet reported.</dd>
+  <dt>Carried reserve</dt><dd>The reserve the insurer actually booked: total incurred less paid.</dd>
+  <dt>Interval score</dt><dd>A score for an interval that adds its width to a penalty for any outcome outside it. Lower is better, so it rewards intervals that are both honest and narrow.</dd>
   <dt>Mack standard error</dt><dd>Thomas Mack's (1993) distribution-free standard error for a chain-ladder reserve, combining process and parameter variance.</dd>
   <dt>Coefficient of variation</dt><dd>Standard error divided by the estimate: how wide the interval is relative to the reserve.</dd>
   <dt>PIT</dt><dd>Probability integral transform: the predicted probability that the reserve is at or below the actual outcome. Uniform between 0 and 1 when intervals are calibrated.</dd>

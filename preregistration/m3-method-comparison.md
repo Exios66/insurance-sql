@@ -378,3 +378,81 @@ against them.
   - That would flatter every method's coverage.
   - This is a hypothesis, stated as one; the data cannot test it.
 - **One valuation date and no shared shocks.** These limits carry over from M2.
+
+## Amendment 1: details fixed before M3b was scored (December 2026)
+
+The specification above leaves some implementation details open. They are fixed here,
+in a commit made before any M3b method (Bornhuetter–Ferguson, Cape Cod, reported-incurred
+chain-ladder or the carried reserve) was computed on the CAS books. None of them changes
+a rule above. The report lists this amendment.
+
+### Shared draws and random numbers
+
+- **Paired draws.** Bornhuetter–Ferguson and Cape Cod reuse CL-ODP's kept draws: for each
+  book, replicate and draw, the same pseudo-triangle, refitted factors and
+  pseudo-diagonals. Every contrast with CL-ODP is paired draw by draw, and both methods
+  inherit CL-ODP's replacement of degenerate draws.
+- **New streams.** They use the key layout and the gamma sampler above, with streams of
+  their own: `bf_apriori` (the a-priori z, Box–Muller from fields 0 and 1 of index 0),
+  `bf_gamma_pos`, `bf_gamma_neg`, `cc_gamma_pos` and `cc_gamma_neg`. Each sensitivity
+  reuses its method's streams, so it differs from the method only in the rule it changes.
+- **Replicates.** Replicate 1 is scored. Replicate 2 repeats E1 and E2 with independent
+  random numbers, and the report gives |D₁ − D₂| for each, as for the primary contrast.
+
+### Bornhuetter–Ferguson
+
+- **Premium.** Pᵢ is the net earned premium of accident year i, read from its lag-1
+  cell, which is known for every accident year.
+- **Other books.** The a priori for a book and accident year is the DuckDB `median`
+  (the mean of the middle two for an even count) of Ûⱼᵢ / Pⱼᵢ over the line's other books
+  that pass every quality rule. Û is the paid chain-ladder ultimate.
+- **σ.** For each line and accident year, each quality book's deviation is
+  ln(Û/P) minus the median ln(Û/P) of that line and accident year, over all of the
+  line's quality books. σ for the line is 1.4826 × the median absolute deviation, pooled
+  over its accident years. The pooled σ does the same over every line. A book whose line
+  has fewer than 10 other quality books uses the pooled σ.
+- **Process variance.** The expected future increment of accident year i at each
+  future step k → k + 1 is Uᵢ·(1/CDF*ₖ₊₁ − 1/CDF*ₖ), where Uᵢ = Pᵢ·ELR*ᵢ and CDF* runs
+  to lag 10 (1 at lag 10). Positive and negative increments are aggregated into the two
+  gammas exactly as for CL-ODP, with the book's CL-ODP φ.
+- **Line loss ratio sensitivity.** The a priori is the median, over the line's other
+  quality books, of each book's all-years ratio ΣᵢÛᵢ / ΣᵢPᵢ, the same for every
+  accident year, with the same σ.
+
+### Cape Cod
+
+- Cⱼ is accident year j's paid to date (in a draw, its pseudo-diagonal), and CDFⱼ its
+  factor to lag 10 (in a draw, the refitted one; 1 for the oldest accident year).
+- The reserve is Σᵢ Pᵢ·ELRᵢ·(1 − 1/CDFᵢ). Process variance is added as for
+  Bornhuetter–Ferguson, with Uᵢ = Pᵢ·ELRᵢ.
+
+### Point estimates
+
+Each method's point reserve on the original data (no bootstrap) is reported beside its
+interval: Bornhuetter–Ferguson with no a-priori uncertainty, and Cape Cod with the
+loss ratio from the original data. Point errors use the same definition as M1/M2,
+(estimate − actual) / estimate.
+
+### Holm adjustment
+
+With the two raw p-values ordered p₍₁₎ ≤ p₍₂₎, the adjusted values are 2p₍₁₎ and
+max(2p₍₁₎, p₍₂₎), each capped at 1.
+
+### Reported-incurred chain-ladder
+
+- **Books.** Scored books (of the 332) whose reported incurred is positive in every
+  known cell, whose reported incurred is known at lag 10 for every accident year, and
+  whose estimated incurred reserve and Mack standard error are positive. The last rule
+  is the one the paid backtest applies, because a lognormal needs a positive mean.
+- **Interval and scores.** The lognormal interval of M1/M2. Coverage, the shares above
+  and below, PIT deciles and the interval score per unit of premium are reported. They
+  are not compared with any paid method.
+- **Sensitivity.** A normal interval on every book that passes the first two rules,
+  including those with a reserve of zero or less, which the lognormal cannot score.
+
+### Carried reserve
+
+- Per book, Σᵢ (IncurredLosses − CumPaidLoss) over each accident year's 2007 cell.
+- On the scored books it is reported beside paid chain-ladder: the median error as a
+  share of each method's estimate, the share of books where the estimate ran over, and
+  the median error per unit of premium. It is a point estimate and has no interval.
