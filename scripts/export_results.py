@@ -386,6 +386,102 @@ def incurred_scoreboard(con) -> dict:
     }
 
 
+GLM_TOLERANCE = 1e-9  # relative; the SQL fit must equal statsmodels' to within this
+LORENZ_PLANS = ("minimum_bias", "one_way:bonus_malus")
+
+
+def _glm_check(con) -> float:
+    """Refit chapter 6 with statsmodels on the warehouse's own rating cells and return
+    the largest relative difference from the SQL relativities. (tests/test_pricing.py
+    does the same from the raw file, with no SQL in the path.) Only a bound goes into
+    results.json: the difference itself is rounding noise that varies run to run."""
+    import numpy as np
+    import pandas as pd
+    import statsmodels.api as sm
+
+    factors = ["area", "bonus_malus", "driver_age", "fuel", "vehicle_age", "vehicle_brand", "vehicle_power"]
+    cells = con.sql(f"select {', '.join(factors)}, exposure, claim_count from int_pricing__rating_cells").df()
+    sql = {(f, lvl): (rel, base) for f, lvl, rel, base in con.sql(
+        "select factor, level, relativity, base_level from fct_pricing__relativities").fetchall()}
+    base = {f: b for (f, _), (_, b) in sql.items()}
+    dummies = [
+        pd.get_dummies(pd.Categorical(cells[f], categories=[base[f]] + sorted(set(cells[f]) - {base[f]})),
+                       prefix=f, prefix_sep="=", drop_first=True, dtype=float)
+        for f in factors
+    ]
+    fit = sm.GLM(cells["claim_count"], sm.add_constant(pd.concat(dummies, axis=1)),
+                 family=sm.families.Poisson(), offset=np.log(cells["exposure"])).fit(tol=1e-12, maxiter=100)
+    return max(
+        abs(rel / (1.0 if lvl == base[f] else float(np.exp(fit.params[f"{f}={lvl}"]))) - 1)
+        for (f, lvl), (rel, _) in sql.items()
+    )
+
+
+def pricing(con) -> dict:
+    """M4, the French motor pricing case (chapters 3-6). Separate data, separate case."""
+    glm_difference = _glm_check(con)
+    if glm_difference >= GLM_TOLERANCE:
+        raise SystemExit(f"minimum-bias relativities differ from statsmodels by {glm_difference:.2e}")
+    credibility = rows(con, """
+        select region, policies, exposure, claims, own_frequency, credibility, credibility_frequency
+        from mart_pricing__region_credibility order by exposure""")
+    parameters = rows(con, """
+        select any_value(s2) as s2, any_value(tau2) as tau2, any_value(k) as k,
+               any_value(collective_frequency) as collective_frequency, count(*) as regions
+        from mart_pricing__region_credibility""")[0]
+    lorenz = {
+        plan: [[round(x, 4), round(y, 4)] for x, y in con.sql(
+            f"select x, y from mart_pricing__lorenz where plan = '{plan}' order by x, y").fetchall()]
+        for plan in LORENZ_PLANS
+    }
+    return {
+        "ingest": rows(con, "select * from mart_pricing__ingest_checks")[0],
+        "claim_amounts": rows(con, """
+            select count(*) as amounts,
+                   avg(claim_amount) as mean,
+                   median(claim_amount) as median,
+                   count(*) filter (where claim_amount >= 100000) as large_claims,
+                   sum(claim_amount) filter (where claim_amount >= 100000) / sum(claim_amount)
+                       as large_claim_share,
+                   count(*) filter (where claim_amount in (select claim_amount from (
+                       select claim_amount, count(*) as n from stg_fremtpl__claim_amounts
+                       group by claim_amount order by n desc, claim_amount limit 3)))
+                       as top_three_amount_claims
+            from stg_fremtpl__claim_amounts""")[0],
+        "top_claim_amounts": rows(con, """
+            select claim_amount, count(*) as claims from stg_fremtpl__claim_amounts
+            group by claim_amount order by claims desc, claim_amount limit 3"""),
+        "one_way": rows(con, """
+            select factor, level, level_order, policies, exposure, exposure_share, claims,
+                   frequency, frequency_index, claim_amounts, mean_severity, median_severity,
+                   large_claim_share
+            from mart_pricing__one_way order by factor, level_order"""),
+        "relativities": rows(con, """
+            select factor, level, level_order, is_base, exposure, claims, frequency,
+                   one_way_relativity, relativity
+            from fct_pricing__relativities order by factor, level_order"""),
+        # why young drivers' one-way relativity shrinks once bonus-malus is in the model
+        "high_bonus_malus_share": rows(con, """
+            select avg((bonus_malus in ('81–100', '101+'))::int) filter (where driver_age = '18–20')
+                       as drivers_18_20,
+                   avg((bonus_malus in ('81–100', '101+'))::int) as all_policies
+            from int_pricing__policies""")[0],
+        "base_frequency": rows(con, "select any_value(base_frequency) as f from fct_pricing__relativities")[0]["f"],
+        "n_rating_cells": rows(con, "select count(*) as n from int_pricing__rating_cells")[0]["n"],
+        "bailey_sweeps": rows(con, "select any_value(sweeps) as s from fct_pricing__relativities")[0]["s"],
+        "glm_relative_difference_below": GLM_TOLERANCE,
+        "gini": rows(con, """
+            select plan, factor, policies, exposure, claims, predicted_claims, poisson_deviance,
+                   gini, distinct_predictions
+            from mart_pricing__gini order by gini desc, plan"""),
+        "lorenz": lorenz,
+        "credibility": {**parameters, "regions_by_exposure": credibility,
+                        "holdout_check": rows(con, """
+                            select predictor, regions, holdout_claims, predicted_claims, poisson_deviance
+                            from mart_pricing__credibility_check order by poisson_deviance""")},
+    }
+
+
 def dbt_test_counts() -> dict:
     """Count the tests defined in the dbt project, from the manifest of the last build."""
     manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
@@ -439,6 +535,7 @@ def build_results(con) -> dict:
                    share_over, median_error_pct_of_premium
             from mart_benchmark__point_estimates order by method, is_total, lob"""),
         "incurred_scoreboard": incurred_scoreboard(con),
+        "pricing": pricing(con),
         "dbt_tests": dbt_test_counts(),
     }
 

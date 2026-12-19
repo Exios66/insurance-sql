@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, pricing: French motor insurance priced in SQL</title>
+<meta name="description" content="A second, separate case: [[policies]] real French motor policies priced in SQL. Minimum-bias relativities equal a Poisson GLM's, and the seven-factor plan ranks hold-out risk with a Gini of [[gini_mb]].">
+<meta name="author" content="[[author]]">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger, pricing: French motor insurance priced in SQL">
+<meta property="og:description" content="Frequency and severity by rating factor, credibility, minimum-bias relativities and a Gini index, all in SQL, on [[policies]] real French motor policies.">
+<meta property="og:url" content="[[pages_url]]pricing.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#question">Question</a><a href="#data">Data</a><a href="#frequency">Frequency</a><a href="#credibility">Credibility</a><a href="#relativities">Relativities</a><a href="#ranking">Ranking</a><a href="#built">How it's built</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+<p class="kicker">Loss Ledger · second case</p>
+<h1>Pricing French motor insurance, in SQL</h1>
+<p class="lede">[[policies]] real French motor liability policies, observed for [[exposure]] car-years with [[claims]] claims. With SQL alone I measured claim frequency and severity by rating factor, decided how far to trust small regions, fitted multiplicative rates by Bailey's minimum-bias method, and scored how well the resulting plan ranks policies it never saw.</p>
+<p class="byline">By <b>[[author]]</b>, from the freMTPL2 data in the CASdatasets collection. <a href="#reproduce">Reproduce every number</a> with one command.</p>
+<p class="actions">
+  <a class="btn" href="[[repo]]/tree/main/dbt/models/marts/pricing">Browse the pricing SQL</a>
+  <a href="index.html">The reserving case</a>
+  <a href="#ranking">Go to the ranking</a>
+  <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="statement">
+<table class="ledger">
+  <caption><b>How well each rating plan ranks risk</b> on [[n_holdout]] hold-out policies that no model saw ([[holdout_claims]] claims). Gini index: 0 means no ranking at all</caption>
+  <thead><tr><td></td><th scope="col">Gini</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">All seven factors<small>minimum-bias relativities</small></th><td>[[gini_mb]]</td></tr>
+    <tr><th scope="row">Bonus-malus alone<small>the strongest single factor</small></th><td>[[gini_bm]]</td></tr>
+    <tr><th scope="row">Flat rate<small>a control: one price for all</small></th><td>[[gini_flat]]</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="statement-note">The seven factors together rank risk better than the best of them alone: a Gini of <b>[[gini_mb]]</b> against [[gini_bm]]. The relativities behind them are fitted by a recursive SQL query and equal a statsmodels Poisson GLM's to within a relative [[glm_tol]], because Bailey's balance equations are the GLM's own.</p>
+<div class="callout"><p><b>A separate case, on separate data.</b> These are policies of one French insurer, published for research, with nothing in common with the US Schedule P data of the <a href="index.html">reserving case</a>. No pricing model reads the reserving data, and a test checks that. The data are real; they have known errors, counted below rather than hidden.</p></div>
+</section>
+
+<h2 id="question"><span class="num">1</span>The question</h2>
+<p>A <b>rating plan</b> prices each policy from a few facts about it, its <b>rating factors</b>: the driver's age, the car, where it is kept, and the driver's claims record. For motor liability, the usual plan predicts claim <b>frequency</b> (claims per year of cover) and <b>severity</b> (cost per claim), and sets a base rate multiplied by one <b>relativity</b> per factor.</p>
+<p>This page answers four questions, each with one SQL model. What do frequency and severity look like, factor by factor? How far should a small region trust its own experience? What relativities do the factors earn when they are fitted together? And does the resulting plan rank risk well? Every model is fitted on four policies in five, chosen by a hash of the policy number, and the ranking is scored on the fifth, which no model sees.</p>
+
+<h2 id="data"><span class="num">2</span>The data</h2>
+<p><b>freMTPL2</b> is a French motor third-party liability portfolio from the CASdatasets collection (Dutang and Charpentier), downloaded from OpenML and pinned by SHA-256. One file has [[policies]] policies, each with its exposure (years of cover, mostly within one year), claim count and rating factors. The other has [[claim_amounts]] claim amounts. The row counts match the dataset's documentation; a dbt test fails the build if they ever do not.</p>
+<p>As published, the two files disagree with themselves in four known ways. Each is counted in a model (<code>mart_pricing__ingest_checks</code>) and handled in plain sight:</p>
+<ul>
+  <li><b>[[n_exposure_capped]]</b> policies have more than one year of exposure. They are capped at one year.</li>
+  <li><b>[[n_count_capped]]</b> policies have more than four claims, up to [[max_count]]. They are capped at four, following Noll, Salzmann and Wüthrich's (2018) case study of the same data.</li>
+  <li><b>[[n_no_amounts]]</b> policies with claims have no claim amount at all, so frequency uses claim counts and severity uses only the amounts that match a policy.</li>
+  <li><b>[[n_orphans]]</b> claim amounts belong to no policy in the frequency file. They count in no model.</li>
+</ul>
+<p>Numeric factors are banded by a range join to a small table of bands, so the bands are data a reader can check, not <code>CASE</code> expressions buried in a query; a test checks that every policy lands in exactly one band of each factor. The bands were chosen by hand from how exposure is spread, before any model was fitted, and were not tuned on the hold-out. Region is kept apart for the credibility question. Population density is left out because area is already a density band.</p>
+
+<h2 id="frequency"><span class="num">3</span>Frequency and severity by factor</h2>
+<p>One <code>GROUPING SETS</code> query gives every factor's levels and the all-policy total in a single pass, with <code>grouping()</code> naming the factor each row belongs to. Across all policies, frequency is [[overall_freq]] claims per car-year. By driver age:</p>
+[[driver_table]]
+<p>Frequency is easy to read: drivers aged 18 to 20 claim [[young_freq]] times per car-year, [[young_ratio]] the rate of drivers aged 41 to 50. Severity is not. The median claim barely moves between age bands, but the mean swings, because a handful of large claims carry much of the cost: the [[n_large]] claims of 100,000 or more are [[large_share]] of the total amount, and for the youngest drivers [[young_large_share]]. At the other end, three exact amounts ([[top_amounts]]) make up [[top3_share]] of all claims, which looks more like a fixed settlement scale than an assessed cost; the data do not say. A severity model would need a large-loss treatment first, so the rest of this case prices frequency.</p>
+[[sql_one_way]]
+
+<h2 id="credibility"><span class="num">4</span>How much should a small region trust its own experience?</h2>
+<p>Regions differ in size by a factor of [[region_ratio]]: the smallest has [[small_exposure]] car-years in training, the largest [[large_exposure]]. A small region's frequency is noisy, so pricing it on its own experience overreacts, and ignoring that experience misses real differences. <b>Bühlmann–Straub credibility</b> settles the weight from the data: it compares how much frequencies vary between regions with how much they vary within one, and gives each region the weight <i>Z</i> = <i>w</i> / (<i>w</i> + <i>k</i>) on its own experience, where <i>w</i> is its exposure.</p>
+<p>Both variance components are computed in SQL. Here <i>k</i> = [[k]] car-years, so a region needs that much exposure to earn half weight. The smallest region gets Z = [[small_z]] and the largest [[large_z]].</p>
+<figure>
+  <figcaption><b>Small regions are pulled towards the whole portfolio</b><span>Each region's training frequency on its own (ring) and its credibility estimate (dot), smallest region first, with exposure in car-years (on wider screens) and Z beside its name. The vertical line is the collective frequency. Hover a row for the numbers.</span></figcaption>
+  <div data-chart="credibility"></div>
+</figure>
+<p><b>Did it help?</b> Each region's hold-out claims were predicted from its hold-out exposure at three training frequencies, and scored by Poisson deviance (lower is better). The credibility estimate scored [[dev_cred]], against [[dev_own]] for each region's own frequency and [[dev_coll]] for one frequency for all. It beat both, but only narrowly against the regions' own experience: [[n_high_z]] of the [[n_regions]] regions have a Z of 0.75 or more, so there is little to shrink.</p>
+[[sql_credibility]]
+
+<h2 id="relativities"><span class="num">5</span>Relativities without a GLM library</h2>
+<p>A multiplicative plan needs one relativity per level of each factor, fitted together, so that each factor is credited only with what the others do not explain. Bailey's <b>minimum-bias</b> method (1963) asks that, for every level of every factor, the claims the plan predicts equal the claims observed. Solving that for one factor with the others held fixed gives a closed-form update. The query repeats it, one factor per step, as a <b>recursive CTE</b>: [[sweeps]] sweeps over the seven factors, on the [[n_cells]] rating cells of the training sample.</p>
+<p>Those balance equations are exactly the score equations of a Poisson GLM with a log link (Mildenhall 1999), so the fixed point is the GLM's maximum-likelihood fit. A test refits the plan with statsmodels from the raw file, with no SQL in the path. Every relativity agrees within a relative [[glm_tol]], far inside the 0.5% the milestone asked for.</p>
+<figure class="feature">
+  <figcaption><b>One factor at a time overstates</b><span>Relativity to each factor's base level (marked *, the level with the most exposure), on a log scale. Ring: the level's own frequency against the base level's. Dot: the minimum-bias relativity, with the other six factors held fixed. Hover a row for the numbers.</span></figcaption>
+  <div data-chart="relativities"></div>
+</figure>
+<p>The gap between ring and dot is what a one-way table gets wrong. Drivers aged 18 to 20 claim [[young_ow]] times the base rate on their own, but only [[young_mb]] with the other factors fitted: [[young_malus]] of them are rated 81 or above on bonus-malus, against [[all_malus]] of all policies, and the bonus-malus factor takes over most of their excess. Brand B12 falls from [[b12_ow]] to [[b12_mb]] the same way. Bonus-malus itself moves the other way: its worst band goes from [[bm_ow]] to [[bm_mb]] with the other factors fitted.</p>
+[[sql_relativities]]
+
+<h2 id="ranking"><span class="num">6</span>How well does the plan rank risk?</h2>
+<p>A price should put risks in the right order. The <b>ordered Lorenz curve</b> (Frees, Meyers and Cummings 2011) sorts hold-out policies from the lowest predicted frequency to the highest and plots the share of claims against the share of car-years. A plan that ranks well keeps claims low for its cheapest policies, bowing the curve below the diagonal; the <b>Gini index</b> is twice the area between them. Policies with the same predicted frequency cannot be told apart by the plan, so they enter the curve as one step, never in an arbitrary order. The flat plan, one price for all, scores exactly 0, which checks that rule.</p>
+<figure>
+  <figcaption><b>Seven factors rank better than the best one</b><span>Ordered Lorenz curves on the [[n_holdout]] hold-out policies. The diagonal is a plan that cannot rank. Hover, or focus the chart and use the arrow keys, to read both curves.</span></figcaption>
+  <div data-chart="lorenz"></div>
+</figure>
+[[gini_table]]
+<p>Every single factor ranks some risk, bonus-malus most, but the seven together reach [[gini_mb]], and they also have the lowest Poisson deviance. All plans predicted slightly more hold-out claims than happened ([[pred_mb]] for the full plan against [[holdout_claims]]), because the hold-out happened to claim a little less often than the training policies.</p>
+[[sql_gini]]
+
+<h2 id="built"><span class="num">7</span>How it's built</h2>
+<p>The pricing models sit in the same dbt project as the reserving case, in their own folders: staging reads the two files, intermediate models band, cap and split the policies, and marts answer the four questions. Python fetches the data, exports the marts to <code>results.json</code> and writes this page.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
+  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <tbody>
+    <tr><td>Relativities vs statsmodels</td><td>A Poisson GLM, fitted from the raw file with pandas and statsmodels, gives every relativity and the base rate within a relative 10<sup>−8</sup>. Cut the iteration to one sweep and the test fails.</td></tr>
+    <tr><td>Gini by hand</td><td>A dbt unit test feeds ten hand-made policies, two of them tied, to the Gini model and expects the value worked out on paper (5/11). Splitting tied policies into separate steps makes it fail.</td></tr>
+    <tr><td>Gini vs numpy</td><td>The full plan's hold-out Gini, recomputed in numpy from the statsmodels fit, matches the SQL.</td></tr>
+    <tr><td>Credibility vs pandas</td><td>Both variance components, every Z and every credibility estimate, recomputed in pandas.</td></tr>
+    <tr><td>The split</td><td>The hold-out is a hash of the policy number; Python reproduces it policy for policy.</td></tr>
+    <tr><td>Data counts</td><td>Row counts match the documentation, every policy lands in one band per factor, and every count in the data section is recomputed from the raw files.</td></tr>
+    <tr><td>A separate case</td><td>From dbt's lineage: no pricing model depends on the reserving data, and no reserving model on pricing.</td></tr>
+    <tr><td>Pinned data</td><td>The files must match SHA-256 <code>[[freq_sha_short]]…</code> and <code>[[sev_sha_short]]…</code>, or nothing runs.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="limits"><span class="num">8</span>Limits</h2>
+<ul>
+  <li><b>One portfolio, one period.</b> The policies come from one insurer, mostly within one year, so the hold-out is a random fifth of the same period, not a later year. It checks that the plan generalises to new policies, not that it survives a change over time.</li>
+  <li><b>Frequency only.</b> Severity is described, not modelled: a few very large claims dominate it, and [[n_no_amounts]] policies with claims have no amount.</li>
+  <li><b>Hand-chosen bands.</b> The bands come from the spread of exposure, chosen before fitting. Finer bands or smooth effects could rank better; the point here is the SQL, checked against a GLM, not the best possible plan.</li>
+  <li><b>Region by credibility, not in the plan.</b> Region is used for the credibility question and left out of the seven-factor plan, so the two are not combined.</li>
+</ul>
+
+<h2 id="glossary" class="appendix">Glossary</h2>
+<dl class="glossary">
+  <dt>Exposure, car-year</dt><dd>How long a policy was in force, in years. One car insured for a full year is one car-year.</dd>
+  <dt>Frequency</dt><dd>Claims per car-year.</dd>
+  <dt>Severity</dt><dd>The average cost of a claim.</dd>
+  <dt>Rating factor</dt><dd>A fact about a policy that the price depends on, such as driver age or vehicle power.</dd>
+  <dt>Bonus-malus</dt><dd>The French no-claims scale: 100 for a new driver, falling towards 50 (the largest bonus) with claim-free years and rising after claims.</dd>
+  <dt>Relativity</dt><dd>The factor by which a level's price is multiplied, relative to the factor's base level.</dd>
+  <dt>One-way</dt><dd>A relativity from one factor alone: the level's frequency over the base level's, ignoring every other factor.</dd>
+  <dt>Minimum bias</dt><dd>Bailey's iteration for multiplicative relativities: adjust each factor until, for every level, predicted claims equal observed claims.</dd>
+  <dt>Poisson GLM</dt><dd>A generalised linear model for counts with a log link. With categorical factors and exposure as an offset, it gives the same relativities as minimum bias.</dd>
+  <dt>Credibility, Z</dt><dd>The weight a group's own experience gets, against the experience of the whole portfolio.</dd>
+  <dt>Hold-out</dt><dd>Policies kept out of every fit and used only to score the plans.</dd>
+  <dt>Poisson deviance</dt><dd>How far predicted claim counts are from actual ones, under a Poisson model. Lower is better.</dd>
+  <dt>Ordered Lorenz curve</dt><dd>Share of claims against share of exposure, with policies sorted from the lowest predicted frequency.</dd>
+  <dt>Gini index</dt><dd>Twice the area between the ordered Lorenz curve and the diagonal. 0 means the plan cannot rank risk; higher is better.</dd>
+</dl>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>Every number on this page comes from the same command as the reserving case. It downloads both files and checks their hashes, builds and tests the warehouse, and runs the golden tests.</p>
+<pre class="repro"><code>git clone [[repo]]
+cd insurance-sql
+uv sync
+make all       # data, warehouse, tests
+make report    # rebuilds both pages from results/results.json</code></pre>
+<p class="chart-note">The policy file's SHA-256 starts <code>[[freq_sha_short]]</code> and the claim file's <code>[[sev_sha_short]]</code>. Amounts are in euros, as published.</p>
+</main>
+<footer>
+  <p class="foot-author"><b>[[author]]</b></p>
+  <p class="foot-links"><a href="[[portfolio_url]]">Portfolio</a><a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="[[repo]]">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Data: freMTPL2freq and freMTPL2sev from C. Dutang and A. Charpentier, <i>CASdatasets: Insurance datasets</i> (R package), via OpenML datasets 41214 and 41215. Methods: R. A. Bailey, "Insurance rates with minimum bias," <i>Proceedings of the Casualty Actuarial Society</i> 50, 1963; S. J. Mildenhall, "A systematic relationship between minimum bias and generalized linear models," <i>PCAS</i> 86, 1999; H. Bühlmann and A. Gisler, <i>A Course in Credibility Theory and its Applications</i>, Springer, 2005; E. W. Frees, G. Meyers and A. D. Cummings, "Summarizing insurance scores using a Gini index," <i>JASA</i> 106, 2011; A. Noll, R. Salzmann and M. V. Wüthrich, "Case study: French motor third-party liability claims," 2018. Every number on this page is generated by the pipeline in the repository.</p>
+</footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
+</body>
+</html>

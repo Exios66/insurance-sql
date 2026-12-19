@@ -1,4 +1,5 @@
-"""Build the published report, docs/index.html, from the pipeline's outputs.
+"""Build the published report, docs/index.html (the reserving case) and docs/pricing.html
+(the pricing case), from the pipeline's outputs.
 
 Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
 (shown verbatim, before dbt fills in ref() and var()). Output: one HTML page with its CSS,
@@ -22,6 +23,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "report"
 RESULTS = ROOT / "results"
 OUT = ROOT / "docs" / "index.html"
+PRICING_OUT = ROOT / "docs" / "pricing.html"
 FONTS = ASSETS / "fonts"
 MODELS = ROOT / "dbt" / "models"
 MACROS = ROOT / "dbt" / "macros"
@@ -86,6 +88,12 @@ def macro_source(rel: str, name: str) -> str:
     return m.group(0)
 
 
+MACRO_CALLERS = {
+    "chain_ladder.sql": "paid and reported-incurred models call it",
+    "lorenz.sql": "the Gini and the Lorenz chart both call it",
+}
+
+
 def sql_block(title: str, note: str, files: list[str]) -> str:
     """SQL shown verbatim. A file is a model path under dbt/models, or
     "macros/<file>#<macro>" for one macro of a file under dbt/macros."""
@@ -96,7 +104,7 @@ def sql_block(title: str, note: str, files: list[str]) -> str:
             file, name = rel.removeprefix("macros/").split("#")
             code = macro_source(file, name)
             parts.append(f'<p class="sql-note"><a href="{REPO}/blob/main/dbt/macros/{file}"><code>{name}</code></a>, '
-                         f'a macro in <code>{file}</code>, as written: paid and reported-incurred models call it, and dbt '
+                         f'a macro in <code>{file}</code>, as written: {MACRO_CALLERS[file]}, and dbt '
                          'fills in its arguments before DuckDB runs it</p>')
         else:
             code = (MODELS / rel).read_text().rstrip()
@@ -513,6 +521,169 @@ def payload(res: dict, books: list[dict]) -> dict:
         "valuationYear": res["valuation_year"],
     }
 
+# ---------- the pricing case (pricing.html) ----------
+FACTOR_ORDER = ["bonus_malus", "driver_age", "vehicle_age", "area", "vehicle_brand", "vehicle_power", "fuel"]
+FACTOR_LABELS = {
+    "area": "Area (A rural to F urban)", "vehicle_power": "Vehicle power", "vehicle_age": "Vehicle age",
+    "driver_age": "Driver age", "bonus_malus": "Bonus-malus level", "vehicle_brand": "Vehicle brand",
+    "fuel": "Fuel", "region": "Region",
+}
+PLAN_LABELS = {"minimum_bias": "All seven factors (minimum bias)", "flat": "Flat rate (control)",
+               **{f"one_way:{f}": f"{label} alone" for f, label in FACTOR_LABELS.items()}}
+
+
+SCROLL_HINT = '<p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p>'
+
+
+def times(v: float, d: int = 2) -> str:
+    return f"×{v:.{d}f}"
+
+
+def pricing_context(res: dict) -> dict:
+    p = res["pricing"]
+    ing, amounts = p["ingest"], p["claim_amounts"]
+    gini = {g["plan"]: g for g in p["gini"]}
+    mb, bm, flat = gini["minimum_bias"], gini["one_way:bonus_malus"], gini["flat"]
+    one_way = {(r["factor"], r["level"]): r for r in p["one_way"]}
+    rel = {(r["factor"], r["level"]): r for r in p["relativities"]}
+    cred = p["credibility"]
+    regions = cred["regions_by_exposure"]
+    small, large = regions[0], regions[-1]
+    check_rows = {r["predictor"]: r for r in cred["holdout_check"]}
+    young = one_way[("driver_age", "18–20")]
+    forties = one_way[("driver_age", "41–50")]
+    worst_bm = rel[("bonus_malus", "101+")]
+    best_one_way = max((g for g in p["gini"] if g["factor"]), key=lambda g: g["gini"])
+
+    # narrative guards: the page's sentences must stay true
+    check(mb["gini"] > bm["gini"] and best_one_way["plan"] == "one_way:bonus_malus",
+          "the seven factors rank better than the best single factor, which is bonus-malus")
+    check(flat["gini"] == 0, "the flat plan scores exactly 0")
+    check(min(gini.values(), key=lambda g: g["poisson_deviance"])["plan"] == "minimum_bias",
+          "the seven-factor plan has the lowest Poisson deviance")
+    check(all(g["predicted_claims"] > g["claims"] for g in p["gini"]),
+          "all plans predicted more hold-out claims than happened")
+    check(check_rows["credibility"]["poisson_deviance"] < check_rows["own_region"]["poisson_deviance"]
+          < check_rows["collective"]["poisson_deviance"],
+          "credibility beat the regions' own frequency, which beat one frequency for all")
+    check(check_rows["own_region"]["poisson_deviance"] - check_rows["credibility"]["poisson_deviance"]
+          < 0.2 * check_rows["own_region"]["poisson_deviance"], "credibility beat the regions' own only narrowly")
+    check(young["frequency"] > 2 * forties["frequency"], "young drivers claim more than twice as often")
+    check(rel[("driver_age", "18–20")]["one_way_relativity"] > 1.5 * rel[("driver_age", "18–20")]["relativity"],
+          "one-way overstates young drivers")
+    check(rel[("vehicle_brand", "B12")]["one_way_relativity"] > rel[("vehicle_brand", "B12")]["relativity"],
+          "brand B12 falls once the other factors are fitted")
+    check(worst_bm["relativity"] > worst_bm["one_way_relativity"], "bonus-malus's worst band grows")
+    check(young["large_claim_share"] > 0.5, "most of the youngest drivers' claim amount is in large claims")
+    medians = [one_way[("driver_age", lvl)]["median_severity"] for lvl in
+               [r["level"] for r in p["relativities"] if r["factor"] == "driver_age"]]
+    check(max(medians) / min(medians) < 1.1, "the median claim barely moves between driver-age bands")
+
+    def driver_row(r):
+        return (f'<tr><td>{r["level"]}</td><td>{thousands(r["exposure"])}</td><td>{thousands(r["claims"])}</td>'
+                f'<td>{r["frequency"]:.3f}</td><td>{thousands(r["claim_amounts"])}</td>'
+                f'<td>{thousands(r["mean_severity"])}</td><td>{thousands(r["median_severity"])}</td>'
+                f'<td>{pct(r["large_claim_share"])}</td></tr>')
+    ages = sorted((r for r in p["one_way"] if r["factor"] == "driver_age"), key=lambda r: r["level_order"])
+    driver_table = (
+        '<p class="table-title">Frequency and severity by driver age, all policies. Severity in euros, over the '
+        'claim amounts that match a policy</p>' + SCROLL_HINT +
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Frequency and severity by driver age">'
+        '<table class="metrics">'
+        '<thead><tr><th>Driver age</th><th>Car-years</th><th>Claims</th><th>Frequency</th><th>Claim amounts</th>'
+        '<th>Mean</th><th>Median</th><th>Share of amount in claims ≥ 100,000</th></tr></thead><tbody>'
+        + "".join(driver_row(r) for r in ages) + "</tbody></table></div>")
+    gini_rows = "".join(
+        f'<tr><td>{PLAN_LABELS[g["plan"]]}</td><td>{g["gini"]:.3f}</td><td>{thousands(g["poisson_deviance"])}</td>'
+        f'<td>{thousands(g["predicted_claims"])}</td></tr>' for g in p["gini"])
+    gini_table = (
+        f'<p class="table-title">Every plan on the hold-out: {thousands(mb["policies"])} policies, '
+        f'{thousands(mb["claims"])} claims. Each one-factor plan prices with that factor\'s training frequencies</p>'
+        + SCROLL_HINT +
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Every plan on the hold-out">'
+        '<table class="metrics">'
+        '<thead><tr><th>Plan</th><th>Gini</th><th>Poisson deviance</th><th>Claims predicted</th></tr></thead><tbody>'
+        + gini_rows + "</tbody></table></div>")
+    top = p["top_claim_amounts"]
+    sha = res["data_sha256"]
+    return {
+        "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
+        "policies": thousands(ing["policies"]), "exposure": thousands(ing["exposure"]),
+        "claims": thousands(ing["claims"]), "claim_amounts": thousands(ing["claim_amounts"]),
+        "n_holdout": thousands(ing["holdout_policies"]), "holdout_claims": thousands(mb["claims"]),
+        "gini_mb": f'{mb["gini"]:.3f}', "gini_bm": f'{bm["gini"]:.3f}', "gini_flat": f'{flat["gini"]:.3f}',
+        "pred_mb": thousands(mb["predicted_claims"]), "pred_bm": thousands(bm["predicted_claims"]),
+        "pred_flat": thousands(flat["predicted_claims"]),
+        "glm_tol": "10<sup>−9</sup>" if p["glm_relative_difference_below"] == 1e-9 else str(p["glm_relative_difference_below"]),
+        "n_exposure_capped": thousands(ing["policies_exposure_capped"]),
+        "n_count_capped": thousands(ing["policies_claim_count_capped"]),
+        "max_count": ing["max_claim_count_reported"],
+        "n_no_amounts": thousands(ing["policies_with_claims_without_amounts"]),
+        "n_orphans": thousands(ing["claim_amounts_without_policy"]),
+        "overall_freq": f'{one_way[("all", "All policies")]["frequency"]:.3f}',
+        "driver_table": driver_table,
+        "young_freq": f'{young["frequency"]:.3f}',
+        "young_ratio": f'{young["frequency"] / forties["frequency"]:.1f} times',
+        "n_large": thousands(amounts["large_claims"]), "large_share": pct(amounts["large_claim_share"]),
+        "young_large_share": pct(young["large_claim_share"]),
+        "top_amounts": ", ".join(f'{t["claim_amount"]:,.2f}'.removesuffix(".00") for t in top),
+        "top3_share": pct(amounts["top_three_amount_claims"] / amounts["amounts"]),
+        "region_ratio": f'{large["exposure"] / small["exposure"]:.0f}',
+        "small_exposure": thousands(small["exposure"]), "large_exposure": thousands(large["exposure"]),
+        "k": thousands(cred["k"]), "small_z": f'{small["credibility"]:.2f}', "large_z": f'{large["credibility"]:.2f}',
+        "n_regions": cred["regions"], "n_high_z": sum(r["credibility"] >= 0.75 for r in regions),
+        "dev_cred": f'{check_rows["credibility"]["poisson_deviance"]:.1f}',
+        "dev_own": f'{check_rows["own_region"]["poisson_deviance"]:.1f}',
+        "dev_coll": f'{check_rows["collective"]["poisson_deviance"]:.1f}',
+        "sweeps": p["bailey_sweeps"],
+        "n_cells": thousands(p["n_rating_cells"]),
+        "young_ow": times(rel[("driver_age", "18–20")]["one_way_relativity"]),
+        "young_mb": times(rel[("driver_age", "18–20")]["relativity"]),
+        "young_malus": pct(p["high_bonus_malus_share"]["drivers_18_20"]),
+        "all_malus": pct(p["high_bonus_malus_share"]["all_policies"]),
+        "b12_ow": times(rel[("vehicle_brand", "B12")]["one_way_relativity"]),
+        "b12_mb": times(rel[("vehicle_brand", "B12")]["relativity"]),
+        "bm_ow": times(worst_bm["one_way_relativity"]), "bm_mb": times(worst_bm["relativity"]),
+        "gini_table": gini_table,
+        "freq_sha_short": sha["freMTPL2freq"][:12], "sev_sha_short": sha["freMTPL2sev"][:12],
+        "sql_one_way": sql_block(
+            "Show the SQL: frequency and severity by factor",
+            "Every factor and the total in one <code>GROUPING SETS</code> query; <code>FILTER</code> counts policies "
+            "with a claim and the large-claim share; <code>nullif</code> keeps every ratio safe.",
+            ["marts/pricing/mart_pricing__one_way.sql"]),
+        "sql_credibility": sql_block(
+            "Show the SQL: Bühlmann–Straub credibility",
+            "Within-region and between-region variance, the credibility weight and the credibility-weighted "
+            "collective mean, all from the training policies.",
+            ["marts/pricing/mart_pricing__region_credibility.sql"]),
+        "sql_relativities": sql_block(
+            "Show the SQL: minimum bias as a recursive CTE",
+            "Each step of the recursion updates one factor from the current relativities of the others; "
+            "the final step is normalised to each factor's base level.",
+            ["marts/pricing/fct_pricing__relativities.sql"]),
+        "sql_gini": sql_block(
+            "Show the SQL: the Lorenz curve and the Gini",
+            "Ties are grouped before the running sums, then the area under the curve is summed as trapezoids.",
+            ["macros/lorenz.sql#lorenz_points", "marts/pricing/mart_pricing__gini.sql"]),
+    }
+
+
+def pricing_payload(res: dict) -> dict:
+    p = res["pricing"]
+    gini = {g["plan"]: g for g in p["gini"]}
+    return {
+        "relativities": p["relativities"],
+        "factorOrder": FACTOR_ORDER,
+        "factorLabels": FACTOR_LABELS,
+        "credibility": p["credibility"],
+        "lorenz": p["lorenz"],
+        "lorenzPlans": [
+            {"plan": "minimum_bias", "label": "All seven factors", "cls": "s1", "gini": gini["minimum_bias"]["gini"]},
+            {"plan": "one_way:bonus_malus", "label": "Bonus-malus alone", "cls": "s3",
+             "gini": gini["one_way:bonus_malus"]["gini"]},
+        ],
+    }
+
 
 def fill(template: str, ctx: dict) -> str:
     for k, v in ctx.items():
@@ -523,26 +694,38 @@ def fill(template: str, ctx: dict) -> str:
     return template
 
 
-def render() -> str:
-    res, books = load()
-    page = fill((ASSETS / "page.html").read_text(), context(res))
-    data_js = "window.CASE_DATA = " + json.dumps(payload(res, books), separators=(",", ":")) + ";"
+def assemble(template: str, ctx: dict, data: dict) -> str:
+    page = fill((ASSETS / template).read_text(), ctx)
+    data_js = "window.CASE_DATA = " + json.dumps(data, separators=(",", ":")) + ";"
     page = page.replace("/*__STYLE__*/", (ASSETS / "style.css").read_text())
     page = page.replace("/*__DATA__*/", data_js.replace("</", "<\\/"))
     page = page.replace("/*__CHARTS__*/", (ASSETS / "charts.js").read_text())
     return page
 
 
+def render() -> str:
+    """The reserving case, docs/index.html."""
+    res, books = load()
+    return assemble("page.html", context(res), payload(res, books))
+
+
+def render_pricing() -> str:
+    """The pricing case, docs/pricing.html."""
+    res, _ = load()
+    return assemble("pricing.html", pricing_context(res), pricing_payload(res))
+
+
 def main() -> int:
     page = render()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
+    PRICING_OUT.write_text(render_pricing())
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
     shutil.copytree(FONTS, fonts)
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB)")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB) and {PRICING_OUT.relative_to(ROOT)}")
     return 0
 
 

@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, pricing: French motor insurance priced in SQL</title>
+<meta name="description" content="A second, separate case: 678,013 real French motor policies priced in SQL. Minimum-bias relativities equal a Poisson GLM's, and the seven-factor plan ranks hold-out risk with a Gini of 0.277.">
+<meta name="author" content="Jack J. Burleson">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger, pricing: French motor insurance priced in SQL">
+<meta property="og:description" content="Frequency and severity by rating factor, credibility, minimum-bias relativities and a Gini index, all in SQL, on 678,013 real French motor policies.">
+<meta property="og:url" content="https://exios66.github.io/insurance-sql/pricing.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/* Loss Ledger report. The look is an actuary's ledger: ruled paper, blue-black register ink,
+   bottle-green binding, and red ink kept for one meaning, a shortfall or a miss. Type is shared
+   with the portfolio (Newsreader for reading, Inter for figures and controls, JetBrains Mono for
+   SQL), self-hosted in docs/fonts/. Every chart colour is a token below; charts.js names none. */
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2215; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: italic; font-display: swap;
+  src: url("fonts/newsreader-italic.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400 700; font-style: normal; font-display: swap;
+  src: url("fonts/inter-latin-wght.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0102, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2215; }
+
+:root {
+  color-scheme: light;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* paper and ink */
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  /* data: blue-black ink for "inside", red ink for "missed", green for a third series */
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
+}
+/* the same ledger at night: green cloth, pale ink */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+    --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+    --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+    --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+    --up: #f08a7e; --down: #8db1ee;
+    --up-text: #f4a196; --down-text: #a9c4f2;
+    --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+    --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+    --accent-wash: rgba(134, 195, 168, 0.1);
+    --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+  --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+  --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+  --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+  --up: #f08a7e; --down: #8db1ee;
+  --up-text: #f4a196; --down-text: #a9c4f2;
+  --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+  --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+  --accent-wash: rgba(134, 195, 168, 0.1);
+  --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- page ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 18px/1.65 var(--serif); font-optical-sizing: auto;
+  font-kerning: normal; text-rendering: optimizeLegibility;
+}
+/* one column: prose holds a ~70-character measure, figures and tables take the full width */
+.wrap { max-width: 800px; margin: 0 auto; padding: 56px 20px 96px; }
+main > p, main > ul, main > h3, section.hero > p, .glance-list { max-width: 36em; }
+::selection { background: color-mix(in srgb, var(--s1) 26%, transparent); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; top: 8px; z-index: 40; background: var(--surface);
+  color: var(--ink); padding: 8px 14px; border: 1px solid var(--border); font: 600 15px var(--sans); }
+.skip:focus { left: 12px; }
+
+/* ---------- top bar: name, sections, theme ---------- */
+header.bar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--page) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-family: var(--sans); }
+.bar-in { max-width: 1080px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 20px; }
+.brand { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink);
+  font: 600 19px/1 var(--serif); text-decoration: none; }
+/* the mark is a loss triangle: known cells form a staircase */
+.brand-mark { width: 18px; height: 18px; flex: none; color: var(--green); }
+.toc { display: flex; gap: 18px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.toc::-webkit-scrollbar { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped */
+.toc { padding: 4px; margin: -4px 0; }
+.toc a:focus-visible { outline-offset: 1px; }
+.toc a { color: var(--ink2); font-size: 14px; text-decoration: none; white-space: nowrap;
+  padding: 6px 0; border-bottom: 2px solid transparent; }
+.toc a:hover { color: var(--ink); }
+.toc a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--green); }
+#theme-toggle { font: 500 14px var(--sans); color: var(--ink); background: transparent;
+  border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer;
+  flex: none; margin-left: auto; min-height: 36px; }
+#theme-toggle:hover { border-color: var(--green); }
+@media (max-width: 860px) {
+  header.bar { position: static; }
+  .bar-in { flex-wrap: wrap; row-gap: 2px; }
+  .toc { order: 3; flex-basis: 100%; }
+}
+
+/* ---------- type ---------- */
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; color: var(--ink); text-wrap: balance; }
+h1 { font-size: clamp(38px, 6.6vw, 62px); line-height: 1.04; letter-spacing: -.018em;
+  margin: 0 0 24px; max-width: 13em; }
+h2 { position: relative; font-size: clamp(27px, 3.4vw, 33px); line-height: 1.18; letter-spacing: -.01em;
+  margin: 80px 0 16px; padding-top: 18px; border-top: 1px solid var(--rule); scroll-margin-top: 72px; }
+/* section numbers: the argument runs in order, so its steps are numbered, in the margin where there is room */
+h2 .num { color: var(--green); font-variant-numeric: lining-nums tabular-nums; margin-right: .5em; }
+@media (min-width: 1000px) {
+  h2 .num { position: absolute; right: calc(100% + 22px); top: 18px; margin: 0; }
+}
+h3 { font-size: 22px; line-height: 1.3; margin: 40px 0 8px; }
+p, li { color: var(--ink); }
+p { margin: 0 0 1em; }
+ul { padding-left: 1.2em; }
+li { margin: .4em 0; }
+li::marker { color: var(--green); }
+.kicker { font: 600 13px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin: 0 0 10px; }
+.lede { max-width: 32em; font-size: 21px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; margin-bottom: 20px; }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font-family: var(--mono); font-size: .8em; background: var(--accent-wash); padding: 1px 5px; border-radius: 3px; }
+sup { line-height: 0; }
+.muted { color: var(--ink2); }
+
+/* ---------- hero ---------- */
+.byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
+.byline b { color: var(--ink); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
+  font: 500 15px var(--sans); }
+section.hero > p.actions { max-width: none; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px;
+  border-radius: 4px; background: var(--cta); color: var(--cta-ink); font-weight: 600; text-decoration: none; }
+.btn:hover { background: color-mix(in srgb, var(--cta) 86%, var(--ink)); }
+
+/* the statement: promised against delivered, set as a ledger page. This is the page's one loud element. */
+.statement { margin: 44px 0 14px; padding: 6px 0 4px; background: var(--surface);
+  border: 1px solid var(--rule); border-top: 3px solid var(--green); }
+.ledger { width: 100%; border-collapse: collapse; margin: 0; font-family: var(--serif);
+  font-variant-numeric: lining-nums tabular-nums; }
+.ledger caption { caption-side: top; text-align: left; padding: 12px 20px 10px; font: 15px/1.45 var(--sans);
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.ledger caption b { color: var(--ink); font-weight: 600; }
+.ledger th, .ledger td { padding: 10px 20px; border: 0; white-space: normal; vertical-align: baseline; }
+.ledger thead th { font: 600 14px/1.3 var(--sans); color: var(--ink2); text-align: right; padding-top: 14px; padding-bottom: 4px; }
+.ledger tbody th { font: 500 17px/1.3 var(--sans); color: var(--ink); text-align: left; }
+.ledger tbody th small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink2); margin-top: 3px; }
+/* money columns sit behind a double red rule, as on accounting paper */
+.ledger td, .ledger thead th:not(:first-child) { text-align: right; width: 30%; }
+/* each row sits on a ruled line, as on ledger paper */
+.ledger tbody tr > * { border-bottom: 1px solid var(--grid); }
+.ledger tr > :nth-child(2) { border-left: 4px double var(--red-rule); }
+.ledger td { font-size: clamp(36px, 7vw, 60px); line-height: 1; font-weight: 500; letter-spacing: -.01em; }
+.ledger tr.promised td { color: var(--ink2); font-weight: 400; }
+.ledger td small { display: block; font: 400 13.5px/1.4 var(--sans); color: var(--ink2); letter-spacing: 0; margin-top: 6px; }
+/* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
+.ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.short td { color: var(--up-text); font-weight: 600; }
+.statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
+.statement-note b { color: var(--ink); font-weight: 600; }
+@media (max-width: 560px) {
+  .ledger th, .ledger td { padding-left: 12px; padding-right: 12px; }
+  .ledger caption { padding-left: 12px; padding-right: 12px; }
+  .ledger tbody th { font-size: 15px; }
+  .ledger td, .ledger thead th:not(:first-child) { width: 33%; }
+}
+
+/* ---------- in 30 seconds: what was built, and the skills it shows ---------- */
+.glance { margin: 48px 0 0; font-family: var(--sans); }
+h2.glance-h { margin: 0 0 12px; font-size: 22px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.glance-grid { display: grid; grid-template-columns: minmax(0, 1fr) 13em; gap: 32px; }
+.glance-list { margin: 0; padding-left: 1.1em; }
+.glance-list li { margin: 8px 0; font-size: 15.5px; line-height: 1.55; }
+.chips { list-style: none; margin: 8px 0 0; padding: 0 0 0 18px; border-left: 1px solid var(--rule);
+  font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.chips li { color: var(--ink2); margin: 0 0 5px; }
+.chips-h { font: 600 14px var(--sans); color: var(--ink); margin: 0 0 6px; }
+.callout { background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--green);
+  padding: 14px 20px; margin: 24px 0; font: 15.5px/1.6 var(--sans); }
+.callout p { margin: 4px 0; max-width: none; }
+
+/* ---------- figures: exhibits on the ledger, sans-set for reading numbers ---------- */
+figure { margin: 32px 0; background: var(--surface); border: 1px solid var(--rule);
+  padding: 18px 20px 14px; font-family: var(--sans); }
+figure.feature { border-top: 3px solid var(--green); scroll-margin-top: 72px; }
+figcaption { margin: 0 0 12px; line-height: 1.5; }
+figcaption b { display: block; font: 600 20px/1.3 var(--serif); margin-bottom: 4px; }
+figcaption span { display: block; max-width: 46em; color: var(--ink2); font-size: 14px; }
+.panel-title { color: var(--ink2); font-size: 13px; font-weight: 600; margin: 18px 0 4px; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-family: var(--sans); }
+.multiples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.multiples.two { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.multiples.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 720px) {
+  body { font-size: 17px; }
+  .multiples, .multiples.two { grid-template-columns: 1fr; }
+  .multiples.four { grid-template-columns: repeat(2, 1fr); }
+  .glance-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .chips { padding-left: 0; border-left: 0; columns: 2; column-gap: 20px; }
+  .wrap { padding: 32px 16px 72px; }
+  .lede { font-size: 19px; }
+  figure { padding: 14px 12px 10px; margin-left: -4px; margin-right: -4px; }
+  h2 { margin-top: 64px; }
+}
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.ref { stroke: var(--axis); stroke-width: 1.25; fill: none; }
+.tick { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tick.small { font-size: 11px; }
+.axis-label { fill: var(--ink2); font-size: 12.5px; }
+.direct { fill: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line.s1, .whisker.s1 { stroke: var(--s1); } .line.s2, .whisker.s2 { stroke: var(--s2); }
+.line.s3 { stroke: var(--s3); } .line.ink { stroke: var(--ink); stroke-width: 1.5; }
+.dot { stroke: var(--surface); stroke-width: 2; }
+.dot.s1 { fill: var(--s1); } .dot.s2 { fill: var(--s2); } .dot.ink { fill: var(--ink); }
+.bar.s1 { fill: var(--s1); } .bar.s2 { fill: var(--s2); }
+.bar.up { fill: var(--up); } .bar.down { fill: var(--down); }
+.bar.ord1 { fill: var(--ord1); } .bar.ord2 { fill: var(--ord2); } .bar.ord3 { fill: var(--ord3); }
+.bar.ord4 { fill: var(--ord4); } .bar.ord5 { fill: var(--ord5); }
+.whisker { stroke: var(--ink2); stroke-width: 1.25; }
+.diamond { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.ring { fill: none; stroke-width: 2.5; } .ring.s2 { stroke: var(--s2); }
+.connector { stroke: var(--axis); stroke-width: 1; }
+.swarm { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
+.crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
+.hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
+.hit:focus-visible { stroke: var(--green); stroke-width: 2; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; }
+.key.line { width: 18px; height: 2px; }
+.key.box { width: 11px; height: 11px; border-radius: 2px; }
+.key.dot { width: 9px; height: 9px; border-radius: 50%; }
+.key.ring { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--s2); }
+.key.diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--ink); }
+.key.s1 { background: var(--s1); } .key.s2 { background: var(--s2); } .key.s3 { background: var(--s3); }
+.key.ink { background: var(--ink); } .key.up { background: var(--up); } .key.down { background: var(--down); }
+.key.ord3 { background: var(--ord3); }
+.key.ring.s2 { background: transparent; }
+.scale-legend { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); justify-content: flex-end; }
+.scale-legend .ramp { width: 120px; height: 8px; background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.controls button, .controls select { font: 500 13.5px var(--sans); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 6px 12px; min-height: 34px; cursor: pointer; max-width: 100%; }
+.controls button:hover, .controls select:hover { border-color: var(--green); }
+.controls button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--green);
+  box-shadow: inset 0 -2px 0 var(--green); font-weight: 600; }
+.controls label { font-size: 13.5px; color: var(--ink2); display: flex; gap: 8px; align-items: center; }
+.ctl-label { font-size: 13.5px; font-weight: 600; color: var(--ink2); margin: 0 4px 0 8px; }
+.ctl-label:first-child { margin-left: 0; }
+.chart-note { font: 14px/1.55 var(--sans); color: var(--ink2); margin: 6px 0; }
+p.chart-note + p, p.chart-note + ul { margin-top: 24px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 12px 0; }
+.stat { border-top: 1px solid var(--rule); padding: 10px 12px 6px 0; }
+.stat-v { font: 500 22px/1.25 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.stat-k { font-size: 12.5px; line-height: 1.45; color: var(--ink2); margin-top: 2px; }
+
+.tooltip { position: fixed; display: none; z-index: 10; pointer-events: none; max-width: 300px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-top: 2px solid var(--green);
+  padding: 8px 10px; font: 13px/1.45 var(--sans); box-shadow: 0 8px 24px var(--tip-shadow); }
+.tooltip .key { margin-right: 6px; vertical-align: middle; }
+
+/* ---------- tables ---------- */
+details.table-view { margin-top: 6px; font-size: 13.5px; }
+details.table-view summary { cursor: pointer; color: var(--ink2); }
+.table-scroll { overflow-x: auto; margin: 20px 0; }
+details.table-view .table-scroll { margin: 4px 0; }
+.table-scroll:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font: 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+thead th { color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+table.metrics td:not(:first-child), table.metrics th:not(:first-child) { text-align: right; }
+table.metrics td.num, table.metrics th.num { text-align: right; }
+.wrap-cells td, .wrap-cells th { white-space: normal; }
+.wrap-cells td:first-child { font-weight: 600; min-width: 11em; }
+td .cell-ci { display: block; white-space: nowrap; font-size: 12.5px; color: var(--ink2); }
+
+footer { margin-top: 80px; padding-top: 22px; border-top: 3px double var(--rule); font: 14px/1.6 var(--sans); color: var(--ink2); }
+footer p { max-width: 52em; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.foot-author b { color: var(--ink); }
+
+/* ---------- glossary, reproduce-it ---------- */
+h2.appendix { font-size: 24px; }
+.glossary { display: grid; grid-template-columns: minmax(150px, 12em) minmax(0, 1fr); gap: 12px 24px;
+  margin: 16px 0; font-size: 17px; }
+.glossary dt { font-weight: 600; }
+.glossary dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) {
+  .glossary { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .glossary dd { margin-bottom: 12px; }
+}
+pre.repro { margin: 12px 0; padding: 14px 18px; overflow-x: auto; border: 1px solid var(--rule);
+  border-left: 3px solid var(--green); background: var(--surface); font: 13.5px/1.7 var(--mono); }
+pre.repro code { background: none; padding: 0; font-size: inherit; }
+.table-title { font: 600 15px/1.45 var(--sans); color: var(--ink); margin: 24px 0 0; }
+.table-title + .table-scroll { margin-top: 8px; }
+.scroll-hint { margin: 8px 0 -8px; font: 13px var(--sans); color: var(--ink2); }
+.scroll-hint[hidden] { display: none; }
+.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- the dbt models behind each step: collapsible, highlighted at build time ---------- */
+details.more, details.sql { margin: 18px 0; border: 1px solid var(--rule); background: var(--surface); font-family: var(--sans); }
+details.more > summary, details.sql > summary { cursor: pointer; padding: 11px 16px; font-size: 15px; font-weight: 600; }
+details.more > summary:hover, details.sql > summary:hover { color: var(--link); }
+details.more[open] > summary, details.sql[open] > summary { border-bottom: 1px solid var(--rule); }
+details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px; line-height: 1.6; }
+details.sql > summary code { font-weight: 400; }
+details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
+pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
+pre.code code { background: none; padding: 0; font-size: inherit; }
+.tok-c { color: var(--ink2); }
+.tok-k { color: var(--down-text); }
+.tok-s { color: var(--up-text); }
+.tok-n { color: var(--ink); }
+.tok-j { color: var(--link); background: var(--accent-wash); border-radius: 2px; }
+
+/* ---------- triangle heatmap ---------- */
+.cell { stroke: var(--surface); stroke-width: 2; }
+.cell.seq { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
+.hatch-line { stroke: var(--surface); stroke-width: 1.5; opacity: .75; }
+.key.hatch { width: 14px; height: 11px;
+  background: repeating-linear-gradient(45deg, color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)) 0 2px, var(--surface) 2px 4px); }
+.key.seq { width: 14px; height: 11px; background: color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)); }
+
+/* intervals: inside = ink dot, outside = red ring (shape and colour, never colour alone) */
+.interval { stroke: var(--axis); stroke-width: 1; }
+.interval.miss { stroke: color-mix(in srgb, var(--s2) 55%, var(--axis)); }
+.dot.in { fill: var(--s1); stroke: none; }
+.ring.out { fill: var(--surface); stroke: var(--s2); stroke-width: 1.75; }
+.edge { fill: var(--ink2); }
+.band-sep { stroke: var(--grid); stroke-width: 1; }
+.band-label { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+.band-sub { fill: var(--ink2); font-size: 11.5px; }
+.refline { stroke: var(--ink); stroke-width: 1.25; }
+.ref-label { fill: var(--ink2); font-size: 12px; }
+.bar.s1-soft { fill: color-mix(in srgb, var(--s1) 35%, var(--surface)); }
+.dot.total { fill: var(--ink); }
+
+/* verdict strip under the triangle */
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 16px; margin: 12px 0 4px; }
+.verdict .stat-v.miss { color: var(--up-text); }
+.verdict .stat-v.hit-ok { color: var(--down-text); }
+
+@media print {
+  /* paper is white whatever the screen theme, so print always uses the light ink */
+  :root, :root[data-theme="dark"], :root:where(:not([data-theme="light"])) {
+    color-scheme: light;
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
+  }
+  header.bar, .skip, .actions, #theme-toggle { display: none !important; }
+  body { background: #fff; }
+  figure, .statement, .glance { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#question">Question</a><a href="#data">Data</a><a href="#frequency">Frequency</a><a href="#credibility">Credibility</a><a href="#relativities">Relativities</a><a href="#ranking">Ranking</a><a href="#built">How it's built</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+<p class="kicker">Loss Ledger · second case</p>
+<h1>Pricing French motor insurance, in SQL</h1>
+<p class="lede">678,013 real French motor liability policies, observed for 358,360 car-years with 36,056 claims. With SQL alone I measured claim frequency and severity by rating factor, decided how far to trust small regions, fitted multiplicative rates by Bailey's minimum-bias method, and scored how well the resulting plan ranks policies it never saw.</p>
+<p class="byline">By <b>Jack J. Burleson</b>, from the freMTPL2 data in the CASdatasets collection. <a href="#reproduce">Reproduce every number</a> with one command.</p>
+<p class="actions">
+  <a class="btn" href="https://github.com/Exios66/insurance-sql/tree/main/dbt/models/marts/pricing">Browse the pricing SQL</a>
+  <a href="index.html">The reserving case</a>
+  <a href="#ranking">Go to the ranking</a>
+  <a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="statement">
+<table class="ledger">
+  <caption><b>How well each rating plan ranks risk</b> on 135,991 hold-out policies that no model saw (7,120 claims). Gini index: 0 means no ranking at all</caption>
+  <thead><tr><td></td><th scope="col">Gini</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">All seven factors<small>minimum-bias relativities</small></th><td>0.277</td></tr>
+    <tr><th scope="row">Bonus-malus alone<small>the strongest single factor</small></th><td>0.163</td></tr>
+    <tr><th scope="row">Flat rate<small>a control: one price for all</small></th><td>0.000</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="statement-note">The seven factors together rank risk better than the best of them alone: a Gini of <b>0.277</b> against 0.163. The relativities behind them are fitted by a recursive SQL query and equal a statsmodels Poisson GLM's to within a relative 10<sup>−9</sup>, because Bailey's balance equations are the GLM's own.</p>
+<div class="callout"><p><b>A separate case, on separate data.</b> These are policies of one French insurer, published for research, with nothing in common with the US Schedule P data of the <a href="index.html">reserving case</a>. No pricing model reads the reserving data, and a test checks that. The data are real; they have known errors, counted below rather than hidden.</p></div>
+</section>
+
+<h2 id="question"><span class="num">1</span>The question</h2>
+<p>A <b>rating plan</b> prices each policy from a few facts about it, its <b>rating factors</b>: the driver's age, the car, where it is kept, and the driver's claims record. For motor liability, the usual plan predicts claim <b>frequency</b> (claims per year of cover) and <b>severity</b> (cost per claim), and sets a base rate multiplied by one <b>relativity</b> per factor.</p>
+<p>This page answers four questions, each with one SQL model. What do frequency and severity look like, factor by factor? How far should a small region trust its own experience? What relativities do the factors earn when they are fitted together? And does the resulting plan rank risk well? Every model is fitted on four policies in five, chosen by a hash of the policy number, and the ranking is scored on the fifth, which no model sees.</p>
+
+<h2 id="data"><span class="num">2</span>The data</h2>
+<p><b>freMTPL2</b> is a French motor third-party liability portfolio from the CASdatasets collection (Dutang and Charpentier), downloaded from OpenML and pinned by SHA-256. One file has 678,013 policies, each with its exposure (years of cover, mostly within one year), claim count and rating factors. The other has 26,639 claim amounts. The row counts match the dataset's documentation; a dbt test fails the build if they ever do not.</p>
+<p>As published, the two files disagree with themselves in four known ways. Each is counted in a model (<code>mart_pricing__ingest_checks</code>) and handled in plain sight:</p>
+<ul>
+  <li><b>1,224</b> policies have more than one year of exposure. They are capped at one year.</li>
+  <li><b>9</b> policies have more than four claims, up to 16. They are capped at four, following Noll, Salzmann and Wüthrich's (2018) case study of the same data.</li>
+  <li><b>9,116</b> policies with claims have no claim amount at all, so frequency uses claim counts and severity uses only the amounts that match a policy.</li>
+  <li><b>195</b> claim amounts belong to no policy in the frequency file. They count in no model.</li>
+</ul>
+<p>Numeric factors are banded by a range join to a small table of bands, so the bands are data a reader can check, not <code>CASE</code> expressions buried in a query; a test checks that every policy lands in exactly one band of each factor. The bands were chosen by hand from how exposure is spread, before any model was fitted, and were not tuned on the hold-out. Region is kept apart for the credibility question. Population density is left out because area is already a density band.</p>
+
+<h2 id="frequency"><span class="num">3</span>Frequency and severity by factor</h2>
+<p>One <code>GROUPING SETS</code> query gives every factor's levels and the all-policy total in a single pass, with <code>grouping()</code> naming the factor each row belongs to. Across all policies, frequency is 0.101 claims per car-year. By driver age:</p>
+<p class="table-title">Frequency and severity by driver age, all policies. Severity in euros, over the claim amounts that match a policy</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Frequency and severity by driver age"><table class="metrics"><thead><tr><th>Driver age</th><th>Car-years</th><th>Claims</th><th>Frequency</th><th>Claim amounts</th><th>Mean</th><th>Median</th><th>Share of amount in claims ≥ 100,000</th></tr></thead><tbody><tr><td>18–20</td><td>2,585</td><td>643</td><td>0.249</td><td>617</td><td>13,431</td><td>1,172</td><td>83%</td></tr><tr><td>21–25</td><td>13,643</td><td>2,198</td><td>0.161</td><td>1,786</td><td>2,251</td><td>1,172</td><td>25%</td></tr><tr><td>26–30</td><td>29,167</td><td>3,093</td><td>0.106</td><td>2,379</td><td>2,047</td><td>1,128</td><td>18%</td></tr><tr><td>31–40</td><td>83,898</td><td>7,522</td><td>0.090</td><td>5,800</td><td>2,144</td><td>1,153</td><td>22%</td></tr><tr><td>41–50</td><td>88,100</td><td>9,165</td><td>0.104</td><td>6,660</td><td>1,747</td><td>1,172</td><td>4%</td></tr><tr><td>51–60</td><td>75,700</td><td>7,254</td><td>0.096</td><td>5,233</td><td>1,863</td><td>1,172</td><td>7%</td></tr><tr><td>61–70</td><td>38,321</td><td>3,558</td><td>0.093</td><td>2,359</td><td>1,918</td><td>1,172</td><td>18%</td></tr><tr><td>71+</td><td>26,947</td><td>2,623</td><td>0.097</td><td>1,610</td><td>2,728</td><td>1,172</td><td>31%</td></tr></tbody></table></div>
+<p>Frequency is easy to read: drivers aged 18 to 20 claim 0.249 times per car-year, 2.4 times the rate of drivers aged 41 to 50. Severity is not. The median claim barely moves between age bands, but the mean swings, because a handful of large claims carry much of the cost: the 42 claims of 100,000 or more are 25% of the total amount, and for the youngest drivers 83%. At the other end, three exact amounts (1,204, 1,128.12, 1,172) make up 37% of all claims, which looks more like a fixed settlement scale than an assessed cost; the data do not say. A severity model would need a large-loss treatment first, so the rest of this case prices frequency.</p>
+<details class="sql"><summary>Show the SQL: frequency and severity by factor</summary>
+<p class="sql-note">Every factor and the total in one <code>GROUPING SETS</code> query; <code>FILTER</code> counts policies with a claim and the large-claim share; <code>nullif</code> keeps every ratio safe.</p>
+<p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/mart_pricing__one_way.sql"><code>mart_pricing__one_way.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
+<pre class="code"><code><span class="tok-c">-- Chapter 3: claim frequency and severity by rating factor, every factor at once.</span>
+<span class="tok-c">-- One GROUPING SETS query gives each factor&#x27;s levels plus the all-policy total; the</span>
+<span class="tok-c">-- grouping() bits name which factor a row belongs to. Frequency is claims per year</span>
+<span class="tok-c">-- of exposure over every policy; severity is over the claim amounts that match a</span>
+<span class="tok-c">-- policy. Ratios are safe: a zero denominator gives NULL, not an error.</span>
+
+<span class="tok-j">{% set factors = [&#x27;area&#x27;, &#x27;vehicle_power&#x27;, &#x27;vehicle_age&#x27;, &#x27;driver_age&#x27;,
+                  &#x27;bonus_malus&#x27;, &#x27;vehicle_brand&#x27;, &#x27;fuel&#x27;, &#x27;region&#x27;] %}</span>
+
+<span class="tok-j">{% set factor_name -%}</span>
+    <span class="tok-k">case</span>
+    <span class="tok-j">{%- for f in factors %}</span>
+        <span class="tok-k">when</span> grouping(<span class="tok-j">{{ f }}</span>) = <span class="tok-n">0</span> <span class="tok-k">then</span> <span class="tok-s">&#x27;{{ f }}&#x27;</span>
+    <span class="tok-j">{%- endfor %}</span>
+        <span class="tok-k">else</span> <span class="tok-s">&#x27;all&#x27;</span>
+    <span class="tok-k">end</span>
+<span class="tok-j">{%- endset %}</span>
+
+<span class="tok-j">{% set grouping_sets -%}</span>
+    grouping sets (<span class="tok-j">{% for f in factors %}</span>(<span class="tok-j">{{ f }}</span>), <span class="tok-j">{% endfor %}</span>())
+<span class="tok-j">{%- endset %}</span>
+
+<span class="tok-k">with</span> policies <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> * <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_pricing__policies&#x27;) }}</span>
+),
+
+claims <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> c.claim_amount, p.*
+    <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;stg_fremtpl__claim_amounts&#x27;) }}</span> <span class="tok-k">as</span> c
+    <span class="tok-k">join</span> policies <span class="tok-k">as</span> p using (policy_id)
+),
+
+frequency <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        <span class="tok-j">{{ factor_name }}</span>                                             <span class="tok-k">as</span> factor,
+        coalesce(<span class="tok-j">{{ factors | join(&#x27;, &#x27;) }}</span>, <span class="tok-s">&#x27;All policies&#x27;</span>)            <span class="tok-k">as</span> level,
+        count(*)                                                        <span class="tok-k">as</span> policies,
+        sum(exposure)                                                   <span class="tok-k">as</span> exposure,
+        sum(claim_count)                                                <span class="tok-k">as</span> claims,
+        count(*) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_count &gt; <span class="tok-n">0</span>)                         <span class="tok-k">as</span> policies_with_claims,
+        sum(claim_count) / nullif(sum(exposure), <span class="tok-n">0</span>)                     <span class="tok-k">as</span> frequency
+    <span class="tok-k">from</span> policies
+    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
+),
+
+severity <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        <span class="tok-j">{{ factor_name }}</span>                                             <span class="tok-k">as</span> factor,
+        coalesce(<span class="tok-j">{{ factors | join(&#x27;, &#x27;) }}</span>, <span class="tok-s">&#x27;All policies&#x27;</span>)            <span class="tok-k">as</span> level,
+        count(*)                                                        <span class="tok-k">as</span> claim_amounts,
+        avg(claim_amount)                                               <span class="tok-k">as</span> mean_severity,
+        median(claim_amount)                                            <span class="tok-k">as</span> median_severity,
+        coalesce(sum(claim_amount) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_amount &gt;= <span class="tok-j">{{ var(&#x27;pricing_large_claim&#x27;) }}</span>), <span class="tok-n">0</span>)
+            / nullif(sum(claim_amount), <span class="tok-n">0</span>)                              <span class="tok-k">as</span> large_claim_share
+    <span class="tok-k">from</span> claims
+    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
+),
+
+overall <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> frequency <span class="tok-k">as</span> overall_frequency <span class="tok-k">from</span> frequency <span class="tok-k">where</span> factor = <span class="tok-s">&#x27;all&#x27;</span>
+)
+
+<span class="tok-k">select</span>
+    f.factor,
+    f.level,
+    coalesce(l.level_order,
+             dense_rank() <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> f.factor <span class="tok-k">order</span> <span class="tok-k">by</span> f.level))  <span class="tok-k">as</span> level_order,
+    f.policies,
+    f.exposure,
+    f.exposure / sum(f.exposure) <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> f.factor)              <span class="tok-k">as</span> exposure_share,
+    f.claims,
+    f.policies_with_claims,
+    f.frequency,
+    f.frequency / nullif(o.overall_frequency, <span class="tok-n">0</span>)                          <span class="tok-k">as</span> frequency_index,
+    coalesce(s.claim_amounts, <span class="tok-n">0</span>)                                          <span class="tok-k">as</span> claim_amounts,
+    s.mean_severity,
+    s.median_severity,
+    s.large_claim_share
+<span class="tok-k">from</span> frequency <span class="tok-k">as</span> f
+cross <span class="tok-k">join</span> overall <span class="tok-k">as</span> o
+<span class="tok-k">left</span> <span class="tok-k">join</span> severity <span class="tok-k">as</span> s using (factor, level)
+<span class="tok-k">left</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;pricing_factor_levels&#x27;) }}</span> <span class="tok-k">as</span> l using (factor, level)</code></pre>
+</details>
+
+<h2 id="credibility"><span class="num">4</span>How much should a small region trust its own experience?</h2>
+<p>Regions differ in size by a factor of 179: the smallest has 459 car-years in training, the largest 82,078. A small region's frequency is noisy, so pricing it on its own experience overreacts, and ignoring that experience misses real differences. <b>Bühlmann–Straub credibility</b> settles the weight from the data: it compares how much frequencies vary between regions with how much they vary within one, and gives each region the weight <i>Z</i> = <i>w</i> / (<i>w</i> + <i>k</i>) on its own experience, where <i>w</i> is its exposure.</p>
+<p>Both variance components are computed in SQL. Here <i>k</i> = 1,556 car-years, so a region needs that much exposure to earn half weight. The smallest region gets Z = 0.23 and the largest 0.98.</p>
+<figure>
+  <figcaption><b>Small regions are pulled towards the whole portfolio</b><span>Each region's training frequency on its own (ring) and its credibility estimate (dot), smallest region first, with exposure in car-years (on wider screens) and Z beside its name. The vertical line is the collective frequency. Hover a row for the numbers.</span></figcaption>
+  <div data-chart="credibility"></div>
+</figure>
+<p><b>Did it help?</b> Each region's hold-out claims were predicted from its hold-out exposure at three training frequencies, and scored by Poisson deviance (lower is better). The credibility estimate scored 40.0, against 44.2 for each region's own frequency and 181.1 for one frequency for all. It beat both, but only narrowly against the regions' own experience: 13 of the 22 regions have a Z of 0.75 or more, so there is little to shrink.</p>
+<details class="sql"><summary>Show the SQL: Bühlmann–Straub credibility</summary>
+<p class="sql-note">Within-region and between-region variance, the credibility weight and the credibility-weighted collective mean, all from the training policies.</p>
+<p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/mart_pricing__region_credibility.sql"><code>mart_pricing__region_credibility.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
+<pre class="code"><code><span class="tok-c">-- Chapter 4: how far should a small region&#x27;s claim frequency be trusted?</span>
+<span class="tok-c">-- Buhlmann-Straub credibility, every variance component estimated in SQL from the</span>
+<span class="tok-c">-- training sample. Each region i is a risk class; each policy j in it is one</span>
+<span class="tok-c">-- observation X_ij = claims / exposure, with weight w_ij = exposure.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   s2   expected process variance (within regions):</span>
+<span class="tok-c">--        sum_ij w_ij (X_ij - Xbar_i)^2 / sum_i (n_i - 1)</span>
+<span class="tok-c">--   tau2 variance of the regions&#x27; true frequencies (between regions):</span>
+<span class="tok-c">--        (sum_i w_i (Xbar_i - Xbar)^2 - (I - 1) s2) / (w - sum_i w_i^2 / w)</span>
+<span class="tok-c">--   Z_i  = w_i / (w_i + s2 / tau2), the weight on the region&#x27;s own experience</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- The estimate is Z_i Xbar_i + (1 - Z_i) Xz, where Xz is the credibility-weighted</span>
+<span class="tok-c">-- mean of the regions (Buhlmann &amp; Gisler 2005). If tau2 comes out at or</span>
+<span class="tok-c">-- below zero, the regions are indistinguishable and every Z is zero.</span>
+
+<span class="tok-k">with</span> policies <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> region, exposure <span class="tok-k">as</span> w, claim_count / exposure <span class="tok-k">as</span> x
+    <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_pricing__policies&#x27;) }}</span>
+    <span class="tok-k">where</span> sample = <span class="tok-s">&#x27;train&#x27;</span>
+),
+
+regions <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        region,
+        count(*)            <span class="tok-k">as</span> policies,
+        sum(w)              <span class="tok-k">as</span> exposure,
+        sum(w * x)          <span class="tok-k">as</span> claims,
+        sum(w * x) / sum(w) <span class="tok-k">as</span> own_frequency
+    <span class="tok-k">from</span> policies
+    <span class="tok-k">group</span> <span class="tok-k">by</span> region
+),
+
+process_variance <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        sum(p.w * power(p.x - r.own_frequency, <span class="tok-n">2</span>))
+            / (count(*) - count(<span class="tok-k">distinct</span> p.region))  <span class="tok-k">as</span> s2
+    <span class="tok-k">from</span> policies <span class="tok-k">as</span> p
+    <span class="tok-k">join</span> regions <span class="tok-k">as</span> r using (region)
+),
+
+collective <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        count(*)                                     <span class="tok-k">as</span> n_regions,
+        sum(exposure)                                <span class="tok-k">as</span> w,
+        sum(exposure * own_frequency) / sum(exposure) <span class="tok-k">as</span> exposure_weighted_mean,
+        sum(exposure * exposure)                     <span class="tok-k">as</span> sum_w_squared
+    <span class="tok-k">from</span> regions
+),
+
+between_variance <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        (sum(r.exposure * power(r.own_frequency - c.exposure_weighted_mean, <span class="tok-n">2</span>))
+            - (any_value(c.n_regions) - <span class="tok-n">1</span>) * any_value(v.s2))
+        / (any_value(c.w) - any_value(c.sum_w_squared) / any_value(c.w)) <span class="tok-k">as</span> tau2
+    <span class="tok-k">from</span> regions <span class="tok-k">as</span> r
+    cross <span class="tok-k">join</span> collective <span class="tok-k">as</span> c
+    cross <span class="tok-k">join</span> process_variance <span class="tok-k">as</span> v
+),
+
+parameters <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        v.s2,
+        b.tau2,
+        <span class="tok-k">case</span> <span class="tok-k">when</span> b.tau2 &gt; <span class="tok-n">0</span> <span class="tok-k">then</span> v.s2 / b.tau2 <span class="tok-k">end</span> <span class="tok-k">as</span> k,  <span class="tok-c">-- exposure at which Z = 1/2</span>
+        c.exposure_weighted_mean
+    <span class="tok-k">from</span> process_variance <span class="tok-k">as</span> v
+    cross <span class="tok-k">join</span> between_variance <span class="tok-k">as</span> b
+    cross <span class="tok-k">join</span> collective <span class="tok-k">as</span> c
+),
+
+weighted <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        r.*,
+        p.s2, p.tau2, p.k, p.exposure_weighted_mean,
+        coalesce(r.exposure / (r.exposure + p.k), <span class="tok-n">0.0</span>) <span class="tok-k">as</span> credibility
+    <span class="tok-k">from</span> regions <span class="tok-k">as</span> r
+    cross <span class="tok-k">join</span> parameters <span class="tok-k">as</span> p
+),
+
+credibility_mean <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        <span class="tok-k">case</span> <span class="tok-k">when</span> sum(credibility) &gt; <span class="tok-n">0</span>
+             <span class="tok-k">then</span> sum(credibility * own_frequency) / sum(credibility)
+             <span class="tok-k">else</span> any_value(exposure_weighted_mean) <span class="tok-k">end</span> <span class="tok-k">as</span> collective_frequency
+    <span class="tok-k">from</span> weighted
+)
+
+<span class="tok-k">select</span>
+    w.region,
+    w.policies,
+    w.exposure,
+    w.claims,
+    w.own_frequency,
+    w.credibility,
+    m.collective_frequency,
+    w.credibility * w.own_frequency
+        + (<span class="tok-n">1</span> - w.credibility) * m.collective_frequency <span class="tok-k">as</span> credibility_frequency,
+    w.s2,
+    w.tau2,
+    w.k
+<span class="tok-k">from</span> weighted <span class="tok-k">as</span> w
+cross <span class="tok-k">join</span> credibility_mean <span class="tok-k">as</span> m</code></pre>
+</details>
+
+<h2 id="relativities"><span class="num">5</span>Relativities without a GLM library</h2>
+<p>A multiplicative plan needs one relativity per level of each factor, fitted together, so that each factor is credited only with what the others do not explain. Bailey's <b>minimum-bias</b> method (1963) asks that, for every level of every factor, the claims the plan predicts equal the claims observed. Solving that for one factor with the others held fixed gives a closed-form update. The query repeats it, one factor per step, as a <b>recursive CTE</b>: 30 sweeps over the seven factors, on the 45,361 rating cells of the training sample.</p>
+<p>Those balance equations are exactly the score equations of a Poisson GLM with a log link (Mildenhall 1999), so the fixed point is the GLM's maximum-likelihood fit. A test refits the plan with statsmodels from the raw file, with no SQL in the path. Every relativity agrees within a relative 10<sup>−9</sup>, far inside the 0.5% the milestone asked for.</p>
+<figure class="feature">
+  <figcaption><b>One factor at a time overstates</b><span>Relativity to each factor's base level (marked *, the level with the most exposure), on a log scale. Ring: the level's own frequency against the base level's. Dot: the minimum-bias relativity, with the other six factors held fixed. Hover a row for the numbers.</span></figcaption>
+  <div data-chart="relativities"></div>
+</figure>
+<p>The gap between ring and dot is what a one-way table gets wrong. Drivers aged 18 to 20 claim ×2.30 times the base rate on their own, but only ×1.12 with the other factors fitted: 93% of them are rated 81 or above on bonus-malus, against 12% of all policies, and the bonus-malus factor takes over most of their excess. Brand B12 falls from ×1.52 to ×1.12 the same way. Bonus-malus itself moves the other way: its worst band goes from ×4.63 to ×5.55 with the other factors fitted.</p>
+<details class="sql"><summary>Show the SQL: minimum bias as a recursive CTE</summary>
+<p class="sql-note">Each step of the recursion updates one factor from the current relativities of the others; the final step is normalised to each factor's base level.</p>
+<p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/fct_pricing__relativities.sql"><code>fct_pricing__relativities.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
+<pre class="code"><code><span class="tok-c">-- Chapter 6: multiplicative claim-frequency relativities, fitted in SQL with no model</span>
+<span class="tok-c">-- library. Bailey&#x27;s minimum-bias method (Bailey 1963) asks that, for every level of</span>
+<span class="tok-c">-- every factor, the claims the plan predicts equal the claims observed:</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   sum over cells at level l of  exposure * base * prod_j r_j  =  observed claims</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Solving that for one factor&#x27;s r, with the others held fixed, gives the update</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   r_f(l) = claims(l) / sum over cells at level l of exposure * prod_{j != f} r_j</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- applied to one factor per step, in turn (Gauss-Seidel), as a recursive CTE. Those</span>
+<span class="tok-c">-- balance equations are exactly the score equations of a Poisson GLM with a log link</span>
+<span class="tok-c">-- and log(exposure) offset (Mildenhall 1999), so the fixed point is the GLM&#x27;s maximum</span>
+<span class="tok-c">-- likelihood fit: tests/test_pricing.py checks it against statsmodels.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Fitted on the training sample&#x27;s rating cells; each factor is then expressed</span>
+<span class="tok-c">-- relative to its base level, the level with the most exposure.</span>
+
+<span class="tok-j">{% set sweeps = var(&#x27;pricing_bailey_sweeps&#x27;) %}</span>
+
+<span class="tok-k">with</span> recursive cells <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> * <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_pricing__rating_cells&#x27;) }}</span>
+),
+
+cell_levels <span class="tok-k">as</span> materialized (
+    <span class="tok-c">-- materialized: the recursion reads it at every step</span>
+    unpivot (<span class="tok-k">select</span> cell_id, exposure, claim_count, area, vehicle_power, vehicle_age,
+                    driver_age, bonus_malus, vehicle_brand, fuel <span class="tok-k">from</span> cells)
+    <span class="tok-k">on</span> area, vehicle_power, vehicle_age, driver_age, bonus_malus, vehicle_brand, fuel
+    into name factor value level
+),
+
+factor_order <span class="tok-k">as</span> (
+    <span class="tok-c">-- step s updates factor number s mod n_factors</span>
+    <span class="tok-k">select</span> factor,
+           row_number() <span class="tok-k">over</span> (<span class="tok-k">order</span> <span class="tok-k">by</span> factor) - <span class="tok-n">1</span> <span class="tok-k">as</span> factor_index,
+           count(*) <span class="tok-k">over</span> ()                         <span class="tok-k">as</span> n_factors
+    <span class="tok-k">from</span> (<span class="tok-k">select</span> <span class="tok-k">distinct</span> factor <span class="tok-k">from</span> cell_levels)
+),
+
+cell_levels_indexed <span class="tok-k">as</span> materialized (
+    <span class="tok-k">select</span> c.*, f.factor_index, f.n_factors
+    <span class="tok-k">from</span> cell_levels <span class="tok-k">as</span> c
+    <span class="tok-k">join</span> factor_order <span class="tok-k">as</span> f using (factor)
+),
+
+bailey (step, factor, level, relativity) <span class="tok-k">as</span> (
+    <span class="tok-c">-- start every relativity at 1</span>
+    <span class="tok-k">select</span> <span class="tok-n">0</span>, factor, level, <span class="tok-n">1.0</span>::<span class="tok-k">double</span>
+    <span class="tok-k">from</span> (<span class="tok-k">select</span> <span class="tok-k">distinct</span> factor, level <span class="tok-k">from</span> cell_levels)
+
+    <span class="tok-k">union</span> <span class="tok-k">all</span>
+
+    <span class="tok-k">select</span>
+        r.step + <span class="tok-n">1</span>,
+        r.factor,
+        r.level,
+        coalesce(u.relativity, r.relativity)
+    <span class="tok-k">from</span> bailey <span class="tok-k">as</span> r
+    <span class="tok-k">left</span> <span class="tok-k">join</span> (
+        <span class="tok-c">-- the update for the factor whose turn it is</span>
+        <span class="tok-k">select</span> c.factor, c.level,
+               sum(c.claim_count) / sum(c.exposure * p.product / mine.relativity) <span class="tok-k">as</span> relativity
+        <span class="tok-k">from</span> cell_levels_indexed <span class="tok-k">as</span> c
+        <span class="tok-k">join</span> (
+            <span class="tok-c">-- each cell&#x27;s current product of relativities over all factors</span>
+            <span class="tok-k">select</span> cl.cell_id, exp(sum(ln(b.relativity))) <span class="tok-k">as</span> product
+            <span class="tok-k">from</span> cell_levels <span class="tok-k">as</span> cl
+            <span class="tok-k">join</span> bailey <span class="tok-k">as</span> b using (factor, level)
+            <span class="tok-k">group</span> <span class="tok-k">by</span> cl.cell_id
+        ) <span class="tok-k">as</span> p using (cell_id)
+        <span class="tok-k">join</span> bailey <span class="tok-k">as</span> mine using (factor, level)
+        <span class="tok-k">where</span> c.factor_index = mine.step % c.n_factors
+        <span class="tok-k">group</span> <span class="tok-k">by</span> c.factor, c.level
+    ) <span class="tok-k">as</span> u using (factor, level)
+    <span class="tok-k">where</span> r.step &lt; <span class="tok-j">{{ sweeps }}</span> * (<span class="tok-k">select</span> max(n_factors) <span class="tok-k">from</span> factor_order)
+),
+
+history <span class="tok-k">as</span> materialized (
+    <span class="tok-c">-- run the recursion once; everything below reads its result</span>
+    <span class="tok-k">select</span> * <span class="tok-k">from</span> bailey
+),
+
+final <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> factor, level, relativity
+    <span class="tok-k">from</span> history
+    <span class="tok-k">where</span> step = (<span class="tok-k">select</span> max(step) <span class="tok-k">from</span> history)
+),
+
+one_sweep_earlier <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> factor, level, relativity
+    <span class="tok-k">from</span> history
+    <span class="tok-k">where</span> step = (<span class="tok-k">select</span> max(step) <span class="tok-k">from</span> history) - (<span class="tok-k">select</span> max(n_factors) <span class="tok-k">from</span> factor_order)
+),
+
+level_experience <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> factor, level,
+           sum(exposure) <span class="tok-k">as</span> exposure,
+           sum(claim_count) <span class="tok-k">as</span> claims,
+           sum(claim_count) / sum(exposure) <span class="tok-k">as</span> frequency
+    <span class="tok-k">from</span> cell_levels
+    <span class="tok-k">group</span> <span class="tok-k">by</span> factor, level
+),
+
+base_levels <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> factor, level <span class="tok-k">as</span> base_level
+    <span class="tok-k">from</span> level_experience
+    qualify row_number() <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> factor <span class="tok-k">order</span> <span class="tok-k">by</span> exposure <span class="tok-k">desc</span>, level) = <span class="tok-n">1</span>
+),
+
+base <span class="tok-k">as</span> (
+    <span class="tok-c">-- predicted frequency for a policy at every base level</span>
+    <span class="tok-k">select</span> exp(sum(ln(f.relativity))) <span class="tok-k">as</span> base_frequency
+    <span class="tok-k">from</span> final <span class="tok-k">as</span> f
+    <span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b <span class="tok-k">on</span> b.factor = f.factor <span class="tok-k">and</span> b.base_level = f.level
+)
+
+<span class="tok-k">select</span>
+    f.factor,
+    f.level,
+    s.level_order,
+    b.base_level,
+    f.level = b.base_level                                        <span class="tok-k">as</span> is_base,
+    e.exposure,
+    e.claims,
+    e.frequency,
+    e.frequency / be.frequency                                    <span class="tok-k">as</span> one_way_relativity,
+    f.relativity / fb.relativity                                  <span class="tok-k">as</span> relativity,
+    base.base_frequency,
+    <span class="tok-j">{{ sweeps }}</span>                                                  <span class="tok-k">as</span> sweeps,
+    max(abs(f.relativity / o.relativity - <span class="tok-n">1</span>)) <span class="tok-k">over</span> ()             <span class="tok-k">as</span> last_sweep_max_change
+<span class="tok-k">from</span> final <span class="tok-k">as</span> f
+<span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b using (factor)
+<span class="tok-k">join</span> final <span class="tok-k">as</span> fb <span class="tok-k">on</span> fb.factor = f.factor <span class="tok-k">and</span> fb.level = b.base_level
+<span class="tok-k">join</span> level_experience <span class="tok-k">as</span> e <span class="tok-k">on</span> e.factor = f.factor <span class="tok-k">and</span> e.level = f.level
+<span class="tok-k">join</span> level_experience <span class="tok-k">as</span> be <span class="tok-k">on</span> be.factor = f.factor <span class="tok-k">and</span> be.level = b.base_level
+<span class="tok-k">join</span> one_sweep_earlier <span class="tok-k">as</span> o <span class="tok-k">on</span> o.factor = f.factor <span class="tok-k">and</span> o.level = f.level
+<span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;pricing_factor_levels&#x27;) }}</span> <span class="tok-k">as</span> s <span class="tok-k">on</span> s.factor = f.factor <span class="tok-k">and</span> s.level = f.level
+cross <span class="tok-k">join</span> base</code></pre>
+</details>
+
+<h2 id="ranking"><span class="num">6</span>How well does the plan rank risk?</h2>
+<p>A price should put risks in the right order. The <b>ordered Lorenz curve</b> (Frees, Meyers and Cummings 2011) sorts hold-out policies from the lowest predicted frequency to the highest and plots the share of claims against the share of car-years. A plan that ranks well keeps claims low for its cheapest policies, bowing the curve below the diagonal; the <b>Gini index</b> is twice the area between them. Policies with the same predicted frequency cannot be told apart by the plan, so they enter the curve as one step, never in an arbitrary order. The flat plan, one price for all, scores exactly 0, which checks that rule.</p>
+<figure>
+  <figcaption><b>Seven factors rank better than the best one</b><span>Ordered Lorenz curves on the 135,991 hold-out policies. The diagonal is a plan that cannot rank. Hover, or focus the chart and use the arrow keys, to read both curves.</span></figcaption>
+  <div data-chart="lorenz"></div>
+</figure>
+<p class="table-title">Every plan on the hold-out: 135,991 policies, 7,120 claims. Each one-factor plan prices with that factor's training frequencies</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Every plan on the hold-out"><table class="metrics"><thead><tr><th>Plan</th><th>Gini</th><th>Poisson deviance</th><th>Claims predicted</th></tr></thead><tbody><tr><td>All seven factors (minimum bias)</td><td>0.277</td><td>42,137</td><td>7,224</td></tr><tr><td>Bonus-malus level alone</td><td>0.163</td><td>43,422</td><td>7,245</td></tr><tr><td>Vehicle age alone</td><td>0.135</td><td>43,303</td><td>7,220</td></tr><tr><td>Area (A rural to F urban) alone</td><td>0.090</td><td>44,179</td><td>7,244</td></tr><tr><td>Vehicle brand alone</td><td>0.072</td><td>44,174</td><td>7,245</td></tr><tr><td>Driver age alone</td><td>0.067</td><td>44,118</td><td>7,249</td></tr><tr><td>Vehicle power alone</td><td>0.027</td><td>44,343</td><td>7,249</td></tr><tr><td>Fuel alone</td><td>0.017</td><td>44,349</td><td>7,251</td></tr><tr><td>Flat rate (control)</td><td>0.000</td><td>44,357</td><td>7,249</td></tr></tbody></table></div>
+<p>Every single factor ranks some risk, bonus-malus most, but the seven together reach 0.277, and they also have the lowest Poisson deviance. All plans predicted slightly more hold-out claims than happened (7,224 for the full plan against 7,120), because the hold-out happened to claim a little less often than the training policies.</p>
+<details class="sql"><summary>Show the SQL: the Lorenz curve and the Gini</summary>
+<p class="sql-note">Ties are grouped before the running sums, then the area under the curve is summed as trapezoids.</p>
+<p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/lorenz.sql"><code>lorenz_points</code></a>, a macro in <code>lorenz.sql</code>, as written: the Gini and the Lorenz chart both call it, and dbt fills in its arguments before DuckDB runs it</p>
+<pre class="code"><code><span class="tok-j">{% macro lorenz_points(scores) %}</span>
+    <span class="tok-k">select</span>
+        plan,
+        predicted_frequency,
+        x,
+        y,
+        coalesce(lag(x) <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> plan <span class="tok-k">order</span> <span class="tok-k">by</span> predicted_frequency), <span class="tok-n">0</span>) <span class="tok-k">as</span> x_previous,
+        coalesce(lag(y) <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> plan <span class="tok-k">order</span> <span class="tok-k">by</span> predicted_frequency), <span class="tok-n">0</span>) <span class="tok-k">as</span> y_previous
+    <span class="tok-k">from</span> (
+        <span class="tok-k">select</span>
+            plan,
+            predicted_frequency,
+            sum(exposure) <span class="tok-k">over</span> w / sum(exposure) <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> plan)       <span class="tok-k">as</span> x,
+            sum(claims)   <span class="tok-k">over</span> w / sum(claims)   <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> plan)       <span class="tok-k">as</span> y
+        <span class="tok-k">from</span> (
+            <span class="tok-k">select</span> plan, predicted_frequency,
+                   sum(exposure) <span class="tok-k">as</span> exposure, sum(claim_count) <span class="tok-k">as</span> claims
+            <span class="tok-k">from</span> <span class="tok-j">{{ scores }}</span>
+            <span class="tok-k">group</span> <span class="tok-k">by</span> plan, predicted_frequency
+        )
+        <span class="tok-k">window</span> w <span class="tok-k">as</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> plan <span class="tok-k">order</span> <span class="tok-k">by</span> predicted_frequency
+                     <span class="tok-k">rows</span> <span class="tok-k">between</span> <span class="tok-k">unbounded</span> <span class="tok-k">preceding</span> <span class="tok-k">and</span> <span class="tok-k">current</span> <span class="tok-k">row</span>)
+    )
+<span class="tok-j">{% endmacro %}</span></code></pre>
+<p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/mart_pricing__gini.sql"><code>mart_pricing__gini.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
+<pre class="code"><code><span class="tok-c">-- Chapter 5: how well does each plan rank risk on policies it never saw?</span>
+<span class="tok-c">-- The Gini index is twice the area between the diagonal and the ordered Lorenz curve</span>
+<span class="tok-c">-- (macros/lorenz.sql): 1 - 2 * (area under the curve), the area summed as trapezoids.</span>
+<span class="tok-c">-- 0 means no ranking at all; higher means the plan&#x27;s cheapest policies really do</span>
+<span class="tok-c">-- claim less. Also per plan: predicted against actual claims, and Poisson deviance</span>
+<span class="tok-c">-- (lower is better), which measures the level of the predictions as well as the order.</span>
+
+<span class="tok-k">with</span> scores <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> * <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;fct_pricing__holdout_scores&#x27;) }}</span>
+),
+
+curve <span class="tok-k">as</span> (
+    <span class="tok-j">{{ lorenz_points(ref(&#x27;fct_pricing__holdout_scores&#x27;)) }}</span>
+),
+
+gini <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> plan,
+           <span class="tok-c">-- rounded to 12 places, so the result does not depend on summation order</span>
+           round(<span class="tok-n">1</span> - <span class="tok-n">2</span> * sum((x - x_previous) * (y + y_previous) / <span class="tok-n">2</span>), <span class="tok-n">12</span>) <span class="tok-k">as</span> gini,
+           count(*)                                               <span class="tok-k">as</span> distinct_predictions
+    <span class="tok-k">from</span> curve
+    <span class="tok-k">group</span> <span class="tok-k">by</span> plan
+),
+
+fit <span class="tok-k">as</span> (
+    <span class="tok-k">select</span>
+        plan,
+        count(*)                                     <span class="tok-k">as</span> policies,
+        sum(exposure)                                <span class="tok-k">as</span> exposure,
+        sum(claim_count)                             <span class="tok-k">as</span> claims,
+        sum(exposure * predicted_frequency)          <span class="tok-k">as</span> predicted_claims,
+        <span class="tok-n">2</span> * sum(
+            <span class="tok-k">case</span> <span class="tok-k">when</span> claim_count &gt; <span class="tok-n">0</span>
+                 <span class="tok-k">then</span> claim_count * ln(claim_count / (exposure * predicted_frequency))
+                 <span class="tok-k">else</span> <span class="tok-n">0</span> <span class="tok-k">end</span>
+            - (claim_count - exposure * predicted_frequency)
+        )                                            <span class="tok-k">as</span> poisson_deviance
+    <span class="tok-k">from</span> scores
+    <span class="tok-k">group</span> <span class="tok-k">by</span> plan
+)
+
+<span class="tok-k">select</span>
+    f.plan,
+    <span class="tok-k">case</span> <span class="tok-k">when</span> f.plan like <span class="tok-s">&#x27;one_way:%&#x27;</span> <span class="tok-k">then</span> substr(f.plan, <span class="tok-n">9</span>) <span class="tok-k">end</span> <span class="tok-k">as</span> factor,
+    f.policies,
+    f.exposure,
+    f.claims,
+    f.predicted_claims,
+    f.poisson_deviance,
+    g.gini,
+    g.distinct_predictions
+<span class="tok-k">from</span> fit <span class="tok-k">as</span> f
+<span class="tok-k">join</span> gini <span class="tok-k">as</span> g using (plan)</code></pre>
+</details>
+
+<h2 id="built"><span class="num">7</span>How it's built</h2>
+<p>The pricing models sit in the same dbt project as the reserving case, in their own folders: staging reads the two files, intermediate models band, cap and split the policies, and marts answer the four questions. Python fetches the data, exports the marts to <code>results.json</code> and writes this page.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
+  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <tbody>
+    <tr><td>Relativities vs statsmodels</td><td>A Poisson GLM, fitted from the raw file with pandas and statsmodels, gives every relativity and the base rate within a relative 10<sup>−8</sup>. Cut the iteration to one sweep and the test fails.</td></tr>
+    <tr><td>Gini by hand</td><td>A dbt unit test feeds ten hand-made policies, two of them tied, to the Gini model and expects the value worked out on paper (5/11). Splitting tied policies into separate steps makes it fail.</td></tr>
+    <tr><td>Gini vs numpy</td><td>The full plan's hold-out Gini, recomputed in numpy from the statsmodels fit, matches the SQL.</td></tr>
+    <tr><td>Credibility vs pandas</td><td>Both variance components, every Z and every credibility estimate, recomputed in pandas.</td></tr>
+    <tr><td>The split</td><td>The hold-out is a hash of the policy number; Python reproduces it policy for policy.</td></tr>
+    <tr><td>Data counts</td><td>Row counts match the documentation, every policy lands in one band per factor, and every count in the data section is recomputed from the raw files.</td></tr>
+    <tr><td>A separate case</td><td>From dbt's lineage: no pricing model depends on the reserving data, and no reserving model on pricing.</td></tr>
+    <tr><td>Pinned data</td><td>The files must match SHA-256 <code>a45363e056e2…</code> and <code>047632016b87…</code>, or nothing runs.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="limits"><span class="num">8</span>Limits</h2>
+<ul>
+  <li><b>One portfolio, one period.</b> The policies come from one insurer, mostly within one year, so the hold-out is a random fifth of the same period, not a later year. It checks that the plan generalises to new policies, not that it survives a change over time.</li>
+  <li><b>Frequency only.</b> Severity is described, not modelled: a few very large claims dominate it, and 9,116 policies with claims have no amount.</li>
+  <li><b>Hand-chosen bands.</b> The bands come from the spread of exposure, chosen before fitting. Finer bands or smooth effects could rank better; the point here is the SQL, checked against a GLM, not the best possible plan.</li>
+  <li><b>Region by credibility, not in the plan.</b> Region is used for the credibility question and left out of the seven-factor plan, so the two are not combined.</li>
+</ul>
+
+<h2 id="glossary" class="appendix">Glossary</h2>
+<dl class="glossary">
+  <dt>Exposure, car-year</dt><dd>How long a policy was in force, in years. One car insured for a full year is one car-year.</dd>
+  <dt>Frequency</dt><dd>Claims per car-year.</dd>
+  <dt>Severity</dt><dd>The average cost of a claim.</dd>
+  <dt>Rating factor</dt><dd>A fact about a policy that the price depends on, such as driver age or vehicle power.</dd>
+  <dt>Bonus-malus</dt><dd>The French no-claims scale: 100 for a new driver, falling towards 50 (the largest bonus) with claim-free years and rising after claims.</dd>
+  <dt>Relativity</dt><dd>The factor by which a level's price is multiplied, relative to the factor's base level.</dd>
+  <dt>One-way</dt><dd>A relativity from one factor alone: the level's frequency over the base level's, ignoring every other factor.</dd>
+  <dt>Minimum bias</dt><dd>Bailey's iteration for multiplicative relativities: adjust each factor until, for every level, predicted claims equal observed claims.</dd>
+  <dt>Poisson GLM</dt><dd>A generalised linear model for counts with a log link. With categorical factors and exposure as an offset, it gives the same relativities as minimum bias.</dd>
+  <dt>Credibility, Z</dt><dd>The weight a group's own experience gets, against the experience of the whole portfolio.</dd>
+  <dt>Hold-out</dt><dd>Policies kept out of every fit and used only to score the plans.</dd>
+  <dt>Poisson deviance</dt><dd>How far predicted claim counts are from actual ones, under a Poisson model. Lower is better.</dd>
+  <dt>Ordered Lorenz curve</dt><dd>Share of claims against share of exposure, with policies sorted from the lowest predicted frequency.</dd>
+  <dt>Gini index</dt><dd>Twice the area between the ordered Lorenz curve and the diagonal. 0 means the plan cannot rank risk; higher is better.</dd>
+</dl>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>Every number on this page comes from the same command as the reserving case. It downloads both files and checks their hashes, builds and tests the warehouse, and runs the golden tests.</p>
+<pre class="repro"><code>git clone https://github.com/Exios66/insurance-sql
+cd insurance-sql
+uv sync
+make all       # data, warehouse, tests
+make report    # rebuilds both pages from results/results.json</code></pre>
+<p class="chart-note">The policy file's SHA-256 starts <code>a45363e056e2</code> and the claim file's <code>047632016b87</code>. Amounts are in euros, as published.</p>
+</main>
+<footer>
+  <p class="foot-author"><b>Jack J. Burleson</b></p>
+  <p class="foot-links"><a href="https://exios66.github.io/resume/">Portfolio</a><a href="https://exios66.github.io/resume/projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="https://github.com/Exios66/insurance-sql">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Data: freMTPL2freq and freMTPL2sev from C. Dutang and A. Charpentier, <i>CASdatasets: Insurance datasets</i> (R package), via OpenML datasets 41214 and 41215. Methods: R. A. Bailey, "Insurance rates with minimum bias," <i>Proceedings of the Casualty Actuarial Society</i> 50, 1963; S. J. Mildenhall, "A systematic relationship between minimum bias and generalized linear models," <i>PCAS</i> 86, 1999; H. Bühlmann and A. Gisler, <i>A Course in Credibility Theory and its Applications</i>, Springer, 2005; E. W. Frees, G. Meyers and A. D. Cummings, "Summarizing insurance scores using a Gini index," <i>JASA</i> 106, 2011; A. Noll, R. Salzmann and M. V. Wüthrich, "Case study: French motor third-party liability claims," 2018. Every number on this page is generated by the pipeline in the repository.</p>
+</footer>
+</div>
+<script>window.CASE_DATA = {"relativities":[{"factor":"area","level":"A","level_order":1,"is_base":false,"exposure":49386.458686,"claims":4101,"frequency":0.083039,"one_way_relativity":0.878895,"relativity":0.947692},{"factor":"area","level":"B","level_order":2,"is_base":false,"exposure":34388.406727,"claims":3049,"frequency":0.088664,"one_way_relativity":0.938427,"relativity":0.977177},{"factor":"area","level":"C","level_order":3,"is_base":true,"exposure":83593.430578,"claims":7898,"frequency":0.094481,"one_way_relativity":1.0,"relativity":1.0},{"factor":"area","level":"D","level_order":4,"is_base":false,"exposure":61641.452589,"claims":6724,"frequency":0.109082,"one_way_relativity":1.154542,"relativity":1.074482},{"factor":"area","level":"E","level_order":5,"is_base":false,"exposure":51049.196606,"claims":6254,"frequency":0.122509,"one_way_relativity":1.296654,"relativity":1.111728},{"factor":"area","level":"F","level_order":6,"is_base":false,"exposure":6511.294794,"claims":910,"frequency":0.139757,"one_way_relativity":1.479207,"relativity":1.091637},{"factor":"bonus_malus","level":"50","level_order":1,"is_base":true,"exposure":179967.776383,"claims":14472,"frequency":0.080414,"one_way_relativity":1.0,"relativity":1.0},{"factor":"bonus_malus","level":"51\u201360","level_order":2,"is_base":false,"exposure":38339.224572,"claims":3655,"frequency":0.095333,"one_way_relativity":1.185524,"relativity":1.35895},{"factor":"bonus_malus","level":"61\u201380","level_order":3,"is_base":false,"exposure":42500.461827,"claims":5639,"frequency":0.132681,"one_way_relativity":1.649965,"relativity":1.954827},{"factor":"bonus_malus","level":"81\u2013100","level_order":4,"is_base":false,"exposure":22915.619381,"claims":4110,"frequency":0.179354,"one_way_relativity":2.230367,"relativity":2.619703},{"factor":"bonus_malus","level":"101+","level_order":5,"is_base":false,"exposure":2847.157815,"claims":1060,"frequency":0.372301,"one_way_relativity":4.629782,"relativity":5.549097},{"factor":"driver_age","level":"18\u201320","level_order":1,"is_base":false,"exposure":2058.073354,"claims":496,"frequency":0.241002,"one_way_relativity":2.304943,"relativity":1.121973},{"factor":"driver_age","level":"21\u201325","level_order":2,"is_base":false,"exposure":10942.317828,"claims":1759,"frequency":0.160752,"one_way_relativity":1.537432,"relativity":0.740069},{"factor":"driver_age","level":"26\u201330","level_order":3,"is_base":false,"exposure":23347.51812,"claims":2429,"frequency":0.104037,"one_way_relativity":0.995007,"relativity":0.598523},{"factor":"driver_age","level":"31\u201340","level_order":4,"is_base":false,"exposure":67165.788469,"claims":6034,"frequency":0.089837,"one_way_relativity":0.859205,"relativity":0.707537},{"factor":"driver_age","level":"41\u201350","level_order":5,"is_base":true,"exposure":70467.51769,"claims":7368,"frequency":0.104559,"one_way_relativity":1.0,"relativity":1.0},{"factor":"driver_age","level":"51\u201360","level_order":6,"is_base":false,"exposure":60405.39323,"claims":5876,"frequency":0.097276,"one_way_relativity":0.930348,"relativity":0.962361},{"factor":"driver_age","level":"61\u201370","level_order":7,"is_base":false,"exposure":30699.787519,"claims":2851,"frequency":0.092867,"one_way_relativity":0.88818,"relativity":0.92716},{"factor":"driver_age","level":"71+","level_order":8,"is_base":false,"exposure":21483.843769,"claims":2123,"frequency":0.098818,"one_way_relativity":0.945099,"relativity":1.033544},{"factor":"fuel","level":"Diesel","level_order":1,"is_base":false,"exposure":136650.231103,"claims":13394,"frequency":0.098017,"one_way_relativity":0.945481,"relativity":0.925783},{"factor":"fuel","level":"Regular","level_order":2,"is_base":true,"exposure":149920.008875,"claims":15542,"frequency":0.103669,"one_way_relativity":1.0,"relativity":1.0},{"factor":"vehicle_age","level":"0","level_order":1,"is_base":false,"exposure":13442.871026,"claims":4204,"frequency":0.312731,"one_way_relativity":3.371209,"relativity":3.28812},{"factor":"vehicle_age","level":"1\u20135","level_order":2,"is_base":true,"exposure":107572.696608,"claims":9979,"frequency":0.092765,"one_way_relativity":1.0,"relativity":1.0},{"factor":"vehicle_age","level":"6\u201310","level_order":3,"is_base":false,"exposure":79232.906221,"claims":7919,"frequency":0.099946,"one_way_relativity":1.077407,"relativity":1.070625},{"factor":"vehicle_age","level":"11\u201315","level_order":4,"is_base":false,"exposure":62160.432343,"claims":5250,"frequency":0.084459,"one_way_relativity":0.910459,"relativity":0.898085},{"factor":"vehicle_age","level":"16+","level_order":5,"is_base":false,"exposure":24161.33378,"claims":1584,"frequency":0.065559,"one_way_relativity":0.706723,"relativity":0.708936},{"factor":"vehicle_brand","level":"B1","level_order":1,"is_base":true,"exposure":76048.177374,"claims":6880,"frequency":0.090469,"one_way_relativity":1.0,"relativity":1.0},{"factor":"vehicle_brand","level":"B2","level_order":2,"is_base":false,"exposure":75841.842623,"claims":6889,"frequency":0.090834,"one_way_relativity":1.004032,"relativity":1.00251},{"factor":"vehicle_brand","level":"B3","level_order":3,"is_base":false,"exposure":22895.623154,"claims":2252,"frequency":0.098359,"one_way_relativity":1.087217,"relativity":0.996588},{"factor":"vehicle_brand","level":"B4","level_order":4,"is_base":false,"exposure":10982.746927,"claims":1034,"frequency":0.094148,"one_way_relativity":1.040663,"relativity":0.971004},{"factor":"vehicle_brand","level":"B5","level_order":5,"is_base":false,"exposure":15937.732379,"claims":1636,"frequency":0.102649,"one_way_relativity":1.134638,"relativity":1.068223},{"factor":"vehicle_brand","level":"B6","level_order":6,"is_base":false,"exposure":12579.03743,"claims":1172,"frequency":0.093171,"one_way_relativity":1.029866,"relativity":0.989842},{"factor":"vehicle_brand","level":"B10","level_order":7,"is_base":false,"exposure":7599.752614,"claims":706,"frequency":0.092898,"one_way_relativity":1.026847,"relativity":1.051472},{"factor":"vehicle_brand","level":"B11","level_order":8,"is_base":false,"exposure":5509.593997,"claims":573,"frequency":0.104,"one_way_relativity":1.14957,"relativity":1.117227},{"factor":"vehicle_brand","level":"B12","level_order":9,"is_base":false,"exposure":51882.469566,"claims":7133,"frequency":0.137484,"one_way_relativity":1.519679,"relativity":1.119258},{"factor":"vehicle_brand","level":"B13","level_order":10,"is_base":false,"exposure":5483.938995,"claims":530,"frequency":0.096646,"one_way_relativity":1.068276,"relativity":1.048919},{"factor":"vehicle_brand","level":"B14","level_order":11,"is_base":false,"exposure":1809.324919,"claims":131,"frequency":0.072403,"one_way_relativity":0.800304,"relativity":0.84686},{"factor":"vehicle_power","level":"4","level_order":1,"is_base":false,"exposure":47926.758446,"claims":4498,"frequency":0.093852,"one_way_relativity":0.922523,"relativity":0.802633},{"factor":"vehicle_power","level":"5","level_order":2,"is_base":false,"exposure":54523.06234,"claims":5851,"frequency":0.107312,"one_way_relativity":1.054838,"relativity":0.979417},{"factor":"vehicle_power","level":"6","level_order":3,"is_base":true,"exposure":66005.757507,"claims":6715,"frequency":0.101734,"one_way_relativity":1.0,"relativity":1.0},{"factor":"vehicle_power","level":"7","level_order":4,"is_base":false,"exposure":62316.71301,"claims":6141,"frequency":0.098545,"one_way_relativity":0.968658,"relativity":0.925082},{"factor":"vehicle_power","level":"8","level_order":5,"is_base":false,"exposure":18158.838762,"claims":1521,"frequency":0.083761,"one_way_relativity":0.823336,"relativity":0.741397},{"factor":"vehicle_power","level":"9\u201310","level_order":6,"is_base":false,"exposure":24544.970269,"claims":2865,"frequency":0.116725,"one_way_relativity":1.147355,"relativity":1.070983},{"factor":"vehicle_power","level":"11+","level_order":7,"is_base":false,"exposure":13094.139644,"claims":1345,"frequency":0.102718,"one_way_relativity":1.009674,"relativity":0.891391}],"factorOrder":["bonus_malus","driver_age","vehicle_age","area","vehicle_brand","vehicle_power","fuel"],"factorLabels":{"area":"Area (A rural to F urban)","vehicle_power":"Vehicle power","vehicle_age":"Vehicle age","driver_age":"Driver age","bonus_malus":"Bonus-malus level","vehicle_brand":"Vehicle brand","fuel":"Fuel","region":"Region"},"credibility":{"s2":0.28833,"tau2":0.000185,"k":1556.453146,"collective_frequency":0.102641,"regions":22,"regions_by_exposure":[{"region":"R43","policies":1063,"exposure":459.320207,"claims":49.0,"own_frequency":0.106679,"credibility":0.227863,"credibility_frequency":0.103561},{"region":"R21","policies":2413,"exposure":961.185823,"claims":134.0,"own_frequency":0.139411,"credibility":0.381781,"credibility_frequency":0.116679},{"region":"R42","policies":1767,"exposure":965.653083,"claims":99.0,"own_frequency":0.102521,"credibility":0.382876,"credibility_frequency":0.102595},{"region":"R94","policies":3623,"exposure":1418.36794,"claims":207.0,"own_frequency":0.145942,"credibility":0.476791,"credibility_frequency":0.123287},{"region":"R83","policies":4237,"exposure":1863.462949,"claims":162.0,"own_frequency":0.086935,"credibility":0.544886,"credibility_frequency":0.094083},{"region":"R74","policies":3671,"exposure":1915.463499,"claims":207.0,"own_frequency":0.108068,"credibility":0.551702,"credibility_frequency":0.105635},{"region":"R23","policies":7023,"exposure":2561.442874,"claims":231.0,"own_frequency":0.090184,"credibility":0.622027,"credibility_frequency":0.094892},{"region":"R22","policies":6397,"exposure":2843.012624,"claims":355.0,"own_frequency":0.124868,"credibility":0.646218,"credibility_frequency":0.117004},{"region":"R26","policies":8353,"exposure":4000.107267,"claims":427.0,"own_frequency":0.106747,"credibility":0.719889,"credibility_frequency":0.105597},{"region":"R25","policies":8719,"exposure":5334.70716,"claims":504.0,"own_frequency":0.094476,"credibility":0.774138,"credibility_frequency":0.09632},{"region":"R73","policies":13670,"exposure":5597.03901,"claims":540.0,"own_frequency":0.09648,"credibility":0.782421,"credibility_frequency":0.09782},{"region":"R41","policies":10333,"exposure":6489.593071,"claims":482.0,"own_frequency":0.074273,"credibility":0.806557,"credibility_frequency":0.07976},{"region":"R54","policies":15221,"exposure":8912.999162,"claims":765.0,"own_frequency":0.08583,"credibility":0.851334,"credibility_frequency":0.088329},{"region":"R31","policies":21859,"exposure":9197.306593,"claims":946.0,"own_frequency":0.102856,"credibility":0.855264,"credibility_frequency":0.102825},{"region":"R72","policies":24928,"exposure":11373.451657,"claims":1077.0,"own_frequency":0.094694,"credibility":0.879624,"credibility_frequency":0.095651},{"region":"R91","policies":28789,"exposure":11868.515724,"claims":1243.0,"own_frequency":0.104731,"credibility":0.884063,"credibility_frequency":0.104489},{"region":"R52","policies":30942,"exposure":17517.006996,"claims":1612.0,"own_frequency":0.092025,"credibility":0.918397,"credibility_frequency":0.092891},{"region":"R53","policies":33746,"exposure":22199.362176,"claims":2144.0,"own_frequency":0.096579,"credibility":0.934481,"credibility_frequency":0.096977},{"region":"R11","policies":55983,"exposure":24288.991333,"claims":3144.0,"own_frequency":0.129441,"credibility":0.939778,"credibility_frequency":0.127827},{"region":"R93","policies":63392,"exposure":28556.030994,"claims":3143.0,"own_frequency":0.110064,"credibility":0.948312,"credibility_frequency":0.109681},{"region":"R82","policies":67735,"exposure":36169.466,"claims":4053.0,"own_frequency":0.112056,"credibility":0.958743,"credibility_frequency":0.111667},{"region":"R24","policies":128158,"exposure":82077.753837,"claims":7412.0,"own_frequency":0.090305,"credibility":0.98139,"credibility_frequency":0.090534}],"holdout_check":[{"predictor":"credibility","regions":22,"holdout_claims":7120,"predicted_claims":7244.053008,"poisson_deviance":40.03672},{"predictor":"own_region","regions":22,"holdout_claims":7120,"predicted_claims":7243.844188,"poisson_deviance":44.163284},{"predictor":"collective","regions":22,"holdout_claims":7120,"predicted_claims":7368.595455,"poisson_deviance":181.130459}]},"lorenz":{"minimum_bias":[[0.0,0.0],[0.0099,0.0042],[0.0198,0.0069],[0.0299,0.0126],[0.0399,0.0184],[0.05,0.0228],[0.0599,0.0278],[0.07,0.0346],[0.08,0.0392],[0.0899,0.0442],[0.0999,0.0489],[0.1099,0.0535],[0.12,0.0591],[0.13,0.0649],[0.1399,0.0698],[0.1491,0.0747],[0.1599,0.0817],[0.1697,0.0888],[0.1799,0.0955],[0.1899,0.1001],[0.2,0.1055],[0.2099,0.1131],[0.2199,0.1177],[0.2297,0.125],[0.24,0.134],[0.2499,0.1407],[0.26,0.1482],[0.27,0.1566],[0.2799,0.1636],[0.29,0.1715],[0.2993,0.1767],[0.31,0.1823],[0.3199,0.1895],[0.3299,0.1972],[0.34,0.2035],[0.35,0.2121],[0.36,0.2192],[0.3697,0.2271],[0.38,0.2362],[0.39,0.2438],[0.3992,0.251],[0.41,0.2596],[0.4197,0.2662],[0.43,0.2753],[0.44,0.2829],[0.4498,0.2902],[0.46,0.2975],[0.47,0.3038],[0.4799,0.3111],[0.4898,0.3188],[0.4995,0.3271],[0.5094,0.3354],[0.5199,0.3444],[0.5299,0.3518],[0.54,0.3631],[0.5497,0.3711],[0.56,0.3792],[0.57,0.3881],[0.58,0.3954],[0.5899,0.4034],[0.5997,0.411],[0.6097,0.4191],[0.6196,0.4282],[0.6298,0.4389],[0.6398,0.4473],[0.65,0.4551],[0.6598,0.4643],[0.6699,0.4729],[0.68,0.4813],[0.69,0.4902],[0.6999,0.4986],[0.71,0.5039],[0.7194,0.5142],[0.7297,0.5223],[0.74,0.5323],[0.7499,0.5419],[0.7597,0.5501],[0.77,0.5604],[0.78,0.5722],[0.79,0.5838],[0.8,0.5976],[0.81,0.6108],[0.8199,0.6226],[0.83,0.6353],[0.8399,0.6468],[0.85,0.6603],[0.86,0.6758],[0.87,0.6926],[0.88,0.7063],[0.89,0.7233],[0.9,0.7383],[0.91,0.7538],[0.92,0.7718],[0.93,0.7895],[0.94,0.8073],[0.95,0.8264],[0.96,0.8503],[0.97,0.8753],[0.98,0.91],[0.99,0.9549],[1.0,1.0]],"one_way:bonus_malus":[[0.0,0.0],[0.6294,0.4969],[0.7634,0.623],[0.9102,0.8222],[0.9899,0.9604],[1.0,1.0]]},"lorenzPlans":[{"plan":"minimum_bias","label":"All seven factors","cls":"s1","gini":0.276535},{"plan":"one_way:bonus_malus","label":"Bonus-malus alone","cls":"s3","gini":0.163148}]};</script>
+<script>/* Loss Ledger report charts: vanilla SVG, theme tokens from CSS custom properties.
+   Helpers (frame, scales, tooltip, table view, nav, theme toggle) are shared with the
+   Telematics Risk Model report. Every chart has a hover layer and a table view. */
+(function () {
+  "use strict";
+  const D = window.CASE_DATA;
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
+  const pct = (v, d = 0) => (v == null ? "–" : (100 * v).toFixed(d) + "%");
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, cls, anchor) {
+    const t = el("text", { x, y, class: cls || "tick", "text-anchor": anchor || "start" }, parent);
+    t.textContent = s;
+    return t;
+  }
+  function linear(d0, d1, r0, r1) {
+    const f = (v) => r0 + ((v - d0) / (d1 - d0)) * (r1 - r0);
+    f.inv = (p) => d0 + ((p - r0) / (r1 - r0)) * (d1 - d0);
+    return f;
+  }
+  function logScale(d0, d1, r0, r1) {
+    const a = Math.log(d0), b = Math.log(d1);
+    const f = (v) => r0 + ((Math.log(Math.max(v, d0 * 1e-3)) - a) / (b - a)) * (r1 - r0);
+    return f;
+  }
+  function niceTicks(lo, hi, n) {
+    const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / n)));
+    const err = ((hi - lo) / n) / step;
+    const m = err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+    const s = m * step, out = [];
+    for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) out.push(+v.toFixed(10));
+    return out;
+  }
+  function logTicks(lo, hi) {
+    const out = [], mults = Math.log10(hi / lo) > 2.2 ? [1] : Math.log10(hi / lo) > 1.2 ? [1, 3] : [1, 2, 5];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+      for (const m of mults) { const v = m * Math.pow(10, e); if (v >= lo * 0.999 && v <= hi * 1.001) out.push(v); }
+    return out;
+  }
+  const narrowHost = (host) => host.getBoundingClientRect().width < 560;
+  const short = (v) => (v >= 1 ? +v.toFixed(2) + "" : +v.toPrecision(2) + "");
+
+  /* ---------- frame: svg with plot area, gridlines and axes ---------- */
+  function frame(host, opts) {
+    const W0 = opts.width || 720, H0 = opts.height || 360;
+    const W = Math.max(260, Math.round(host.getBoundingClientRect().width) || W0);
+    const H = opts.fixedH || W >= W0 ? H0 : Math.round(Math.max(opts.minH || 220, H0 * Math.min(1, (W / W0) * 1.35)));
+    const m = Object.assign({ t: 12, r: 16, b: 44, l: 56 }, opts.margin || {});
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+                            "aria-label": opts.aria || "" }, host);
+    const g = el("g", {}, svg);
+    const px = [m.l, W - m.r], py = [H - m.b, m.t];
+    const x = opts.xlog ? logScale(opts.x[0], opts.x[1], px[0], px[1]) : linear(opts.x[0], opts.x[1], px[0], px[1]);
+    const y = opts.ylog ? logScale(opts.y[0], opts.y[1], py[0], py[1]) : linear(opts.y[0], opts.y[1], py[0], py[1]);
+    const grid = el("g", {}, g);
+    const yt = opts.yticks || (opts.ylog ? logTicks(opts.y[0], opts.y[1]) : niceTicks(opts.y[0], opts.y[1], 5));
+    for (const v of yt) {
+      el("line", { x1: px[0], x2: px[1], y1: y(v), y2: y(v), class: "grid" }, grid);
+      text(grid, px[0] - 8, y(v) + 4, opts.yfmt ? opts.yfmt(v) : short(v), "tick", "end");
+    }
+    if (opts.xticks) for (const [v, s] of opts.xticks) text(grid, x(v), py[0] + 18, s, "tick", "middle");
+    el("line", { x1: px[0], x2: px[1], y1: py[0], y2: py[0], class: "axis" }, grid);
+    if (opts.xlabel) text(g, (px[0] + px[1]) / 2, H - 6, opts.xlabel, "axis-label", "middle");
+    if (opts.ylabel) {
+      const t = text(g, 0, 0, opts.ylabel, "axis-label", "middle");
+      t.setAttribute("transform", `translate(12 ${(py[0] + py[1]) / 2}) rotate(-90)`);
+    }
+    return { svg, g, x, y, px, py, W, H };
+  }
+
+  /* ---------- tooltip ---------- */
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.setAttribute("role", "status");
+  document.body.appendChild(tip);
+  function showTip(evt, html) {
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    const r = tip.getBoundingClientRect();
+    let x = evt.clientX + 14, y = evt.clientY + 14;
+    if (x + r.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - r.width - 14);
+    if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function hoverTarget(parent, attrs, html) {
+    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
+    t.removeAttribute("tag");
+    t.addEventListener("mousemove", (e) => showTip(e, html()));
+    t.addEventListener("mouseleave", hideTip);
+    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
+      showTip({ clientX: b.right, clientY: b.top }, html()); });
+    t.addEventListener("blur", hideTip);
+    return t;
+  }
+
+  /* ---------- table view ---------- */
+  function table(host, head, rows, caption) {
+    const det = document.createElement("details");
+    det.className = "table-view";
+    det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
+    const tbl = document.createElement("table");
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+      rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
+    /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
+    const box = document.createElement("div");
+    box.className = "table-scroll";
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    const title = host.closest("figure")?.querySelector("figcaption b")?.textContent;
+    box.setAttribute("aria-label", [title || "Chart", caption || "data table"].join(": "));
+    box.appendChild(tbl);
+    det.appendChild(box);
+    host.appendChild(det);
+  }
+  function legend(host, items) {
+    const div = document.createElement("div");
+    div.className = "legend";
+    div.innerHTML = items.map(([cls, s, kind]) =>
+      `<span><i class="key ${kind || "line"} ${cls}"></i>${s}</span>`).join("");
+    host.appendChild(div);
+  }
+  function line(g, pts, cls) {
+    return el("path", { d: "M" + pts.map((p) => p.join(",")).join("L"), class: "line " + cls }, g);
+  }
+  function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
+  function crosshair(f, xs, fn, label) {
+    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
+       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
+       readers hear the same text as the tooltip. */
+    const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
+    v.style.display = "none";
+    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
+      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
+    let cur = 0;
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "");
+    function place(i) {
+      cur = i;
+      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(fn(i)));
+    }
+    function atPoint(i) {
+      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+      const s = pt.matrixTransform(f.svg.getScreenCTM());
+      return { clientX: s.x, clientY: s.y };
+    }
+    r.addEventListener("mousemove", (e) => {
+      const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
+      let best = 0;
+      xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
+      place(best);
+      showTip(e, fn(best));
+    });
+    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur)); });
+    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = xs.length - 1;
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+      let i;
+      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      place(i);
+      showTip(atPoint(i), fn(i));
+    });
+  }
+
+
+  function roundedTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+
+  /* ================= Shared formatting ================= */
+
+  const thou = (v) => Math.round(v).toLocaleString("en-US");
+  const SHORT = { comauto: "Commercial auto", medmal: "Medical malpractice", othliab: "Other liability",
+    ppauto: "Private passenger auto", prodliab: "Product liability", wkcomp: "Workers' comp", all: "All lines" };
+  function roundedRight(x, y, w, h, r) {
+    r = Math.min(r, w, h / 2);
+    return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+  }
+  function stat(parent, value, label, cls) {
+    const d = document.createElement("div"); d.className = "stat";
+    d.innerHTML = `<div class="stat-v ${cls || ""}">${value}</div><div class="stat-k">${label}</div>`;
+    parent.appendChild(d);
+  }
+
+  /* ================= Funnel: books left after each quality rule ================= */
+  /* rules after the first read as continuations ("and positive ..."): show them as "+ positive ..." */
+  const ruleLabel = (rule) => rule.startsWith("and ") ? "+ " + rule.slice(4) : rule;
+  function funnel(host) {
+    const rows = D.funnel, max = rows[0].triangles;
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    const rowH = 50, padR = 96, H = rows.length * rowH + 8;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Books remaining after each data-quality rule" }, host);
+    const x = linear(0, max, 0, W - padR);
+    rows.forEach((r, i) => {
+      const y = i * rowH + 4, prev = i ? rows[i - 1].triangles : null;
+      text(svg, 0, y + 14, ruleLabel(r.rule), "tick");
+      el("path", { d: roundedRight(0, y + 22, Math.max(2, x(r.triangles)), 16, 4), class: "bar s1" }, svg);
+      const t = text(svg, x(r.triangles) + 8, y + 35, String(r.triangles), "direct");
+      if (prev != null) {
+        const s = el("tspan", { class: "tick", dx: 6 }, t);
+        s.textContent = `−${prev - r.triangles}`;
+      }
+      hoverTarget(svg, { x: 0, y, width: W, height: rowH - 4 }, () =>
+        `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
+        (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
+    });
+    table(host, ["Step", "Rule", "Books remaining", "Removed"],
+      rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
+  }
+
+  /* ================= Triangle: one book, known vs future, projection vs actual ================= */
+  function triangle(host) {
+    const books = D.examples, VY = D.valuationYear;
+    let current = 0;
+    const ctl = document.createElement("div"); ctl.className = "controls";
+    ctl.innerHTML = `<span class="ctl-label">Book</span>` + books.map((b, i) =>
+      `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${b.company_name}</button>`).join("");
+    host.appendChild(ctl);
+    legend(host, [["seq", `Known at the end of ${VY}`, "seq"], ["", "In the future (hatched)", "hatch"]]);
+    const area = document.createElement("div"); host.appendChild(area);
+    const scale = document.createElement("div"); scale.className = "scale-legend";
+    scale.innerHTML = `Share of the accident year's final paid <span>0%</span><span class="ramp"></span><span>100%</span>`;
+    host.appendChild(scale);
+    const verdict = document.createElement("div"); verdict.className = "verdict"; host.appendChild(verdict);
+    const tableHost = document.createElement("div"); host.appendChild(tableHost);
+    const live = document.createElement("p"); live.className = "sr-only"; live.setAttribute("aria-live", "polite");
+    host.appendChild(live);
+
+    function draw() {
+      const b = books[current];
+      area.innerHTML = ""; verdict.innerHTML = ""; tableHost.innerHTML = "";
+      const W = Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
+      const narrow = W < 560, left = narrow ? 40 : 52, top = 22;
+      const cs = Math.min(44, Math.floor((W - left - 4) / 10)), H = top + cs * 10 + 6;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Paid-loss triangle for ${b.company_name}, known and future cells` }, area);
+      const uid = "hatch" + current;
+      const defs = el("defs", {}, svg);
+      const pat = el("pattern", { id: uid, width: 6, height: 6, patternUnits: "userSpaceOnUse",
+        patternTransform: "rotate(45)" }, defs);
+      el("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "hatch-line" }, pat);
+      const years = [...new Set(b.cells.map((c) => c.accident_year))].sort();
+      const final = {};
+      b.cells.forEach((c) => { if (c.dev_lag === 10) final[c.accident_year] = c.actual_paid; });
+      for (let k = 1; k <= 10; k++)
+        text(svg, left + (k - 0.5) * cs, 14, narrow ? String(k) : (k === 1 ? "Yr 1" : String(k)), "tick small", "middle");
+      years.forEach((ay, r) => text(svg, left - 6, top + (r + 0.5) * cs + 4, narrow ? "’" + String(ay).slice(2) : ay, "tick small", "end"));
+      b.cells.forEach((c) => {
+        const r = years.indexOf(c.accident_year), x = left + (c.dev_lag - 1) * cs, y = top + r * cs;
+        const v = Math.max(0, Math.min(1, c.actual_paid / final[c.accident_year]));
+        const rect = el("rect", { x, y, width: cs, height: cs, rx: 3, class: "cell seq" }, svg);
+        rect.style.setProperty("--v", v.toFixed(3));
+        if (!c.is_known) el("rect", { x: x + 1, y: y + 1, width: cs - 2, height: cs - 2, rx: 3, fill: `url(#${uid})` }, svg);
+        hoverTarget(svg, { x, y, width: cs, height: cs }, () => {
+          const head = `<b>Accident year ${c.accident_year}, development year ${c.dev_lag}</b><br>`;
+          if (c.is_known) return head + `Known: ${thou(c.actual_paid)} paid to date`;
+          const diff = c.projected_paid / c.actual_paid - 1;
+          return head + `Chain-ladder projection: ${thou(c.projected_paid)}<br>Actually paid: ${thou(c.actual_paid)}` +
+            `<br>Projection ${diff >= 0 ? "high" : "low"} by ${Math.abs(100 * diff).toFixed(1)}%`;
+        });
+      });
+      /* the valuation diagonal: a staircase between known and future cells */
+      let d = `M${left + 10 * cs},${top}`;
+      years.forEach((ay, r) => {
+        const known = Math.min(10, VY - ay + 1), xk = left + known * cs;
+        d += `H${xk}V${top + (r + 1) * cs}`;
+      });
+      el("path", { d, class: "refline", fill: "none" }, svg);
+
+      const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
+      const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
+      stat(verdict, thou(b.estimated_reserve), `Estimated reserve, ${VY} ($000)`);
+      stat(verdict, `${thou(b.reserve_p02_5)}–${thou(b.reserve_p97_5)}`, "95% interval (Mack, lognormal)");
+      stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
+      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
+        inside ? "hit-ok" : "miss");
+      table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
+        b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),
+          f.realized_factor == null ? "–" : f.realized_factor.toFixed(4),
+          f.realized_factor == null ? "–" : (f.realized_factor - f.dev_factor >= 0 ? "+" : "−") +
+            Math.abs(f.realized_factor - f.dev_factor).toFixed(4)]),
+        `${b.company_name}, development factors estimated in ${VY} and realized afterwards`);
+      live.textContent = `Showing ${b.company_name}. Actual outcome ${where.toLowerCase()} the 95% interval.`;
+    }
+    ctl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button"); if (!btn) return;
+      current = +btn.dataset.i;
+      ctl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === btn)));
+      draw();
+    });
+    draw();
+  }
+
+  /* ================= Intervals: every book, sorted by interval width ================= */
+  function intervals(host) {
+    const books = D.books.map((b) => ({ id: b[0], name: b[1], lob: b[2], est: b[3], act: b[4], lo: b[5], hi: b[6],
+      cv: b[7], pit: b[8], rank: b[9] })).sort((a, b) => a.rank - b.rank); /* the warehouse's order */
+    const n = books.length, Y0 = 0.1, Y1 = 10;
+    const clamp = (v) => Math.max(Y0, Math.min(Y1, v));
+    legend(host, [["in", "Actual, inside its 95% interval", "dot"], ["out", "Actual, outside", "ring"],
+      ["", "95% interval", "line"]]);
+    host.querySelector(".legend .key.dot.in").style.background = "var(--s1)";
+    host.querySelector(".legend .key.line").style.background = "var(--axis)";
+    const f = frame(host, { width: 760, height: 400, minH: 300, x: [-2, n + 1], y: [Y0, Y1], ylog: true,
+      yticks: [0.1, 0.2, 0.5, 1, 2, 5, 10], yfmt: (v) => v + "×", margin: { t: 44, l: 52, b: 34 },
+      ylabel: "Actual ÷ estimate", xlabel: host.getBoundingClientRect().width < 560 ? "Books: narrowest interval → widest" : "Books, from the narrowest interval to the widest",
+      aria: "Actual reserve against the 95% interval for every book, sorted by interval width" });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(1), y2: f.y(1), class: "refline" }, f.g);
+    const narrow = f.W < 560;
+    /* quarters by interval width, labelled with their coverage; each band holds the books
+       the warehouse put in it (ntile(4) sizes, not n / 4), so its label matches its books */
+    let start = 0;
+    D.width.forEach((w, i) => {
+      const a = start, b = start + w.triangles - 1, xm = (f.x(a) + f.x(b)) / 2;
+      start += w.triangles;
+      if (i) el("line", { x1: f.x(a - 0.5), x2: f.x(a - 0.5), y1: f.py[1] - 40, y2: f.py[0], class: "band-sep" }, f.g);
+      text(f.g, xm, f.py[1] - 26, narrow ? pct(w.coverage_95) : `${pct(w.coverage_95)} inside`, "band-label", "middle");
+      text(f.g, xm, f.py[1] - 11, narrow ? (i === 3 ? "widest" : `CV ≤${pct(w.max_mack_cv)}`) : (i === 0 ? "narrowest quarter" : i === 3 ? "widest quarter" : `quarter ${i + 1}`), "band-sub", "middle");
+    });
+    const ints = el("g", {}, f.g), marks = el("g", {}, f.g);
+    let off = 0;
+    books.forEach((b, i) => {
+      const x = f.x(i), inside = b.pit >= 0.025 && b.pit <= 0.975;
+      el("line", { x1: x, x2: x, y1: f.y(clamp(b.lo / b.est)), y2: f.y(clamp(b.hi / b.est)),
+        class: "interval" + (inside ? "" : " miss") }, ints);
+      const r = b.act / b.est, rc = clamp(r);
+      if (r !== rc || r <= 0) off++;
+      if (r !== rc || r <= 0) {
+        const y = f.y(rc), s = rc === Y1 ? -1 : 1;
+        el("path", { d: `M${x - 3.5},${y}L${x + 3.5},${y}L${x},${y - 6 * s}Z`, class: "edge" }, marks);
+      } else if (inside) el("circle", { cx: x, cy: f.y(r), r: narrow ? 1.6 : 2.2, class: "dot in" }, marks);
+      else el("circle", { cx: x, cy: f.y(r), r: narrow ? 2.2 : 3, class: "ring out" }, marks);
+    });
+    text(f.g, f.px[1], f.y(1) - 6, "estimate", "ref-label halo", "end");
+    crosshair(f, books.map((_, i) => i), (i) => {
+      const b = books[i], inside = b.pit >= 0.025 && b.pit <= 0.975;
+      return `<b>${b.name}</b><br>${SHORT[b.lob]}<br>Estimate ${thou(b.est)} · interval ${thou(b.lo)}–${thou(b.hi)}` +
+        `<br>Actual ${thou(b.act)} · ${inside ? "inside" : (b.pit < 0.025 ? "below" : "above")} · PIT ${b.pit.toFixed(2)}` +
+        `<br>Coefficient of variation ${(100 * b.cv).toFixed(1)}%`;
+    }, "Books, from the narrowest interval to the widest. Use the arrow keys to step through them.");
+    const note = document.createElement("p"); note.className = "chart-note";
+    note.textContent = `${off} books whose actual reserve was outside 0.1× to 10× the estimate (including zero or negative, when recoveries exceeded payments) are drawn as triangles at the edge.`;
+    host.appendChild(note);
+    table(host, ["Quarter by interval width", "Books", "CV range", "In 95% interval", "In 50% interval", "Above", "Below"],
+      D.width.map((w) => [w.width_quartile, w.triangles, `${pct(w.min_mack_cv, 1)}–${pct(w.max_mack_cv, 1)}`,
+        pct(w.coverage_95), pct(w.coverage_50), pct(w.share_above_95), pct(w.share_below_95)]),
+      "coverage by quarter of interval width; per-book results are in results/backtest_by_triangle.csv");
+  }
+
+  /* ================= PIT histogram ================= */
+  function pit(host) {
+    // data-source names another histogram in CASE_DATA (the reported-incurred scoreboard)
+    const rows = D[host.dataset.source || "pit"], total = rows.reduce((s, r) => s + r.triangles, 0), expect = total / rows.length;
+    const ymax = Math.max(...rows.map((r) => r.triangles)) * 1.12;
+    const f = frame(host, { width: 720, height: 300, minH: 240, x: [-0.5, 9.5], y: [0, ymax],
+      xticks: Array.from({ length: 11 }, (_, i) => [i - 0.5, f2(i / 10)]), margin: { b: 44, l: 48, r: 20 },
+      ylabel: "Books", xlabel: "Where the actual landed in the predicted distribution (PIT)",
+      aria: "Histogram of PIT values in ten bins against a flat calibrated reference" });
+    function f2(v) { return v.toFixed(1); }
+    const bw = (f.x(1) - f.x(0)) - 4;
+    rows.forEach((r, i) => {
+      const x0 = f.x(i) - bw / 2, y0 = f.y(r.triangles);
+      el("path", { d: roundedTop(x0, y0, bw, f.py[0] - y0, 4), class: "bar s1" }, f.g);
+      hoverTarget(f.g, { x: x0 - 2, y: f.py[1], width: bw + 4, height: f.py[0] - f.py[1] }, () =>
+        `<b>PIT ${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}</b><br>${r.triangles} books` +
+        `<br>${Math.round(expect)} expected if calibrated`);
+    });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
+    text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    table(host, ["PIT range", "Books", "Expected if calibrated"],
+      rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
+  }
+
+  /* ================= Coverage by line: two dot-plot panels ================= */
+  function coverage(host) {
+    const lines = D.byLob.filter((r) => r.lob !== "all").sort((a, b) => b.coverage_95 - a.coverage_95);
+    const rows = [...lines, D.byLob.find((r) => r.lob === "all")];
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 30, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by line of business` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH, total = r.lob === "all";
+        if (total) el("line", { x1: 0, x2: W, y1: y - rowH / 2, y2: y - rowH / 2, class: "axis" }, svg);
+        const t = text(svg, labelW - 10, y + 4, `${SHORT[r.lob]} (${r.triangles})`, total ? "direct" : "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: total ? 6 : 4.5, class: "dot " + (total ? "total" : "s1") }, svg);
+        if (total) text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.lobNames[r.lob]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
+      });
+    });
+    table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
+      rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), signedPct(r.median_error_pct_of_reserve)]));
+  }
+
+  /* ================= Coverage by method: two dot-plot panels ================= */
+  function methods(host) {
+    // data-methods lists the methods to show, in order; every method if absent
+    const pick = host.dataset.methods ? host.dataset.methods.split(",") : null;
+    const rows = pick ? pick.map((m) => D.methods.find((r) => r.method === m)) : D.methods;
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 34, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by method` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 10, y + 4, D.methodNames[r.method], "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: 5, class: "dot s1" }, svg);
+        text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.methodNames[r.method]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
+      });
+    });
+    table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
+      rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), r.mean_interval_score_95.toFixed(3)]));
+  }
+
+  /* ================= Pricing (the French motor case, pricing.html) ================= */
+
+  /* Relativities: one small panel per factor. Ring = one-way (the level's own frequency
+     against the base level's); dot = minimum-bias, with every other factor held fixed.
+     Log scale, so 0.5 and 2 sit equally far from 1. */
+  function relativities(host) {
+    const rows = D.relativities, factors = D.factorOrder;
+    const lo = Math.min(...rows.map((r) => Math.min(r.relativity, r.one_way_relativity))) * 0.85;
+    const hi = Math.max(...rows.map((r) => Math.max(r.relativity, r.one_way_relativity))) * 1.15;
+    legend(host, [["s2", "One factor at a time (one-way)", "ring"], ["s1", "All seven together (minimum bias)", "dot"]]);
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    const ticks = [0.5, 1, 2, 4].filter((v) => v >= lo && v <= hi);
+    for (const factor of factors) {
+      const levels = rows.filter((r) => r.factor === factor).sort((a, b) => a.level_order - b.level_order);
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = D.factorLabels[factor]; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = 64, rowH = 24, top = 6, H = top + levels.length * rowH + 24;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Claim-frequency relativities by ${D.factorLabels[factor]}, one-way and minimum-bias` }, cell);
+      const x = logScale(lo, hi, labelW, W - 12), y0 = top + levels.length * rowH;
+      ticks.forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: v === 1 ? "refline" : "grid" }, svg);
+        text(svg, x(v), y0 + 16, "×" + v, "tick small", "middle");
+      });
+      levels.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 8, y + 4, r.level + (r.is_base ? " *" : ""), "tick", "end");
+        el("line", { x1: x(r.one_way_relativity), x2: x(r.relativity), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r.relativity), cy: y, r: 4.5, class: "dot s1" }, svg);
+        el("circle", { cx: x(r.one_way_relativity), cy: y, r: 4.5, class: "ring s2" }, svg);
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.factorLabels[factor]}: ${r.level}</b>${r.is_base ? " (base level)" : ""}` +
+          `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
+          `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
+      });
+    }
+    table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
+      factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
+        .map((r) => [D.factorLabels[f], r.level + (r.is_base ? " (base)" : ""), thou(r.exposure), thou(r.claims),
+          fmt(r.one_way_relativity, 3), fmt(r.relativity, 3)])),
+      "relativities to each factor's base level (*), the level with the most exposure");
+  }
+
+  /* Credibility: each region's own training frequency (ring) pulled towards the
+     collective frequency (line) by 1 - Z; the dot is the credibility estimate. */
+  function credibility(host) {
+    const C = D.credibility, rows = C.regions_by_exposure;
+    const freqs = rows.flatMap((r) => [r.own_frequency, r.credibility_frequency]);
+    const lo = Math.min(...freqs) * 0.92, hi = Math.max(...freqs) * 1.06;
+    legend(host, [["s2", "Region's own frequency", "ring"], ["s1", "Credibility estimate", "dot"], ["ink", "Collective frequency", "line"]]);
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    /* on a narrow screen the label drops the exposure, which the table view and tooltip keep */
+    const narrow = W < 480;
+    const labelW = narrow ? 96 : Math.min(190, Math.round(W * 0.36)), rowH = 24, top = 8, H = top + rows.length * rowH + 42;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Each region's claim frequency, its own against the credibility estimate, smallest region first" }, host);
+    const x = linear(lo, hi, labelW, W - 16), y0 = top + rows.length * rowH;
+    niceTicks(lo, hi, narrowHost(host) ? 3 : 5).forEach((v) => {
+      el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+      text(svg, x(v), y0 + 16, v.toFixed(2), "tick small", "middle");
+    });
+    el("line", { x1: x(C.collective_frequency), x2: x(C.collective_frequency), y1: top - 4, y2: y0, class: "refline" }, svg);
+    rows.forEach((r, i) => {
+      const y = top + (i + 0.5) * rowH;
+      text(svg, labelW - 10, y + 4, narrow ? `${r.region} · Z ${fmt(r.credibility, 2)}`
+        : `${r.region} · ${thou(r.exposure)} · Z ${fmt(r.credibility, 2)}`, "tick", "end");
+      el("line", { x1: x(r.own_frequency), x2: x(r.credibility_frequency), y1: y, y2: y, class: "connector" }, svg);
+      el("circle", { cx: x(r.credibility_frequency), cy: y, r: 4.5, class: "dot s1" }, svg);
+      el("circle", { cx: x(r.own_frequency), cy: y, r: 4.5, class: "ring s2" }, svg);
+      hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+        `<b>Region ${r.region}</b><br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training` +
+        `<br>Own ${fmt(r.own_frequency, 4)} · credibility ${fmt(r.credibility_frequency, 4)}` +
+        `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
+    });
+    text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
+      rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
+        fmt(r.credibility_frequency, 4)]),
+      `smallest region first; collective frequency ${fmt(C.collective_frequency, 4)}`);
+  }
+
+  /* Lorenz: cumulative share of claims against cumulative share of exposure, cheapest
+     predicted risk first. The diagonal is a plan that cannot rank at all. */
+  function lorenz(host) {
+    const plans = D.lorenzPlans;
+    const f = frame(host, { width: 560, height: 420, minH: 300, fixedH: false, x: [0, 1], y: [0, 1],
+      xticks: [0, 0.25, 0.5, 0.75, 1].map((v) => [v, pct(v)]), yfmt: (v) => pct(v), margin: { l: 52, b: 46, r: 20 },
+      xlabel: narrowHost(host) ? "Share of car-years, cheapest first" : "Share of hold-out car-years, lowest predicted frequency first",
+      ylabel: "Share of hold-out claims",
+      aria: "Ordered Lorenz curves of the rating plans on the hold-out sample, with the diagonal of a plan that cannot rank" });
+    el("line", { x1: f.x(0), y1: f.y(0), x2: f.x(1), y2: f.y(1), class: "refline" }, f.g);
+    const angle = Math.atan2(f.y(0) - f.y(1), f.x(1) - f.x(0)) * 180 / Math.PI;
+    const lx = f.x(0.36), ly = f.y(0.36) - 8;
+    text(f.g, lx, ly, "no ranking (Gini 0)", "ref-label halo", "middle").setAttribute("transform", `rotate(${-angle} ${lx} ${ly})`);
+    plans.forEach((p) => line(f.g, D.lorenz[p.plan].map(([a, b]) => [f.x(a), f.y(b)]), p.cls));
+    legend(host, plans.map((p) => [p.cls, `${p.label} (Gini ${fmt(p.gini, 3)})`, "line"]));
+    const xs = D.lorenz[plans[0].plan].map(([a]) => a);
+    const at = (pts, xv) => { let best = pts[0]; for (const q of pts) if (q[0] <= xv + 1e-9) best = q; return best[1]; };
+    crosshair(f, xs, (i) => `<b>Cheapest ${pct(xs[i])} of car-years</b>` +
+      plans.map((p) => `<br>${p.label}: ${pct(at(D.lorenz[p.plan], xs[i]), 1)} of claims`).join(""),
+      "Lorenz curves: use arrow keys to move along the share of car-years");
+    table(host, ["Share of car-years", ...plans.map((p) => p.label + ": share of claims")],
+      [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((v) =>
+        [pct(v), ...plans.map((p) => pct(at(D.lorenz[p.plan], v), 1))]),
+      "each curve read at every tenth of car-years");
+  }
+
+  function signedPct(v) {
+    return ((v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
+  }
+
+  const charts = { funnel, triangle, intervals, pit, coverage, methods, relativities, credibility, lorenz };
+  const hosts = [...document.querySelectorAll("[data-chart]")];
+  const widths = new Map();
+  function render(host) { host.innerHTML = ""; widths.set(host, host.clientWidth); charts[host.dataset.chart](host); }
+  hosts.forEach(render);
+  let pending;
+  window.addEventListener("resize", () => { clearTimeout(pending); pending = setTimeout(() => hosts.forEach((h) => {
+    if (Math.abs(h.clientWidth - widths.get(h)) > 24) render(h); }), 150); });
+
+  /* section nav: mark the section being read */
+  const links = [...document.querySelectorAll(".toc a[href^='#']")];
+  const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+  if (sections.length) {
+    /* the current section is the last whose heading has passed the top third of the viewport */
+    let ticking = false;
+    function markCurrent() {
+      ticking = false;
+      let cur = null;
+      for (const s of sections) if (s.getBoundingClientRect().top < window.innerHeight / 3) cur = s.id;
+      links.forEach((a) => { if (a.getAttribute("href") === "#" + cur) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current"); });
+    }
+    window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markCurrent); } },
+      { passive: true });
+    markCurrent();
+  }
+
+  /* a scroll hint above a wide table, shown only while the table overflows its box */
+  document.querySelectorAll(".scroll-hint").forEach((hint) => {
+    const box = hint.nextElementSibling;
+    const fit = () => { hint.hidden = box.scrollWidth <= box.clientWidth + 1; };
+    fit();
+    window.addEventListener("resize", fit, { passive: true });
+  });
+
+  /* theme toggle: stamps data-theme on <html>, remembered per viewer (applied early in <head>) */
+  const btn = document.getElementById("theme-toggle");
+  const root = document.documentElement;
+  if (!btn) return; /* embedded copies let the host set the theme */
+  function current() { return root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+  function sync() { btn.textContent = current() === "dark" ? "Light mode" : "Dark mode"; }
+  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* ignore */ } sync(); });
+  sync();
+})();
+</script>
+</body>
+</html>

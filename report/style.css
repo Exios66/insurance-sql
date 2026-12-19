@@ -130,6 +130,7 @@ p { margin: 0 0 1em; }
 ul { padding-left: 1.2em; }
 li { margin: .4em 0; }
 li::marker { color: var(--green); }
+.kicker { font: 600 13px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin: 0 0 10px; }
 .lede { max-width: 32em; font-size: 21px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; margin-bottom: 20px; }
 a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -312,6 +313,8 @@ h2.appendix { font-size: 24px; }
 pre.repro { margin: 12px 0; padding: 14px 18px; overflow-x: auto; border: 1px solid var(--rule);
   border-left: 3px solid var(--green); background: var(--surface); font: 13.5px/1.7 var(--mono); }
 pre.repro code { background: none; padding: 0; font-size: inherit; }
+.table-title { font: 600 15px/1.45 var(--sans); color: var(--ink); margin: 24px 0 0; }
+.table-title + .table-scroll { margin-top: 8px; }
 .scroll-hint { margin: 8px 0 -8px; font: 13px var(--sans); color: var(--ink2); }
 .scroll-hint[hidden] { display: none; }
 .halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }

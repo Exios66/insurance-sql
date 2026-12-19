@@ -461,11 +461,119 @@
         pct(r.share_below_95), r.mean_interval_score_95.toFixed(3)]));
   }
 
+  /* ================= Pricing (the French motor case, pricing.html) ================= */
+
+  /* Relativities: one small panel per factor. Ring = one-way (the level's own frequency
+     against the base level's); dot = minimum-bias, with every other factor held fixed.
+     Log scale, so 0.5 and 2 sit equally far from 1. */
+  function relativities(host) {
+    const rows = D.relativities, factors = D.factorOrder;
+    const lo = Math.min(...rows.map((r) => Math.min(r.relativity, r.one_way_relativity))) * 0.85;
+    const hi = Math.max(...rows.map((r) => Math.max(r.relativity, r.one_way_relativity))) * 1.15;
+    legend(host, [["s2", "One factor at a time (one-way)", "ring"], ["s1", "All seven together (minimum bias)", "dot"]]);
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    const ticks = [0.5, 1, 2, 4].filter((v) => v >= lo && v <= hi);
+    for (const factor of factors) {
+      const levels = rows.filter((r) => r.factor === factor).sort((a, b) => a.level_order - b.level_order);
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = D.factorLabels[factor]; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = 64, rowH = 24, top = 6, H = top + levels.length * rowH + 24;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Claim-frequency relativities by ${D.factorLabels[factor]}, one-way and minimum-bias` }, cell);
+      const x = logScale(lo, hi, labelW, W - 12), y0 = top + levels.length * rowH;
+      ticks.forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: v === 1 ? "refline" : "grid" }, svg);
+        text(svg, x(v), y0 + 16, "×" + v, "tick small", "middle");
+      });
+      levels.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 8, y + 4, r.level + (r.is_base ? " *" : ""), "tick", "end");
+        el("line", { x1: x(r.one_way_relativity), x2: x(r.relativity), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r.relativity), cy: y, r: 4.5, class: "dot s1" }, svg);
+        el("circle", { cx: x(r.one_way_relativity), cy: y, r: 4.5, class: "ring s2" }, svg);
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.factorLabels[factor]}: ${r.level}</b>${r.is_base ? " (base level)" : ""}` +
+          `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
+          `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
+      });
+    }
+    table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
+      factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
+        .map((r) => [D.factorLabels[f], r.level + (r.is_base ? " (base)" : ""), thou(r.exposure), thou(r.claims),
+          fmt(r.one_way_relativity, 3), fmt(r.relativity, 3)])),
+      "relativities to each factor's base level (*), the level with the most exposure");
+  }
+
+  /* Credibility: each region's own training frequency (ring) pulled towards the
+     collective frequency (line) by 1 - Z; the dot is the credibility estimate. */
+  function credibility(host) {
+    const C = D.credibility, rows = C.regions_by_exposure;
+    const freqs = rows.flatMap((r) => [r.own_frequency, r.credibility_frequency]);
+    const lo = Math.min(...freqs) * 0.92, hi = Math.max(...freqs) * 1.06;
+    legend(host, [["s2", "Region's own frequency", "ring"], ["s1", "Credibility estimate", "dot"], ["ink", "Collective frequency", "line"]]);
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    /* on a narrow screen the label drops the exposure, which the table view and tooltip keep */
+    const narrow = W < 480;
+    const labelW = narrow ? 96 : Math.min(190, Math.round(W * 0.36)), rowH = 24, top = 8, H = top + rows.length * rowH + 42;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Each region's claim frequency, its own against the credibility estimate, smallest region first" }, host);
+    const x = linear(lo, hi, labelW, W - 16), y0 = top + rows.length * rowH;
+    niceTicks(lo, hi, narrowHost(host) ? 3 : 5).forEach((v) => {
+      el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+      text(svg, x(v), y0 + 16, v.toFixed(2), "tick small", "middle");
+    });
+    el("line", { x1: x(C.collective_frequency), x2: x(C.collective_frequency), y1: top - 4, y2: y0, class: "refline" }, svg);
+    rows.forEach((r, i) => {
+      const y = top + (i + 0.5) * rowH;
+      text(svg, labelW - 10, y + 4, narrow ? `${r.region} · Z ${fmt(r.credibility, 2)}`
+        : `${r.region} · ${thou(r.exposure)} · Z ${fmt(r.credibility, 2)}`, "tick", "end");
+      el("line", { x1: x(r.own_frequency), x2: x(r.credibility_frequency), y1: y, y2: y, class: "connector" }, svg);
+      el("circle", { cx: x(r.credibility_frequency), cy: y, r: 4.5, class: "dot s1" }, svg);
+      el("circle", { cx: x(r.own_frequency), cy: y, r: 4.5, class: "ring s2" }, svg);
+      hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+        `<b>Region ${r.region}</b><br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training` +
+        `<br>Own ${fmt(r.own_frequency, 4)} · credibility ${fmt(r.credibility_frequency, 4)}` +
+        `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
+    });
+    text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
+      rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
+        fmt(r.credibility_frequency, 4)]),
+      `smallest region first; collective frequency ${fmt(C.collective_frequency, 4)}`);
+  }
+
+  /* Lorenz: cumulative share of claims against cumulative share of exposure, cheapest
+     predicted risk first. The diagonal is a plan that cannot rank at all. */
+  function lorenz(host) {
+    const plans = D.lorenzPlans;
+    const f = frame(host, { width: 560, height: 420, minH: 300, fixedH: false, x: [0, 1], y: [0, 1],
+      xticks: [0, 0.25, 0.5, 0.75, 1].map((v) => [v, pct(v)]), yfmt: (v) => pct(v), margin: { l: 52, b: 46, r: 20 },
+      xlabel: narrowHost(host) ? "Share of car-years, cheapest first" : "Share of hold-out car-years, lowest predicted frequency first",
+      ylabel: "Share of hold-out claims",
+      aria: "Ordered Lorenz curves of the rating plans on the hold-out sample, with the diagonal of a plan that cannot rank" });
+    el("line", { x1: f.x(0), y1: f.y(0), x2: f.x(1), y2: f.y(1), class: "refline" }, f.g);
+    const angle = Math.atan2(f.y(0) - f.y(1), f.x(1) - f.x(0)) * 180 / Math.PI;
+    const lx = f.x(0.36), ly = f.y(0.36) - 8;
+    text(f.g, lx, ly, "no ranking (Gini 0)", "ref-label halo", "middle").setAttribute("transform", `rotate(${-angle} ${lx} ${ly})`);
+    plans.forEach((p) => line(f.g, D.lorenz[p.plan].map(([a, b]) => [f.x(a), f.y(b)]), p.cls));
+    legend(host, plans.map((p) => [p.cls, `${p.label} (Gini ${fmt(p.gini, 3)})`, "line"]));
+    const xs = D.lorenz[plans[0].plan].map(([a]) => a);
+    const at = (pts, xv) => { let best = pts[0]; for (const q of pts) if (q[0] <= xv + 1e-9) best = q; return best[1]; };
+    crosshair(f, xs, (i) => `<b>Cheapest ${pct(xs[i])} of car-years</b>` +
+      plans.map((p) => `<br>${p.label}: ${pct(at(D.lorenz[p.plan], xs[i]), 1)} of claims`).join(""),
+      "Lorenz curves: use arrow keys to move along the share of car-years");
+    table(host, ["Share of car-years", ...plans.map((p) => p.label + ": share of claims")],
+      [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((v) =>
+        [pct(v), ...plans.map((p) => pct(at(D.lorenz[p.plan], v), 1))]),
+      "each curve read at every tenth of car-years");
+  }
+
   function signedPct(v) {
     return ((v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
   }
 
-  const charts = { funnel, triangle, intervals, pit, coverage, methods };
+  const charts = { funnel, triangle, intervals, pit, coverage, methods, relativities, credibility, lorenz };
   const hosts = [...document.querySelectorAll("[data-chart]")];
   const widths = new Map();
   function render(host) { host.innerHTML = ""; widths.set(host, host.clientWidth); charts[host.dataset.chart](host); }

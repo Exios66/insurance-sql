@@ -15,6 +15,7 @@ dev = [
     "chainladder>=0.10",
     "pandas>=2.2",
     "pytest>=8",
+    "statsmodels>=0.14",
 ]
 
 [tool.uv]

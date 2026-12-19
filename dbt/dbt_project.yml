@@ -27,6 +27,14 @@ vars:
   # A draw whose refitted factor is undefined (denominator <= 0) is degenerate and is
   # replaced by the next candidate draw; this many candidates are made per kept draw.
   bootstrap_candidate_draws_per_draw: 2
+  # Pricing (M4, French motor). Claim counts above this are data errors and are capped.
+  pricing_max_claim_count: 4
+  # One policy in this many (by a hash of its id) is held out from every fit.
+  pricing_holdout_modulus: 5
+  # Full passes over the seven factors in the minimum-bias iteration.
+  pricing_bailey_sweeps: 30
+  # Claim amounts at or above this count as large in chapter 3's large-claim share.
+  pricing_large_claim: 100000
 
 on-run-start:
   - "{{ create_udfs() }}"
@@ -35,10 +43,16 @@ models:
   loss_ledger:
     staging:
       +materialized: view
+      fremtpl:
+        +tags: [pricing]
     intermediate:
       +materialized: table
+      pricing:
+        +tags: [pricing]
     marts:
       +materialized: table
+      pricing:
+        +tags: [pricing]
 
 seeds:
   loss_ledger:
@@ -47,3 +61,12 @@ seeds:
         origin_year: integer
         development_year: integer
         paid_cumulative: double
+    pricing_factor_levels:
+      +tags: [pricing]
+      +column_types:
+        factor: varchar
+        factor_label: varchar
+        level: varchar
+        level_order: integer
+        lower_bound: integer
+        upper_bound: integer

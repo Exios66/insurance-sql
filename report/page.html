@@ -41,6 +41,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <a href="#backtest">Go to the backtest</a>
   <a href="[[repo]]/tree/main/dbt/models">Browse the SQL</a>
   <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+  <a href="pricing.html">Second case: pricing</a>
 </p>
 
 <div class="statement">
@@ -255,8 +256,8 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 </table></div>
 
 <h2 id="next"><span class="num">10</span>What's next</h2>
+<p>A second case is built: <a href="pricing.html">pricing French motor insurance in SQL</a>, on separate data. It covers frequency and severity by rating factor, credibility for small regions, minimum-bias relativities that equal a Poisson GLM's, and a Gini index of the plan on hold-out policies. Still to come:</p>
 <ul>
-  <li><b>Pricing marts</b> on real French motor policies, as a separate case: frequency and severity by rating factor, credibility, Lorenz curves and minimum-bias relativities in SQL.</li>
   <li><b>SQL patterns that need transaction-level data</b>, such as slowly changing dimensions, as-of joins, and gaps and islands, shown as worked examples on a small synthetic ledger and kept apart from the findings here.</li>
   <li><b>An in-browser SQL console</b> (DuckDB-WASM) to run every query on this page yourself.</li>
 </ul>

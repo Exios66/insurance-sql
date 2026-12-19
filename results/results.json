@@ -1,7 +1,9 @@
 {
   "valuation_year": 2007,
   "data_sha256": {
-    "clrd2025": "045f10559ec9ed2bb0b4e5f74f9d611e20723ce51c7192a30b0dabcb75111456"
+    "clrd2025": "045f10559ec9ed2bb0b4e5f74f9d611e20723ce51c7192a30b0dabcb75111456",
+    "freMTPL2freq": "a45363e056e2ea56408b38eeb9d4d04d7f6c6982eb7a14ed5e807c7c71807cdd",
+    "freMTPL2sev": "047632016b87e132247124f449a95d6d0e9f8ba05f2fe0947ef76ab8aaa10e0a"
   },
   "reference_mack_1993": {
     "ultimate": 53038945.611924,
@@ -2621,8 +2623,2315 @@
       }
     ]
   },
+  "pricing": {
+    "ingest": {
+      "policies": 678013,
+      "exposure_reported": 358499.445463,
+      "claims_reported": 36102,
+      "claim_amounts": 26639,
+      "claim_amount_total": 60697930.679998,
+      "policies_exposure_capped": 1224,
+      "policies_claim_count_capped": 9,
+      "max_claim_count_reported": 16,
+      "claim_amounts_without_policy": 195,
+      "policies_with_claims_without_amounts": 9116,
+      "exposure": 358360.105463,
+      "claims": 36056,
+      "train_policies": 542022,
+      "holdout_policies": 135991,
+      "holdout_exposure": 71789.865485
+    },
+    "claim_amounts": {
+      "amounts": 26639,
+      "mean": 2278.536382,
+      "median": 1172.0,
+      "large_claims": 42,
+      "large_claim_share": 0.24603,
+      "top_three_amount_claims": 9920
+    },
+    "top_claim_amounts": [
+      {
+        "claim_amount": 1204.0,
+        "claims": 4792
+      },
+      {
+        "claim_amount": 1128.12,
+        "claims": 3056
+      },
+      {
+        "claim_amount": 1172.0,
+        "claims": 2072
+      }
+    ],
+    "one_way": [
+      {
+        "factor": "all",
+        "level": "All policies",
+        "level_order": 1,
+        "policies": 678013,
+        "exposure": 358360.105463,
+        "exposure_share": 1.0,
+        "claims": 36056,
+        "frequency": 0.100614,
+        "frequency_index": 1.0,
+        "claim_amounts": 26444,
+        "mean_severity": 2265.512649,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.245488
+      },
+      {
+        "factor": "area",
+        "level": "A",
+        "level_order": 1,
+        "policies": 103957,
+        "exposure": 61956.827712,
+        "exposure_share": 0.17289,
+        "claims": 5056,
+        "frequency": 0.081605,
+        "frequency_index": 0.811073,
+        "claim_amounts": 3364,
+        "mean_severity": 2300.722554,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.263626
+      },
+      {
+        "factor": "area",
+        "level": "B",
+        "level_order": 2,
+        "policies": 75459,
+        "exposure": 43001.823931,
+        "exposure_share": 0.119996,
+        "claims": 3800,
+        "frequency": 0.088368,
+        "frequency_index": 0.878292,
+        "claim_amounts": 2633,
+        "mean_severity": 3370.29226,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.48643
+      },
+      {
+        "factor": "area",
+        "level": "C",
+        "level_order": 3,
+        "policies": 191880,
+        "exposure": 104402.523785,
+        "exposure_share": 0.291334,
+        "claims": 9875,
+        "frequency": 0.094586,
+        "frequency_index": 0.940087,
+        "claim_amounts": 7093,
+        "mean_severity": 2060.069425,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.203501
+      },
+      {
+        "factor": "area",
+        "level": "D",
+        "level_order": 4,
+        "policies": 151596,
+        "exposure": 77087.801692,
+        "exposure_share": 0.215113,
+        "claims": 8390,
+        "frequency": 0.108837,
+        "frequency_index": 1.081729,
+        "claim_amounts": 6458,
+        "mean_severity": 2243.186925,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.226416
+      },
+      {
+        "factor": "area",
+        "level": "E",
+        "level_order": 5,
+        "policies": 137167,
+        "exposure": 63785.69427,
+        "exposure_share": 0.177993,
+        "claims": 7804,
+        "frequency": 0.122347,
+        "frequency_index": 1.216007,
+        "claim_amounts": 6122,
+        "mean_severity": 2126.33556,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.152241
+      },
+      {
+        "factor": "area",
+        "level": "F",
+        "level_order": 6,
+        "policies": 17954,
+        "exposure": 8125.434074,
+        "exposure_share": 0.022674,
+        "claims": 1131,
+        "frequency": 0.139193,
+        "frequency_index": 1.383433,
+        "claim_amounts": 774,
+        "mean_severity": 1524.039302,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.097287
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "50",
+        "level_order": 1,
+        "policies": 384156,
+        "exposure": 225152.650903,
+        "exposure_share": 0.628286,
+        "claims": 18010,
+        "frequency": 0.07999,
+        "frequency_index": 0.795021,
+        "claim_amounts": 11592,
+        "mean_severity": 1922.221706,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.133339
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "51\u201360",
+        "level_order": 2,
+        "policies": 94446,
+        "exposure": 47958.467013,
+        "exposure_share": 0.133828,
+        "claims": 4553,
+        "frequency": 0.094936,
+        "frequency_index": 0.943571,
+        "claim_amounts": 3576,
+        "mean_severity": 1964.603023,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.120338
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "61\u201380",
+        "level_order": 3,
+        "policies": 118755,
+        "exposure": 53039.786794,
+        "exposure_share": 0.148007,
+        "claims": 7057,
+        "frequency": 0.133051,
+        "frequency_index": 1.322393,
+        "claim_amounts": 5914,
+        "mean_severity": 2068.627778,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.18323
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "81\u2013100",
+        "level_order": 4,
+        "policies": 72862,
+        "exposure": 28638.47175,
+        "exposure_share": 0.079915,
+        "claims": 5094,
+        "frequency": 0.177873,
+        "frequency_index": 1.767874,
+        "claim_amounts": 4106,
+        "mean_severity": 3849.880134,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.525767
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "101+",
+        "level_order": 5,
+        "policies": 7794,
+        "exposure": 3570.729003,
+        "exposure_share": 0.009964,
+        "claims": 1342,
+        "frequency": 0.375834,
+        "frequency_index": 3.735405,
+        "claim_amounts": 1256,
+        "mean_severity": 2038.160478,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.131941
+      },
+      {
+        "factor": "driver_age",
+        "level": "18\u201320",
+        "level_order": 1,
+        "policies": 6816,
+        "exposure": 2584.542839,
+        "exposure_share": 0.007212,
+        "claims": 643,
+        "frequency": 0.248787,
+        "frequency_index": 2.472688,
+        "claim_amounts": 617,
+        "mean_severity": 13431.196062,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.832339
+      },
+      {
+        "factor": "driver_age",
+        "level": "21\u201325",
+        "level_order": 2,
+        "policies": 32079,
+        "exposure": 13642.650424,
+        "exposure_share": 0.03807,
+        "claims": 2198,
+        "frequency": 0.161112,
+        "frequency_index": 1.601294,
+        "claim_amounts": 1786,
+        "mean_severity": 2250.959446,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.249539
+      },
+      {
+        "factor": "driver_age",
+        "level": "26\u201330",
+        "level_order": 3,
+        "policies": 65594,
+        "exposure": 29167.213819,
+        "exposure_share": 0.081391,
+        "claims": 3093,
+        "frequency": 0.106044,
+        "frequency_index": 1.053967,
+        "claim_amounts": 2379,
+        "mean_severity": 2047.241505,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.182103
+      },
+      {
+        "factor": "driver_age",
+        "level": "31\u201340",
+        "level_order": 4,
+        "policies": 170097,
+        "exposure": 83897.519011,
+        "exposure_share": 0.234115,
+        "claims": 7522,
+        "frequency": 0.089657,
+        "frequency_index": 0.8911,
+        "claim_amounts": 5800,
+        "mean_severity": 2143.749222,
+        "median_severity": 1152.745,
+        "large_claim_share": 0.217905
+      },
+      {
+        "factor": "driver_age",
+        "level": "41\u201350",
+        "level_order": 5,
+        "policies": 165185,
+        "exposure": 88099.980203,
+        "exposure_share": 0.245842,
+        "claims": 9165,
+        "frequency": 0.10403,
+        "frequency_index": 1.033948,
+        "claim_amounts": 6660,
+        "mean_severity": 1746.669347,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.035857
+      },
+      {
+        "factor": "driver_age",
+        "level": "51\u201360",
+        "level_order": 6,
+        "policies": 135014,
+        "exposure": 75700.41601,
+        "exposure_share": 0.211241,
+        "claims": 7254,
+        "frequency": 0.095825,
+        "frequency_index": 0.952404,
+        "claim_amounts": 5233,
+        "mean_severity": 1862.940092,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.066899
+      },
+      {
+        "factor": "driver_age",
+        "level": "61\u201370",
+        "level_order": 7,
+        "policies": 63863,
+        "exposure": 38321.178531,
+        "exposure_share": 0.106935,
+        "claims": 3558,
+        "frequency": 0.092847,
+        "frequency_index": 0.922803,
+        "claim_amounts": 2359,
+        "mean_severity": 1917.599881,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.175257
+      },
+      {
+        "factor": "driver_age",
+        "level": "71+",
+        "level_order": 8,
+        "policies": 39365,
+        "exposure": 26946.604625,
+        "exposure_share": 0.075194,
+        "claims": 2623,
+        "frequency": 0.097341,
+        "frequency_index": 0.967467,
+        "claim_amounts": 1610,
+        "mean_severity": 2728.335689,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.306836
+      },
+      {
+        "factor": "fuel",
+        "level": "Diesel",
+        "level_order": 1,
+        "policies": 332136,
+        "exposure": 170587.553127,
+        "exposure_share": 0.476023,
+        "claims": 16640,
+        "frequency": 0.097545,
+        "frequency_index": 0.969501,
+        "claim_amounts": 13450,
+        "mean_severity": 2051.648621,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.171172
+      },
+      {
+        "factor": "fuel",
+        "level": "Regular",
+        "level_order": 2,
+        "policies": 345877,
+        "exposure": 187772.552336,
+        "exposure_share": 0.523977,
+        "claims": 19416,
+        "frequency": 0.103402,
+        "frequency_index": 1.027708,
+        "claim_amounts": 12994,
+        "mean_severity": 2486.881834,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.30895
+      },
+      {
+        "factor": "region",
+        "level": "R11",
+        "level_order": 1,
+        "policies": 69791,
+        "exposure": 30198.131954,
+        "exposure_share": 0.084268,
+        "claims": 3978,
+        "frequency": 0.13173,
+        "frequency_index": 1.309263,
+        "claim_amounts": 2591,
+        "mean_severity": 1761.181729,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.092847
+      },
+      {
+        "factor": "region",
+        "level": "R21",
+        "level_order": 2,
+        "policies": 3026,
+        "exposure": 1204.341509,
+        "exposure_share": 0.003361,
+        "claims": 160,
+        "frequency": 0.132853,
+        "frequency_index": 1.320421,
+        "claim_amounts": 77,
+        "mean_severity": 6249.978442,
+        "median_severity": 1204.0,
+        "large_claim_share": 0.76703
+      },
+      {
+        "factor": "region",
+        "level": "R22",
+        "level_order": 3,
+        "policies": 7994,
+        "exposure": 3572.840221,
+        "exposure_share": 0.00997,
+        "claims": 439,
+        "frequency": 0.122871,
+        "frequency_index": 1.221218,
+        "claim_amounts": 314,
+        "mean_severity": 2189.888121,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.295469
+      },
+      {
+        "factor": "region",
+        "level": "R23",
+        "level_order": 4,
+        "policies": 8784,
+        "exposure": 3176.882181,
+        "exposure_share": 0.008865,
+        "claims": 303,
+        "frequency": 0.095377,
+        "frequency_index": 0.947946,
+        "claim_amounts": 220,
+        "mean_severity": 1488.607182,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R24",
+        "level_order": 5,
+        "policies": 160601,
+        "exposure": 102706.443386,
+        "exposure_share": 0.286601,
+        "claims": 9197,
+        "frequency": 0.089546,
+        "frequency_index": 0.890001,
+        "claim_amounts": 6475,
+        "mean_severity": 2945.915422,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.430195
+      },
+      {
+        "factor": "region",
+        "level": "R25",
+        "level_order": 6,
+        "policies": 10893,
+        "exposure": 6652.651142,
+        "exposure_share": 0.018564,
+        "claims": 633,
+        "frequency": 0.09515,
+        "frequency_index": 0.945695,
+        "claim_amounts": 452,
+        "mean_severity": 2057.184314,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.13116
+      },
+      {
+        "factor": "region",
+        "level": "R26",
+        "level_order": 7,
+        "policies": 10492,
+        "exposure": 5022.988609,
+        "exposure_share": 0.014017,
+        "claims": 511,
+        "frequency": 0.101732,
+        "frequency_index": 1.011116,
+        "claim_amounts": 345,
+        "mean_severity": 1844.342145,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R31",
+        "level_order": 8,
+        "policies": 27285,
+        "exposure": 11488.074269,
+        "exposure_share": 0.032057,
+        "claims": 1176,
+        "frequency": 0.102367,
+        "frequency_index": 1.017425,
+        "claim_amounts": 944,
+        "mean_severity": 1731.662839,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R41",
+        "level_order": 9,
+        "policies": 12990,
+        "exposure": 8112.487972,
+        "exposure_share": 0.022638,
+        "claims": 611,
+        "frequency": 0.075316,
+        "frequency_index": 0.748565,
+        "claim_amounts": 468,
+        "mean_severity": 2210.045513,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.201559
+      },
+      {
+        "factor": "region",
+        "level": "R42",
+        "level_order": 10,
+        "policies": 2200,
+        "exposure": 1208.635823,
+        "exposure_share": 0.003373,
+        "claims": 133,
+        "frequency": 0.110041,
+        "frequency_index": 1.0937,
+        "claim_amounts": 92,
+        "mean_severity": 1319.836848,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R43",
+        "level_order": 11,
+        "policies": 1326,
+        "exposure": 563.772946,
+        "exposure_share": 0.001573,
+        "claims": 57,
+        "frequency": 0.101105,
+        "frequency_index": 1.004877,
+        "claim_amounts": 38,
+        "mean_severity": 2014.055526,
+        "median_severity": 1204.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R52",
+        "level_order": 12,
+        "policies": 38751,
+        "exposure": 21930.321165,
+        "exposure_share": 0.061196,
+        "claims": 2010,
+        "frequency": 0.091654,
+        "frequency_index": 0.910947,
+        "claim_amounts": 1576,
+        "mean_severity": 1631.322925,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R53",
+        "level_order": 13,
+        "policies": 42122,
+        "exposure": 27752.793675,
+        "exposure_share": 0.077444,
+        "claims": 2702,
+        "frequency": 0.09736,
+        "frequency_index": 0.967655,
+        "claim_amounts": 1871,
+        "mean_severity": 2085.008685,
+        "median_severity": 1147.46,
+        "large_claim_share": 0.188032
+      },
+      {
+        "factor": "region",
+        "level": "R54",
+        "level_order": 14,
+        "policies": 19046,
+        "exposure": 11163.008715,
+        "exposure_share": 0.03115,
+        "claims": 968,
+        "frequency": 0.086715,
+        "frequency_index": 0.861859,
+        "claim_amounts": 800,
+        "mean_severity": 1631.384725,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R72",
+        "level_order": 15,
+        "policies": 31329,
+        "exposure": 14316.166692,
+        "exposure_share": 0.039949,
+        "claims": 1348,
+        "frequency": 0.094159,
+        "frequency_index": 0.935848,
+        "claim_amounts": 1055,
+        "mean_severity": 1816.245062,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R73",
+        "level_order": 16,
+        "policies": 17141,
+        "exposure": 7014.428555,
+        "exposure_share": 0.019574,
+        "claims": 688,
+        "frequency": 0.098084,
+        "frequency_index": 0.974851,
+        "claim_amounts": 369,
+        "mean_severity": 1461.748699,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R74",
+        "level_order": 17,
+        "policies": 4567,
+        "exposure": 2395.734542,
+        "exposure_share": 0.006685,
+        "claims": 259,
+        "frequency": 0.108109,
+        "frequency_index": 1.074492,
+        "claim_amounts": 197,
+        "mean_severity": 1422.767208,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R82",
+        "level_order": 18,
+        "policies": 84752,
+        "exposure": 45332.587286,
+        "exposure_share": 0.1265,
+        "claims": 5032,
+        "frequency": 0.111002,
+        "frequency_index": 1.103246,
+        "claim_amounts": 4233,
+        "mean_severity": 2428.136983,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.324532
+      },
+      {
+        "factor": "region",
+        "level": "R83",
+        "level_order": 19,
+        "policies": 5287,
+        "exposure": 2322.274229,
+        "exposure_share": 0.00648,
+        "claims": 189,
+        "frequency": 0.081386,
+        "frequency_index": 0.808892,
+        "claim_amounts": 141,
+        "mean_severity": 1304.786028,
+        "median_severity": 1204.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "region",
+        "level": "R91",
+        "level_order": 20,
+        "policies": 35805,
+        "exposure": 14710.624177,
+        "exposure_share": 0.04105,
+        "claims": 1509,
+        "frequency": 0.102579,
+        "frequency_index": 1.019531,
+        "claim_amounts": 1068,
+        "mean_severity": 1901.602135,
+        "median_severity": 1186.94,
+        "large_claim_share": 0.059087
+      },
+      {
+        "factor": "region",
+        "level": "R93",
+        "level_order": 21,
+        "policies": 79315,
+        "exposure": 35748.981015,
+        "exposure_share": 0.099757,
+        "claims": 3906,
+        "frequency": 0.109262,
+        "frequency_index": 1.085952,
+        "claim_amounts": 2986,
+        "mean_severity": 2301.079973,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.114199
+      },
+      {
+        "factor": "region",
+        "level": "R94",
+        "level_order": 22,
+        "policies": 4516,
+        "exposure": 1765.935399,
+        "exposure_share": 0.004928,
+        "claims": 247,
+        "frequency": 0.139869,
+        "frequency_index": 1.390158,
+        "claim_amounts": 132,
+        "mean_severity": 3519.564773,
+        "median_severity": 1204.0,
+        "large_claim_share": 0.432399
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "0",
+        "level_order": 1,
+        "policies": 57739,
+        "exposure": 16696.328729,
+        "exposure_share": 0.046591,
+        "claims": 5205,
+        "frequency": 0.311745,
+        "frequency_index": 3.098431,
+        "claim_amounts": 1181,
+        "mean_severity": 1985.535495,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "1\u20135",
+        "level_order": 2,
+        "policies": 262898,
+        "exposure": 134462.730395,
+        "exposure_share": 0.375217,
+        "claims": 12442,
+        "frequency": 0.092531,
+        "frequency_index": 0.919667,
+        "claim_amounts": 9910,
+        "mean_severity": 2069.388915,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.132535
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "6\u201310",
+        "level_order": 3,
+        "policies": 171594,
+        "exposure": 98974.296361,
+        "exposure_share": 0.276187,
+        "claims": 9838,
+        "frequency": 0.0994,
+        "frequency_index": 0.987931,
+        "claim_amounts": 8009,
+        "mean_severity": 1973.413893,
+        "median_severity": 1159.53,
+        "large_claim_share": 0.154678
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "11\u201315",
+        "level_order": 4,
+        "policies": 134063,
+        "exposure": 77954.995407,
+        "exposure_share": 0.217533,
+        "claims": 6610,
+        "frequency": 0.084793,
+        "frequency_index": 0.842752,
+        "claim_amounts": 5680,
+        "mean_severity": 3135.272197,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.497853
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "16+",
+        "level_order": 5,
+        "policies": 51719,
+        "exposure": 30271.754571,
+        "exposure_share": 0.084473,
+        "claims": 1961,
+        "frequency": 0.06478,
+        "frequency_index": 0.643846,
+        "claim_amounts": 1664,
+        "mean_severity": 2069.252993,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.197023
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B1",
+        "level_order": 1,
+        "policies": 162736,
+        "exposure": 95314.989578,
+        "exposure_share": 0.265975,
+        "claims": 8639,
+        "frequency": 0.090636,
+        "frequency_index": 0.900833,
+        "claim_amounts": 6898,
+        "mean_severity": 2096.604543,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.198732
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B2",
+        "level_order": 2,
+        "policies": 159861,
+        "exposure": 94823.757101,
+        "exposure_share": 0.264605,
+        "claims": 8552,
+        "frequency": 0.090188,
+        "frequency_index": 0.896381,
+        "claim_amounts": 6805,
+        "mean_severity": 2762.857443,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.391589
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B3",
+        "level_order": 3,
+        "policies": 53395,
+        "exposure": 28576.436331,
+        "exposure_share": 0.079742,
+        "claims": 2818,
+        "frequency": 0.098613,
+        "frequency_index": 0.98011,
+        "claim_amounts": 2429,
+        "mean_severity": 2139.967917,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.243645
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B4",
+        "level_order": 4,
+        "policies": 25179,
+        "exposure": 13770.05608,
+        "exposure_share": 0.038425,
+        "claims": 1312,
+        "frequency": 0.095279,
+        "frequency_index": 0.946979,
+        "claim_amounts": 1099,
+        "mean_severity": 2316.971074,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.262095
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B5",
+        "level_order": 5,
+        "policies": 34753,
+        "exposure": 19983.602695,
+        "exposure_share": 0.055764,
+        "claims": 2020,
+        "frequency": 0.101083,
+        "frequency_index": 1.004661,
+        "claim_amounts": 1662,
+        "mean_severity": 1745.516203,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B6",
+        "level_order": 6,
+        "policies": 28548,
+        "exposure": 15677.423599,
+        "exposure_share": 0.043748,
+        "claims": 1462,
+        "frequency": 0.093255,
+        "frequency_index": 0.926861,
+        "claim_amounts": 1252,
+        "mean_severity": 1563.509377,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B10",
+        "level_order": 7,
+        "policies": 17707,
+        "exposure": 9489.844123,
+        "exposure_share": 0.026481,
+        "claims": 858,
+        "frequency": 0.090412,
+        "frequency_index": 0.898608,
+        "claim_amounts": 765,
+        "mean_severity": 2200.393869,
+        "median_severity": 1165.43,
+        "large_claim_share": 0.17075
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B11",
+        "level_order": 8,
+        "policies": 13585,
+        "exposure": 6883.077279,
+        "exposure_share": 0.019207,
+        "claims": 721,
+        "frequency": 0.10475,
+        "frequency_index": 1.041105,
+        "claim_amounts": 664,
+        "mean_severity": 3356.807786,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.415782
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B12",
+        "level_order": 9,
+        "policies": 166024,
+        "exposure": 64802.378718,
+        "exposure_share": 0.18083,
+        "claims": 8859,
+        "frequency": 0.136708,
+        "frequency_index": 1.358738,
+        "claim_amounts": 4200,
+        "mean_severity": 2082.641567,
+        "median_severity": 1204.0,
+        "large_claim_share": 0.123161
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B13",
+        "level_order": 10,
+        "policies": 12178,
+        "exposure": 6768.032216,
+        "exposure_share": 0.018886,
+        "claims": 649,
+        "frequency": 0.095892,
+        "frequency_index": 0.953069,
+        "claim_amounts": 539,
+        "mean_severity": 2155.156883,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.211101
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B14",
+        "level_order": 11,
+        "policies": 4047,
+        "exposure": 2270.507743,
+        "exposure_share": 0.006336,
+        "claims": 166,
+        "frequency": 0.073111,
+        "frequency_index": 0.726653,
+        "claim_amounts": 131,
+        "mean_severity": 1692.768626,
+        "median_severity": 1128.12,
+        "large_claim_share": 0.0
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "4",
+        "level_order": 1,
+        "policies": 115349,
+        "exposure": 60055.327304,
+        "exposure_share": 0.167584,
+        "claims": 5661,
+        "frequency": 0.094263,
+        "frequency_index": 0.936879,
+        "claim_amounts": 4003,
+        "mean_severity": 2350.757789,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.307459
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "5",
+        "level_order": 2,
+        "policies": 124821,
+        "exposure": 68148.128821,
+        "exposure_share": 0.190167,
+        "claims": 7271,
+        "frequency": 0.106694,
+        "frequency_index": 1.060431,
+        "claim_amounts": 5115,
+        "mean_severity": 1727.809803,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.044401
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "6",
+        "level_order": 3,
+        "policies": 148976,
+        "exposure": 82497.590172,
+        "exposure_share": 0.230209,
+        "claims": 8381,
+        "frequency": 0.101591,
+        "frequency_index": 1.00971,
+        "claim_amounts": 6305,
+        "mean_severity": 2281.672772,
+        "median_severity": 1161.32,
+        "large_claim_share": 0.228644
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "7",
+        "level_order": 4,
+        "policies": 145401,
+        "exposure": 77919.7467,
+        "exposure_share": 0.217434,
+        "claims": 7626,
+        "frequency": 0.09787,
+        "frequency_index": 0.972728,
+        "claim_amounts": 5593,
+        "mean_severity": 2221.776714,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.21514
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "8",
+        "level_order": 5,
+        "policies": 46956,
+        "exposure": 22673.966305,
+        "exposure_share": 0.063271,
+        "claims": 1922,
+        "frequency": 0.084767,
+        "frequency_index": 0.842496,
+        "claim_amounts": 1645,
+        "mean_severity": 1796.149246,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.039
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "9\u201310",
+        "level_order": 6,
+        "policies": 61439,
+        "exposure": 30705.73448,
+        "exposure_share": 0.085684,
+        "claims": 3543,
+        "frequency": 0.115386,
+        "frequency_index": 1.146816,
+        "claim_amounts": 2437,
+        "mean_severity": 3741.635199,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.544516
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "11+",
+        "level_order": 7,
+        "policies": 35071,
+        "exposure": 16359.611681,
+        "exposure_share": 0.045651,
+        "claims": 1652,
+        "frequency": 0.10098,
+        "frequency_index": 1.003643,
+        "claim_amounts": 1346,
+        "mean_severity": 2062.415639,
+        "median_severity": 1172.0,
+        "large_claim_share": 0.136309
+      }
+    ],
+    "relativities": [
+      {
+        "factor": "area",
+        "level": "A",
+        "level_order": 1,
+        "is_base": false,
+        "exposure": 49386.458686,
+        "claims": 4101,
+        "frequency": 0.083039,
+        "one_way_relativity": 0.878895,
+        "relativity": 0.947692
+      },
+      {
+        "factor": "area",
+        "level": "B",
+        "level_order": 2,
+        "is_base": false,
+        "exposure": 34388.406727,
+        "claims": 3049,
+        "frequency": 0.088664,
+        "one_way_relativity": 0.938427,
+        "relativity": 0.977177
+      },
+      {
+        "factor": "area",
+        "level": "C",
+        "level_order": 3,
+        "is_base": true,
+        "exposure": 83593.430578,
+        "claims": 7898,
+        "frequency": 0.094481,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "area",
+        "level": "D",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 61641.452589,
+        "claims": 6724,
+        "frequency": 0.109082,
+        "one_way_relativity": 1.154542,
+        "relativity": 1.074482
+      },
+      {
+        "factor": "area",
+        "level": "E",
+        "level_order": 5,
+        "is_base": false,
+        "exposure": 51049.196606,
+        "claims": 6254,
+        "frequency": 0.122509,
+        "one_way_relativity": 1.296654,
+        "relativity": 1.111728
+      },
+      {
+        "factor": "area",
+        "level": "F",
+        "level_order": 6,
+        "is_base": false,
+        "exposure": 6511.294794,
+        "claims": 910,
+        "frequency": 0.139757,
+        "one_way_relativity": 1.479207,
+        "relativity": 1.091637
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "50",
+        "level_order": 1,
+        "is_base": true,
+        "exposure": 179967.776383,
+        "claims": 14472,
+        "frequency": 0.080414,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "51\u201360",
+        "level_order": 2,
+        "is_base": false,
+        "exposure": 38339.224572,
+        "claims": 3655,
+        "frequency": 0.095333,
+        "one_way_relativity": 1.185524,
+        "relativity": 1.35895
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "61\u201380",
+        "level_order": 3,
+        "is_base": false,
+        "exposure": 42500.461827,
+        "claims": 5639,
+        "frequency": 0.132681,
+        "one_way_relativity": 1.649965,
+        "relativity": 1.954827
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "81\u2013100",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 22915.619381,
+        "claims": 4110,
+        "frequency": 0.179354,
+        "one_way_relativity": 2.230367,
+        "relativity": 2.619703
+      },
+      {
+        "factor": "bonus_malus",
+        "level": "101+",
+        "level_order": 5,
+        "is_base": false,
+        "exposure": 2847.157815,
+        "claims": 1060,
+        "frequency": 0.372301,
+        "one_way_relativity": 4.629782,
+        "relativity": 5.549097
+      },
+      {
+        "factor": "driver_age",
+        "level": "18\u201320",
+        "level_order": 1,
+        "is_base": false,
+        "exposure": 2058.073354,
+        "claims": 496,
+        "frequency": 0.241002,
+        "one_way_relativity": 2.304943,
+        "relativity": 1.121973
+      },
+      {
+        "factor": "driver_age",
+        "level": "21\u201325",
+        "level_order": 2,
+        "is_base": false,
+        "exposure": 10942.317828,
+        "claims": 1759,
+        "frequency": 0.160752,
+        "one_way_relativity": 1.537432,
+        "relativity": 0.740069
+      },
+      {
+        "factor": "driver_age",
+        "level": "26\u201330",
+        "level_order": 3,
+        "is_base": false,
+        "exposure": 23347.51812,
+        "claims": 2429,
+        "frequency": 0.104037,
+        "one_way_relativity": 0.995007,
+        "relativity": 0.598523
+      },
+      {
+        "factor": "driver_age",
+        "level": "31\u201340",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 67165.788469,
+        "claims": 6034,
+        "frequency": 0.089837,
+        "one_way_relativity": 0.859205,
+        "relativity": 0.707537
+      },
+      {
+        "factor": "driver_age",
+        "level": "41\u201350",
+        "level_order": 5,
+        "is_base": true,
+        "exposure": 70467.51769,
+        "claims": 7368,
+        "frequency": 0.104559,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "driver_age",
+        "level": "51\u201360",
+        "level_order": 6,
+        "is_base": false,
+        "exposure": 60405.39323,
+        "claims": 5876,
+        "frequency": 0.097276,
+        "one_way_relativity": 0.930348,
+        "relativity": 0.962361
+      },
+      {
+        "factor": "driver_age",
+        "level": "61\u201370",
+        "level_order": 7,
+        "is_base": false,
+        "exposure": 30699.787519,
+        "claims": 2851,
+        "frequency": 0.092867,
+        "one_way_relativity": 0.88818,
+        "relativity": 0.92716
+      },
+      {
+        "factor": "driver_age",
+        "level": "71+",
+        "level_order": 8,
+        "is_base": false,
+        "exposure": 21483.843769,
+        "claims": 2123,
+        "frequency": 0.098818,
+        "one_way_relativity": 0.945099,
+        "relativity": 1.033544
+      },
+      {
+        "factor": "fuel",
+        "level": "Diesel",
+        "level_order": 1,
+        "is_base": false,
+        "exposure": 136650.231103,
+        "claims": 13394,
+        "frequency": 0.098017,
+        "one_way_relativity": 0.945481,
+        "relativity": 0.925783
+      },
+      {
+        "factor": "fuel",
+        "level": "Regular",
+        "level_order": 2,
+        "is_base": true,
+        "exposure": 149920.008875,
+        "claims": 15542,
+        "frequency": 0.103669,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "0",
+        "level_order": 1,
+        "is_base": false,
+        "exposure": 13442.871026,
+        "claims": 4204,
+        "frequency": 0.312731,
+        "one_way_relativity": 3.371209,
+        "relativity": 3.28812
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "1\u20135",
+        "level_order": 2,
+        "is_base": true,
+        "exposure": 107572.696608,
+        "claims": 9979,
+        "frequency": 0.092765,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "6\u201310",
+        "level_order": 3,
+        "is_base": false,
+        "exposure": 79232.906221,
+        "claims": 7919,
+        "frequency": 0.099946,
+        "one_way_relativity": 1.077407,
+        "relativity": 1.070625
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "11\u201315",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 62160.432343,
+        "claims": 5250,
+        "frequency": 0.084459,
+        "one_way_relativity": 0.910459,
+        "relativity": 0.898085
+      },
+      {
+        "factor": "vehicle_age",
+        "level": "16+",
+        "level_order": 5,
+        "is_base": false,
+        "exposure": 24161.33378,
+        "claims": 1584,
+        "frequency": 0.065559,
+        "one_way_relativity": 0.706723,
+        "relativity": 0.708936
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B1",
+        "level_order": 1,
+        "is_base": true,
+        "exposure": 76048.177374,
+        "claims": 6880,
+        "frequency": 0.090469,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B2",
+        "level_order": 2,
+        "is_base": false,
+        "exposure": 75841.842623,
+        "claims": 6889,
+        "frequency": 0.090834,
+        "one_way_relativity": 1.004032,
+        "relativity": 1.00251
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B3",
+        "level_order": 3,
+        "is_base": false,
+        "exposure": 22895.623154,
+        "claims": 2252,
+        "frequency": 0.098359,
+        "one_way_relativity": 1.087217,
+        "relativity": 0.996588
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B4",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 10982.746927,
+        "claims": 1034,
+        "frequency": 0.094148,
+        "one_way_relativity": 1.040663,
+        "relativity": 0.971004
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B5",
+        "level_order": 5,
+        "is_base": false,
+        "exposure": 15937.732379,
+        "claims": 1636,
+        "frequency": 0.102649,
+        "one_way_relativity": 1.134638,
+        "relativity": 1.068223
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B6",
+        "level_order": 6,
+        "is_base": false,
+        "exposure": 12579.03743,
+        "claims": 1172,
+        "frequency": 0.093171,
+        "one_way_relativity": 1.029866,
+        "relativity": 0.989842
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B10",
+        "level_order": 7,
+        "is_base": false,
+        "exposure": 7599.752614,
+        "claims": 706,
+        "frequency": 0.092898,
+        "one_way_relativity": 1.026847,
+        "relativity": 1.051472
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B11",
+        "level_order": 8,
+        "is_base": false,
+        "exposure": 5509.593997,
+        "claims": 573,
+        "frequency": 0.104,
+        "one_way_relativity": 1.14957,
+        "relativity": 1.117227
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B12",
+        "level_order": 9,
+        "is_base": false,
+        "exposure": 51882.469566,
+        "claims": 7133,
+        "frequency": 0.137484,
+        "one_way_relativity": 1.519679,
+        "relativity": 1.119258
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B13",
+        "level_order": 10,
+        "is_base": false,
+        "exposure": 5483.938995,
+        "claims": 530,
+        "frequency": 0.096646,
+        "one_way_relativity": 1.068276,
+        "relativity": 1.048919
+      },
+      {
+        "factor": "vehicle_brand",
+        "level": "B14",
+        "level_order": 11,
+        "is_base": false,
+        "exposure": 1809.324919,
+        "claims": 131,
+        "frequency": 0.072403,
+        "one_way_relativity": 0.800304,
+        "relativity": 0.84686
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "4",
+        "level_order": 1,
+        "is_base": false,
+        "exposure": 47926.758446,
+        "claims": 4498,
+        "frequency": 0.093852,
+        "one_way_relativity": 0.922523,
+        "relativity": 0.802633
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "5",
+        "level_order": 2,
+        "is_base": false,
+        "exposure": 54523.06234,
+        "claims": 5851,
+        "frequency": 0.107312,
+        "one_way_relativity": 1.054838,
+        "relativity": 0.979417
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "6",
+        "level_order": 3,
+        "is_base": true,
+        "exposure": 66005.757507,
+        "claims": 6715,
+        "frequency": 0.101734,
+        "one_way_relativity": 1.0,
+        "relativity": 1.0
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "7",
+        "level_order": 4,
+        "is_base": false,
+        "exposure": 62316.71301,
+        "claims": 6141,
+        "frequency": 0.098545,
+        "one_way_relativity": 0.968658,
+        "relativity": 0.925082
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "8",
+        "level_order": 5,
+        "is_base": false,
+        "exposure": 18158.838762,
+        "claims": 1521,
+        "frequency": 0.083761,
+        "one_way_relativity": 0.823336,
+        "relativity": 0.741397
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "9\u201310",
+        "level_order": 6,
+        "is_base": false,
+        "exposure": 24544.970269,
+        "claims": 2865,
+        "frequency": 0.116725,
+        "one_way_relativity": 1.147355,
+        "relativity": 1.070983
+      },
+      {
+        "factor": "vehicle_power",
+        "level": "11+",
+        "level_order": 7,
+        "is_base": false,
+        "exposure": 13094.139644,
+        "claims": 1345,
+        "frequency": 0.102718,
+        "one_way_relativity": 1.009674,
+        "relativity": 0.891391
+      }
+    ],
+    "high_bonus_malus_share": {
+      "drivers_18_20": 0.927964,
+      "all_policies": 0.118959
+    },
+    "base_frequency": 0.084512,
+    "n_rating_cells": 45361,
+    "bailey_sweeps": 30,
+    "glm_relative_difference_below": 1e-09,
+    "gini": [
+      {
+        "plan": "minimum_bias",
+        "factor": null,
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7224.033578,
+        "poisson_deviance": 42136.953849,
+        "gini": 0.276535,
+        "distinct_predictions": 29236
+      },
+      {
+        "plan": "one_way:bonus_malus",
+        "factor": "bonus_malus",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7244.715364,
+        "poisson_deviance": 43421.592343,
+        "gini": 0.163148,
+        "distinct_predictions": 5
+      },
+      {
+        "plan": "one_way:vehicle_age",
+        "factor": "vehicle_age",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7219.570995,
+        "poisson_deviance": 43303.263622,
+        "gini": 0.135031,
+        "distinct_predictions": 5
+      },
+      {
+        "plan": "one_way:area",
+        "factor": "area",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7244.445137,
+        "poisson_deviance": 44179.065072,
+        "gini": 0.089881,
+        "distinct_predictions": 6
+      },
+      {
+        "plan": "one_way:vehicle_brand",
+        "factor": "vehicle_brand",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7244.61297,
+        "poisson_deviance": 44174.129823,
+        "gini": 0.072371,
+        "distinct_predictions": 11
+      },
+      {
+        "plan": "one_way:driver_age",
+        "factor": "driver_age",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7248.628905,
+        "poisson_deviance": 44117.619366,
+        "gini": 0.06708,
+        "distinct_predictions": 8
+      },
+      {
+        "plan": "one_way:vehicle_power",
+        "factor": "vehicle_power",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7248.521823,
+        "poisson_deviance": 44343.38797,
+        "gini": 0.027263,
+        "distinct_predictions": 7
+      },
+      {
+        "plan": "one_way:fuel",
+        "factor": "fuel",
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7250.543978,
+        "poisson_deviance": 44348.943347,
+        "gini": 0.016833,
+        "distinct_predictions": 2
+      },
+      {
+        "plan": "flat",
+        "factor": null,
+        "policies": 135991,
+        "exposure": 71789.865485,
+        "claims": 7120,
+        "predicted_claims": 7248.873951,
+        "poisson_deviance": 44356.749954,
+        "gini": 0.0,
+        "distinct_predictions": 1
+      }
+    ],
+    "lorenz": {
+      "minimum_bias": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.0099,
+          0.0042
+        ],
+        [
+          0.0198,
+          0.0069
+        ],
+        [
+          0.0299,
+          0.0126
+        ],
+        [
+          0.0399,
+          0.0184
+        ],
+        [
+          0.05,
+          0.0228
+        ],
+        [
+          0.0599,
+          0.0278
+        ],
+        [
+          0.07,
+          0.0346
+        ],
+        [
+          0.08,
+          0.0392
+        ],
+        [
+          0.0899,
+          0.0442
+        ],
+        [
+          0.0999,
+          0.0489
+        ],
+        [
+          0.1099,
+          0.0535
+        ],
+        [
+          0.12,
+          0.0591
+        ],
+        [
+          0.13,
+          0.0649
+        ],
+        [
+          0.1399,
+          0.0698
+        ],
+        [
+          0.1491,
+          0.0747
+        ],
+        [
+          0.1599,
+          0.0817
+        ],
+        [
+          0.1697,
+          0.0888
+        ],
+        [
+          0.1799,
+          0.0955
+        ],
+        [
+          0.1899,
+          0.1001
+        ],
+        [
+          0.2,
+          0.1055
+        ],
+        [
+          0.2099,
+          0.1131
+        ],
+        [
+          0.2199,
+          0.1177
+        ],
+        [
+          0.2297,
+          0.125
+        ],
+        [
+          0.24,
+          0.134
+        ],
+        [
+          0.2499,
+          0.1407
+        ],
+        [
+          0.26,
+          0.1482
+        ],
+        [
+          0.27,
+          0.1566
+        ],
+        [
+          0.2799,
+          0.1636
+        ],
+        [
+          0.29,
+          0.1715
+        ],
+        [
+          0.2993,
+          0.1767
+        ],
+        [
+          0.31,
+          0.1823
+        ],
+        [
+          0.3199,
+          0.1895
+        ],
+        [
+          0.3299,
+          0.1972
+        ],
+        [
+          0.34,
+          0.2035
+        ],
+        [
+          0.35,
+          0.2121
+        ],
+        [
+          0.36,
+          0.2192
+        ],
+        [
+          0.3697,
+          0.2271
+        ],
+        [
+          0.38,
+          0.2362
+        ],
+        [
+          0.39,
+          0.2438
+        ],
+        [
+          0.3992,
+          0.251
+        ],
+        [
+          0.41,
+          0.2596
+        ],
+        [
+          0.4197,
+          0.2662
+        ],
+        [
+          0.43,
+          0.2753
+        ],
+        [
+          0.44,
+          0.2829
+        ],
+        [
+          0.4498,
+          0.2902
+        ],
+        [
+          0.46,
+          0.2975
+        ],
+        [
+          0.47,
+          0.3038
+        ],
+        [
+          0.4799,
+          0.3111
+        ],
+        [
+          0.4898,
+          0.3188
+        ],
+        [
+          0.4995,
+          0.3271
+        ],
+        [
+          0.5094,
+          0.3354
+        ],
+        [
+          0.5199,
+          0.3444
+        ],
+        [
+          0.5299,
+          0.3518
+        ],
+        [
+          0.54,
+          0.3631
+        ],
+        [
+          0.5497,
+          0.3711
+        ],
+        [
+          0.56,
+          0.3792
+        ],
+        [
+          0.57,
+          0.3881
+        ],
+        [
+          0.58,
+          0.3954
+        ],
+        [
+          0.5899,
+          0.4034
+        ],
+        [
+          0.5997,
+          0.411
+        ],
+        [
+          0.6097,
+          0.4191
+        ],
+        [
+          0.6196,
+          0.4282
+        ],
+        [
+          0.6298,
+          0.4389
+        ],
+        [
+          0.6398,
+          0.4473
+        ],
+        [
+          0.65,
+          0.4551
+        ],
+        [
+          0.6598,
+          0.4643
+        ],
+        [
+          0.6699,
+          0.4729
+        ],
+        [
+          0.68,
+          0.4813
+        ],
+        [
+          0.69,
+          0.4902
+        ],
+        [
+          0.6999,
+          0.4986
+        ],
+        [
+          0.71,
+          0.5039
+        ],
+        [
+          0.7194,
+          0.5142
+        ],
+        [
+          0.7297,
+          0.5223
+        ],
+        [
+          0.74,
+          0.5323
+        ],
+        [
+          0.7499,
+          0.5419
+        ],
+        [
+          0.7597,
+          0.5501
+        ],
+        [
+          0.77,
+          0.5604
+        ],
+        [
+          0.78,
+          0.5722
+        ],
+        [
+          0.79,
+          0.5838
+        ],
+        [
+          0.8,
+          0.5976
+        ],
+        [
+          0.81,
+          0.6108
+        ],
+        [
+          0.8199,
+          0.6226
+        ],
+        [
+          0.83,
+          0.6353
+        ],
+        [
+          0.8399,
+          0.6468
+        ],
+        [
+          0.85,
+          0.6603
+        ],
+        [
+          0.86,
+          0.6758
+        ],
+        [
+          0.87,
+          0.6926
+        ],
+        [
+          0.88,
+          0.7063
+        ],
+        [
+          0.89,
+          0.7233
+        ],
+        [
+          0.9,
+          0.7383
+        ],
+        [
+          0.91,
+          0.7538
+        ],
+        [
+          0.92,
+          0.7718
+        ],
+        [
+          0.93,
+          0.7895
+        ],
+        [
+          0.94,
+          0.8073
+        ],
+        [
+          0.95,
+          0.8264
+        ],
+        [
+          0.96,
+          0.8503
+        ],
+        [
+          0.97,
+          0.8753
+        ],
+        [
+          0.98,
+          0.91
+        ],
+        [
+          0.99,
+          0.9549
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ],
+      "one_way:bonus_malus": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          0.6294,
+          0.4969
+        ],
+        [
+          0.7634,
+          0.623
+        ],
+        [
+          0.9102,
+          0.8222
+        ],
+        [
+          0.9899,
+          0.9604
+        ],
+        [
+          1.0,
+          1.0
+        ]
+      ]
+    },
+    "credibility": {
+      "s2": 0.28833,
+      "tau2": 0.000185,
+      "k": 1556.453146,
+      "collective_frequency": 0.102641,
+      "regions": 22,
+      "regions_by_exposure": [
+        {
+          "region": "R43",
+          "policies": 1063,
+          "exposure": 459.320207,
+          "claims": 49.0,
+          "own_frequency": 0.106679,
+          "credibility": 0.227863,
+          "credibility_frequency": 0.103561
+        },
+        {
+          "region": "R21",
+          "policies": 2413,
+          "exposure": 961.185823,
+          "claims": 134.0,
+          "own_frequency": 0.139411,
+          "credibility": 0.381781,
+          "credibility_frequency": 0.116679
+        },
+        {
+          "region": "R42",
+          "policies": 1767,
+          "exposure": 965.653083,
+          "claims": 99.0,
+          "own_frequency": 0.102521,
+          "credibility": 0.382876,
+          "credibility_frequency": 0.102595
+        },
+        {
+          "region": "R94",
+          "policies": 3623,
+          "exposure": 1418.36794,
+          "claims": 207.0,
+          "own_frequency": 0.145942,
+          "credibility": 0.476791,
+          "credibility_frequency": 0.123287
+        },
+        {
+          "region": "R83",
+          "policies": 4237,
+          "exposure": 1863.462949,
+          "claims": 162.0,
+          "own_frequency": 0.086935,
+          "credibility": 0.544886,
+          "credibility_frequency": 0.094083
+        },
+        {
+          "region": "R74",
+          "policies": 3671,
+          "exposure": 1915.463499,
+          "claims": 207.0,
+          "own_frequency": 0.108068,
+          "credibility": 0.551702,
+          "credibility_frequency": 0.105635
+        },
+        {
+          "region": "R23",
+          "policies": 7023,
+          "exposure": 2561.442874,
+          "claims": 231.0,
+          "own_frequency": 0.090184,
+          "credibility": 0.622027,
+          "credibility_frequency": 0.094892
+        },
+        {
+          "region": "R22",
+          "policies": 6397,
+          "exposure": 2843.012624,
+          "claims": 355.0,
+          "own_frequency": 0.124868,
+          "credibility": 0.646218,
+          "credibility_frequency": 0.117004
+        },
+        {
+          "region": "R26",
+          "policies": 8353,
+          "exposure": 4000.107267,
+          "claims": 427.0,
+          "own_frequency": 0.106747,
+          "credibility": 0.719889,
+          "credibility_frequency": 0.105597
+        },
+        {
+          "region": "R25",
+          "policies": 8719,
+          "exposure": 5334.70716,
+          "claims": 504.0,
+          "own_frequency": 0.094476,
+          "credibility": 0.774138,
+          "credibility_frequency": 0.09632
+        },
+        {
+          "region": "R73",
+          "policies": 13670,
+          "exposure": 5597.03901,
+          "claims": 540.0,
+          "own_frequency": 0.09648,
+          "credibility": 0.782421,
+          "credibility_frequency": 0.09782
+        },
+        {
+          "region": "R41",
+          "policies": 10333,
+          "exposure": 6489.593071,
+          "claims": 482.0,
+          "own_frequency": 0.074273,
+          "credibility": 0.806557,
+          "credibility_frequency": 0.07976
+        },
+        {
+          "region": "R54",
+          "policies": 15221,
+          "exposure": 8912.999162,
+          "claims": 765.0,
+          "own_frequency": 0.08583,
+          "credibility": 0.851334,
+          "credibility_frequency": 0.088329
+        },
+        {
+          "region": "R31",
+          "policies": 21859,
+          "exposure": 9197.306593,
+          "claims": 946.0,
+          "own_frequency": 0.102856,
+          "credibility": 0.855264,
+          "credibility_frequency": 0.102825
+        },
+        {
+          "region": "R72",
+          "policies": 24928,
+          "exposure": 11373.451657,
+          "claims": 1077.0,
+          "own_frequency": 0.094694,
+          "credibility": 0.879624,
+          "credibility_frequency": 0.095651
+        },
+        {
+          "region": "R91",
+          "policies": 28789,
+          "exposure": 11868.515724,
+          "claims": 1243.0,
+          "own_frequency": 0.104731,
+          "credibility": 0.884063,
+          "credibility_frequency": 0.104489
+        },
+        {
+          "region": "R52",
+          "policies": 30942,
+          "exposure": 17517.006996,
+          "claims": 1612.0,
+          "own_frequency": 0.092025,
+          "credibility": 0.918397,
+          "credibility_frequency": 0.092891
+        },
+        {
+          "region": "R53",
+          "policies": 33746,
+          "exposure": 22199.362176,
+          "claims": 2144.0,
+          "own_frequency": 0.096579,
+          "credibility": 0.934481,
+          "credibility_frequency": 0.096977
+        },
+        {
+          "region": "R11",
+          "policies": 55983,
+          "exposure": 24288.991333,
+          "claims": 3144.0,
+          "own_frequency": 0.129441,
+          "credibility": 0.939778,
+          "credibility_frequency": 0.127827
+        },
+        {
+          "region": "R93",
+          "policies": 63392,
+          "exposure": 28556.030994,
+          "claims": 3143.0,
+          "own_frequency": 0.110064,
+          "credibility": 0.948312,
+          "credibility_frequency": 0.109681
+        },
+        {
+          "region": "R82",
+          "policies": 67735,
+          "exposure": 36169.466,
+          "claims": 4053.0,
+          "own_frequency": 0.112056,
+          "credibility": 0.958743,
+          "credibility_frequency": 0.111667
+        },
+        {
+          "region": "R24",
+          "policies": 128158,
+          "exposure": 82077.753837,
+          "claims": 7412.0,
+          "own_frequency": 0.090305,
+          "credibility": 0.98139,
+          "credibility_frequency": 0.090534
+        }
+      ],
+      "holdout_check": [
+        {
+          "predictor": "credibility",
+          "regions": 22,
+          "holdout_claims": 7120,
+          "predicted_claims": 7244.053008,
+          "poisson_deviance": 40.03672
+        },
+        {
+          "predictor": "own_region",
+          "regions": 22,
+          "holdout_claims": 7120,
+          "predicted_claims": 7243.844188,
+          "poisson_deviance": 44.163284
+        },
+        {
+          "predictor": "collective",
+          "regions": 22,
+          "holdout_claims": 7120,
+          "predicted_claims": 7368.595455,
+          "poisson_deviance": 181.130459
+        }
+      ]
+    }
+  },
   "dbt_tests": {
-    "data_tests": 127,
-    "unit_tests": 3
+    "data_tests": 172,
+    "unit_tests": 4
   }
 }

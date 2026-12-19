@@ -1,0 +1,31 @@
+version: 2
+
+sources:
+  - name: fremtpl
+    description: >
+      French motor third-party liability portfolio (freMTPL2), as published on OpenML
+      (datasets 41214 and 41215) from the CASdatasets R package (Dutang & Charpentier
+      2018, CC0). ARFF files: a few '@' header lines, then comma-separated rows with
+      strings in single quotes. comment = '@' drops the header; the reader's `skip`
+      option is not used because it lost rows in testing, and the staging tests check
+      the row counts. Columns are given as names and types lists (dbt-duckdb formats
+      this string with str.format, so it cannot hold braces). Fetched and hash-checked
+      by scripts/fetch_data.py (see data/manifest.csv).
+    tables:
+      - name: freMTPL2freq
+        description: One row per policy, observed over its exposure period.
+        meta:
+          external_location: >-
+            read_csv('{{ env_var('LOSS_LEDGER_RAW_DIR', 'data/raw') }}/freMTPL2freq.arff',
+            comment = '@', header = false, delim = ',', quote = '''', escape = '''',
+            names = ['IDpol', 'ClaimNb', 'Exposure', 'Area', 'VehPower', 'VehAge',
+                     'DrivAge', 'BonusMalus', 'VehBrand', 'VehGas', 'Density', 'Region'],
+            types = ['DOUBLE', 'INTEGER', 'DOUBLE', 'VARCHAR', 'INTEGER', 'INTEGER',
+                     'INTEGER', 'INTEGER', 'VARCHAR', 'VARCHAR', 'INTEGER', 'VARCHAR'])
+      - name: freMTPL2sev
+        description: One row per claim amount; a policy with several claims appears several times.
+        meta:
+          external_location: >-
+            read_csv('{{ env_var('LOSS_LEDGER_RAW_DIR', 'data/raw') }}/freMTPL2sev.arff',
+            comment = '@', header = false, delim = ',',
+            names = ['IDpol', 'ClaimAmount'], types = ['DOUBLE', 'DOUBLE'])

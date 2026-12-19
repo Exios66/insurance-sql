@@ -1,0 +1,40 @@
+version: 2
+
+models:
+  - name: stg_fremtpl__policies
+    description: French motor policies (freMTPL2freq), one row per policy, values as published.
+    data_tests:
+      - row_count: {arguments: {expected: 678013}}  # the dataset documentation's count
+    columns:
+      - name: policy_id
+        data_tests: [unique, not_null]
+      - name: exposure_reported
+        description: Years in force; a few exceed one year, a known data error capped downstream.
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0.0001}}
+      - name: claim_count_reported
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0}}
+      - name: area
+        data_tests:
+          - accepted_values: {arguments: {values: [A, B, C, D, E, F]}}
+      - name: fuel
+        data_tests:
+          - accepted_values: {arguments: {values: [Diesel, Regular]}}
+      - name: region
+        data_tests: [not_null]
+
+  - name: stg_fremtpl__claim_amounts
+    description: French motor claim amounts (freMTPL2sev), one row per claim.
+    data_tests:
+      - row_count: {arguments: {expected: 26639}}  # the dataset documentation's count
+      - unique_combination:
+          arguments:
+            columns: [policy_id, claim_seq]
+    columns:
+      - name: claim_amount
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0.01}}
