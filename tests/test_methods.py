@@ -149,7 +149,10 @@ def _draw_sample(con):
     worst = [r[0] for r in con.sql("""
         select o.triangle_id from fct_reserve_odp o semi join fct_reserve_apriori a using (triangle_id)
         where o.replicate = 1 order by o.degenerate_share desc, o.triangle_id limit 2""").fetchall()]
-    return sorted(set(_every_kth(ids, DRAW_SAMPLE_SIZE - len(worst)) + worst))
+    rest = [t for t in ids if t not in worst]
+    sample = sorted(_every_kth(rest, DRAW_SAMPLE_SIZE - len(worst)) + worst)
+    assert len(sample) == DRAW_SAMPLE_SIZE
+    return sample
 
 
 def test_method_draws_match_the_python_reference(warehouse):
