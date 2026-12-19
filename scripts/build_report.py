@@ -238,9 +238,12 @@ def context(res: dict) -> dict:
     check(abs(res["reference_odp"]["sd_reserve"] / 2_945_646 - 1) < 0.08,
           "on Taylor-Ashe the bootstrap's prediction error is within 8% of the analytic value")
 
+    def num(x: float, d: int = 2) -> str:
+        return f"{x:.{d}f}".replace("-", "\u2212")
+
     def ci(x: dict, d: int = 2) -> str:
         lo, hi = x["ci"]
-        return f"{x['value']:.{d}f} ({lo:.{d}f} to {hi:.{d}f})".replace("-", "\u2212")
+        return f"{num(x['value'], d)} ({num(lo, d)} to {num(hi, d)})"
 
     # chapter 9, M3b: Bornhuetter-Ferguson and Cape Cod against the chain-ladder bootstrap
     ec = res["exploratory_contrasts"]
@@ -304,9 +307,11 @@ def context(res: dict) -> dict:
 
     def contrast_row(label, c, m):
         lo, hi = c["share_method_better"]["ci"]
+        d_lo, d_hi = c["d"]["ci"]
+        d_cell = f"{num(c['d']['value'], 3)}<span class=\"cell-ci\">{num(d_lo, 3)} to {num(d_hi, 3)}</span>"
         return (f"<tr><td>{label} {METHOD_NAMES[c['method']]}</td><td class=\"num\">{pct(m['coverage_95'])}</td>"
                 f"<td class=\"num\">{pct(m['coverage_50'])}</td>"
-                f"<td class=\"num\">{ci(c['d'], 3).replace(' (', '<span class=\"cell-ci\">', 1).rstrip(')')}</span></td>"
+                f"<td class=\"num\">{d_cell}</td>"
                 f"<td class=\"num\">{pct(c['share_method_better']['value'])}"
                 f"<span class=\"cell-ci\">{100 * lo:.0f}–{pct(hi)}</span></td>"
                 f"<td class=\"num\">{c['p_holm']:.3f}</td><td>{c['wording'].capitalize()}</td></tr>")
@@ -427,7 +432,8 @@ def context(res: dict) -> dict:
         "bf_odp_share": pct(1 - e1["share_method_better"]["value"]),
         "bf_d_without_top": ci(e1["d_without_top"], 3), "cc_d_without_top": ci(e2["d_without_top"], 3),
         "bf_median_d": ci(e1["median_d"], 3), "cc_median_d": ci(e2["median_d"], 3),
-        "bf_d_rep2": f"{e1['monte_carlo']['d_replicate_2']:.2f}", "cc_d_rep2": f"{e2['monte_carlo']['d_replicate_2']:.2f}",
+        "bf_d_rep2": num(e1['monte_carlo']['d_replicate_2'], 3), "cc_d_rep2": num(e2['monte_carlo']['d_replicate_2'], 3),
+        "bf_mc_gap": num(e1['monte_carlo']['abs_difference'], 3), "cc_mc_gap": num(e2['monte_carlo']['abs_difference'], 3),
         "bf_line_d": ci(sens_bf["d"]), "bf_line_share": pct(sens_bf["share_method_better"]["value"]),
         "bf_line_cov95": pct(bf_line["coverage_95"]),
         "cc1_d": ci(sens_cc["d"]), "cc1_share": pct(sens_cc["share_method_better"]["value"]),
