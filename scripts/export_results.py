@@ -4,13 +4,14 @@ results/results.json is the single source for every number quoted in README.md a
 DESIGN.md. It holds no timestamps, so it changes only when the results change.
 """
 import csv
+import hashlib
 import json
 import pathlib
 import random
 
 import duckdb
 
-from paths import dbt_target_dir, warehouse_path
+from paths import dbt_target_dir, raw_dir, warehouse_path
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 OUT = ROOT / "results"
@@ -489,9 +490,26 @@ def dbt_test_counts() -> dict:
     return {"data_tests": data, "unit_tests": len(manifest.get("unit_tests", {}))}
 
 
-def build_results(con) -> dict:
+def pinned_data() -> dict:
+    """The manifest's SHA-256 for each raw file, after checking that the files dbt read
+    (in raw_dir(), which $LOSS_LEDGER_RAW_DIR can move) still have those hashes, so the
+    published hashes describe the bytes behind the results."""
     with (ROOT / "data" / "manifest.csv").open(newline="") as f:
-        data = {r["name"]: r["sha256"] for r in csv.DictReader(f)}
+        manifest = list(csv.DictReader(f))
+    for r in manifest:
+        path = raw_dir() / pathlib.PurePosixPath(r["path"]).name
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != r["sha256"]:
+            raise SystemExit(f"{path} does not match its SHA-256 in data/manifest.csv: "
+                             "results would be published under a hash that did not produce them")
+    return {r["name"]: r["sha256"] for r in manifest}
+
+
+def build_results(con) -> dict:
+    data = pinned_data()
     return {
         "valuation_year": 2007,
         "data_sha256": data,

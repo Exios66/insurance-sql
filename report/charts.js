@@ -502,7 +502,7 @@
       factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
         .map((r) => [D.factorLabels[f], r.level + (r.is_base ? " (base)" : ""), thou(r.exposure), thou(r.claims),
           fmt(r.one_way_relativity, 3), fmt(r.relativity, 3)])),
-      "relativities to each factor's base level (*), the level with the most exposure");
+      "relativities to each factor's base level, the level with the most exposure (starred in the chart)");
   }
 
   /* Credibility: each region's own training frequency (ring) pulled towards the
@@ -559,7 +559,14 @@
     plans.forEach((p) => line(f.g, D.lorenz[p.plan].map(([a, b]) => [f.x(a), f.y(b)]), p.cls));
     legend(host, plans.map((p) => [p.cls, `${p.label} (Gini ${fmt(p.gini, 3)})`, "line"]));
     const xs = D.lorenz[plans[0].plan].map(([a]) => a);
-    const at = (pts, xv) => { let best = pts[0]; for (const q of pts) if (q[0] <= xv + 1e-9) best = q; return best[1]; };
+    /* the curve is straight between its points (ties are grouped), so read it by interpolating */
+    const at = (pts, xv) => {
+      const j = pts.findIndex((q) => q[0] >= xv - 1e-12);
+      if (j < 0) return pts[pts.length - 1][1];
+      if (j === 0) return pts[0][1];
+      const [a, b] = [pts[j - 1], pts[j]];
+      return b[0] - a[0] < 1e-12 ? b[1] : a[1] + (b[1] - a[1]) * (xv - a[0]) / (b[0] - a[0]);
+    };
     crosshair(f, xs, (i) => `<b>Cheapest ${pct(xs[i])} of car-years</b>` +
       plans.map((p) => `<br>${p.label}: ${pct(at(D.lorenz[p.plan], xs[i]), 1)} of claims`).join(""),
       "Lorenz curves: use arrow keys to move along the share of car-years");

@@ -90,7 +90,7 @@ def macro_source(rel: str, name: str) -> str:
 
 MACRO_CALLERS = {
     "chain_ladder.sql": "paid and reported-incurred models call it",
-    "lorenz.sql": "the Gini and the Lorenz chart both call it",
+    "lorenz.sql": "the Gini and Lorenz models both call it",
 }
 
 

@@ -25,7 +25,7 @@ models:
         description: Claims in the exposure period, capped at var('pricing_max_claim_count').
         data_tests:
           - not_null
-          - within_range: {arguments: {min_value: 0, max_value: 4}}
+          - within_range: {arguments: {min_value: 0, max_value: "{{ var('pricing_max_claim_count') }}"}}
       - name: sample
         data_tests:
           - accepted_values: {arguments: {values: [train, holdout]}}
