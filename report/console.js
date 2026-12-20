@@ -14,6 +14,7 @@
   const wide = matchMedia("(min-width: 1000px)");
   const ROW_LIMIT = 500;
   const idleStatus = status.textContent;
+  const READY = "Ready. Run the query, or edit it first.";
   const edits = new Map();   // stem -> the reader's edited text, kept while they browse
   let current = null, engine = null, running = false;
 
@@ -44,7 +45,7 @@
     syncRestore();
     links.forEach((a) => (a.dataset.stem === stem ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
     clearResult();
-    if (!running) status.textContent = engine ? "Ready. Run the query, or edit it first." : idleStatus;
+    if (!running) status.textContent = engine ? READY : idleStatus;
     if (!fromHash && location.hash !== "#" + stem) history.replaceState(null, "", "#" + stem);
   }
 
@@ -121,12 +122,13 @@
       const t0 = performance.now();
       const table = await conn.query(sql);
       const seconds = (performance.now() - t0) / 1000;
-      if (stem !== current) return;   // the reader moved on while it ran
+      if (stem !== current) { status.textContent = READY; return; }   // the reader moved on while it ran
       show(table, stem);
       const n = table.numRows;
       status.textContent = `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"} in ` +
         `${seconds < 10 ? seconds.toFixed(2) : seconds.toFixed(1)} s, on DuckDB ${version} in this browser.`;
     } catch (e) {
+      if (stem !== current) { status.textContent = engine ? READY : idleStatus; return; }
       const message = String((e && e.message) || e).trim();
       errorBox.textContent = started
         ? `DuckDB could not run this query. ${message}`

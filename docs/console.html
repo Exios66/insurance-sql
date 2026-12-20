@@ -437,8 +437,10 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 .console { display: grid; grid-template-columns: 15.5em minmax(0, 1fr); gap: 0 36px; margin: 40px 0 0;
   font-family: var(--sans); scroll-margin-top: 72px; }
 .chapters > summary { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped, as in the top bar */
 .chapters nav { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto;
-  padding: 2px 4px 8px 2px; }
+  padding: 4px 6px 8px 4px; margin: -4px -6px 0 -4px; }
+.ch-list a:focus-visible { outline-offset: 1px; }
 .ch-group + .ch-group { margin-top: 18px; }
 .ch-case { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
   font: 600 15px/1.3 var(--serif); color: var(--ink); }
@@ -1444,6 +1446,7 @@ create view cas_cells as select * from 'cas_cells.parquet';
   const wide = matchMedia("(min-width: 1000px)");
   const ROW_LIMIT = 500;
   const idleStatus = status.textContent;
+  const READY = "Ready. Run the query, or edit it first.";
   const edits = new Map();   // stem -> the reader's edited text, kept while they browse
   let current = null, engine = null, running = false;
 
@@ -1474,7 +1477,7 @@ create view cas_cells as select * from 'cas_cells.parquet';
     syncRestore();
     links.forEach((a) => (a.dataset.stem === stem ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current")));
     clearResult();
-    if (!running) status.textContent = engine ? "Ready. Run the query, or edit it first." : idleStatus;
+    if (!running) status.textContent = engine ? READY : idleStatus;
     if (!fromHash && location.hash !== "#" + stem) history.replaceState(null, "", "#" + stem);
   }
 
@@ -1551,12 +1554,13 @@ create view cas_cells as select * from 'cas_cells.parquet';
       const t0 = performance.now();
       const table = await conn.query(sql);
       const seconds = (performance.now() - t0) / 1000;
-      if (stem !== current) return;   // the reader moved on while it ran
+      if (stem !== current) { status.textContent = READY; return; }   // the reader moved on while it ran
       show(table, stem);
       const n = table.numRows;
       status.textContent = `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"} in ` +
         `${seconds < 10 ? seconds.toFixed(2) : seconds.toFixed(1)} s, on DuckDB ${version} in this browser.`;
     } catch (e) {
+      if (stem !== current) { status.textContent = engine ? READY : idleStatus; return; }
       const message = String((e && e.message) || e).trim();
       errorBox.textContent = started
         ? `DuckDB could not run this query. ${message}`
