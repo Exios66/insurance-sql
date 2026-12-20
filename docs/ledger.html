@@ -790,7 +790,7 @@ cross <span class="tok-k">join</span> spread <span class="tok-k">as</span> s
 <h2 id="limits"><span class="num">7</span>Limits</h2>
 <ul>
   <li><b>Synthetic.</b> Only the amounts and exposures are real. Reopening rates, durations, reserves and adjusters are set by the generator's parameters, so they say nothing about how real claims are handled.</li>
-  <li><b>Simple generator.</b> Payment counts, lags and reserves are drawn independently of the amount and of each other. Real ledgers have partial payments, recoveries, reserve strengthening and claims that never close; this one has none of these.</li>
+  <li><b>Simple generator.</b> Payment counts, lags and reserves are drawn independently of the amount and of each other. Real ledgers have recoveries, reserve strengthening and claims that never close; this one has none of these, and its payments simply split the final amount.</li>
   <li><b>Screening, not detection.</b> The Benford and robust z-score queries are shown working, not tested for how well they find anything. That needs labelled cases, which no simulation provides honestly.</li>
 </ul>
 

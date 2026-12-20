@@ -63,7 +63,7 @@ def test_ledger_reads_only_the_french_motor_files():
     models = {uid: n for uid, n in manifest["nodes"].items()
               if n["resource_type"] == "model" and n["package_name"] == "loss_ledger"}
     ledger = {uid for uid, n in models.items() if "ledger" in n["tags"]}
-    assert len(ledger) == 17
+    assert len(ledger) == 18
     allowed = {"model.loss_ledger.stg_fremtpl__policies", "model.loss_ledger.stg_fremtpl__claim_amounts",
                "source.loss_ledger.fremtpl.freMTPL2freq", "source.loss_ledger.fremtpl.freMTPL2sev"}
     outside = set().union(*(upstream(uid, set()) for uid in ledger)) - ledger

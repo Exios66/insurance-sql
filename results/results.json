@@ -5587,7 +5587,7 @@
     ]
   },
   "dbt_tests": {
-    "data_tests": 219,
+    "data_tests": 241,
     "unit_tests": 10
   }
 }

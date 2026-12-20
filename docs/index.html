@@ -479,7 +479,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
       <li><b>Simulation in SQL.</b> An ODP bootstrap of 1,000 reserve draws per book, with reproducible hash-based random numbers and an exact gamma sampler. It was compared with Mack's interval in a pre-registered test: it covered 79% against 76%, and by the interval score the two could not be told apart. Bornhuetter–Ferguson and Cape Cod run on the same draws.</li>
       <li><b>Other methods.</b> Anchored to other insurers' loss ratios, Bornhuetter–Ferguson's 95% intervals covered 90%, the closest to the promise, though chain-ladder's intervals scored better on most books. Cape Cod scored better than chain-ladder on most books while covering only 70%.</li>
       <li><b>Proof.</b> The SQL reproduces the published figures in Mack's paper exactly (53,038,946 and 2,447,095) and matches the <code>chainladder</code> package on 40 real books fitted independently.</li>
-      <li><b>Engineering.</b> Hash-pinned data, 229 dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
+      <li><b>Engineering.</b> Hash-pinned data, 251 dbt tests, golden tests in pytest, and one command that rebuilds every number on this page.</li>
     </ul>
     <div>
       <p class="chips-h" id="skills-h">Skills shown</p>
@@ -1339,7 +1339,7 @@ long <span class="tok-k">as</span> (
     <tr><td>dbt unit tests</td><td>Development factors are volume-weighted, not a simple average of link ratios. The quality rules reject duplicated or missing cells, and the paid-decrease flag never counts a cell after 2007.</td></tr>
     <tr><td>Clustered uncertainty</td><td>Coverage is reported with a confidence interval from resampling whole insurer groups, with a fixed seed, so it is reproducible.</td></tr>
     <tr><td>Statistical functions</td><td>The SQL normal CDF is within 2 × 10<sup>−7</sup> of a reference; the lognormal CDF matches SciPy.</td></tr>
-    <tr><td>229 dbt tests</td><td>Grain uniqueness, relationships, accepted values and ranges at every layer.</td></tr>
+    <tr><td>251 dbt tests</td><td>Grain uniqueness, relationships, accepted values and ranges at every layer.</td></tr>
     <tr><td>Results are current</td><td>The committed <code>results.json</code>, the README and this page must match the pipeline, or the build fails.</td></tr>
     <tr><td>Pinned data</td><td>The raw file must match SHA-256 <code>045f10559ec9…</code>, or nothing runs.</td></tr>
   </tbody>

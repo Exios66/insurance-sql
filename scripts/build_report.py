@@ -126,10 +126,13 @@ CASES = [
 ]
 
 
+CURRENT_PAGE = ' aria-current="page"'
+
+
 def cases_nav(current: str) -> str:
     """The case switcher at the top of each page: three tabs, the current one ruled off."""
     tabs = "".join(
-        f'<a href="{href}"{" aria-current=\"page\"" if href == current else ""}><b>{name}</b><span>{data}</span></a>'
+        f'<a href="{href}"{CURRENT_PAGE if href == current else ""}><b>{name}</b><span>{data}</span></a>'
         for href, name, data in CASES)
     return f'<nav class="cases" aria-label="The three cases">{tabs}</nav>'
 
@@ -953,11 +956,12 @@ def render_ledger() -> str:
 
 
 def main() -> int:
-    page = render()
+    # build all three pages before writing any, so a failed check leaves the old set whole
+    page, pricing, ledger = render(), render_pricing(), render_ledger()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
-    PRICING_OUT.write_text(render_pricing())
-    LEDGER_OUT.write_text(render_ledger())
+    PRICING_OUT.write_text(pricing)
+    LEDGER_OUT.write_text(ledger)
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():

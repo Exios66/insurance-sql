@@ -26,6 +26,10 @@ models:
           arguments:
             key: claim_id
     columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: version
+        data_tests: [not_null]
       - name: status
         data_tests:
           - accepted_values: {arguments: {values: [open, closed]}}
@@ -47,6 +51,14 @@ models:
         data_tests: [not_null]
       - name: closed_date
         data_tests: [not_null]
+      - name: first_adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
+      - name: last_adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
 
   - name: fct_ledger__transactions
     description: Grain is one money movement, a payment or a change in the case reserve, in euros.
@@ -61,7 +73,9 @@ models:
         data_tests:
           - accepted_values: {arguments: {values: [payment, reserve]}}
       - name: adjuster_id
-        data_tests: [not_null]
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
 
   - name: mart_ledger__exposure_by_year
     description: Chapter 2. Earned exposure by calendar year, from a generate_series year spine range-joined to the policy terms.
@@ -75,6 +89,11 @@ models:
       - unique_combination:
           arguments:
             columns: [valuation_date, claim_id]
+    columns:
+      - name: valuation_date
+        data_tests: [not_null]
+      - name: claim_id
+        data_tests: [not_null]
 
   - name: mart_ledger__as_of_snapshot
     description: Chapter 10, summed by quarter end.
@@ -88,9 +107,17 @@ models:
       - unique_combination:
           arguments:
             columns: [claim_id, episode_no]
+    columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: episode_no
+        data_tests: [not_null]
 
   - name: mart_ledger__reopen_summary
     description: Chapter 11, summed. Episode counts and duration percentiles for first-open, reopened and closed-before-reopening episodes.
+    columns:
+      - name: episode_kind
+        data_tests: [unique, not_null]
 
   - name: mart_ledger__benford
     description: Chapter 12. First-digit counts of the real claim amounts against Benford's law, with Pearson's chi-square (8 degrees of freedom) and its p-value.
@@ -98,6 +125,11 @@ models:
       - unique_combination:
           arguments:
             columns: [sample, digit]
+    columns:
+      - name: sample
+        data_tests: [not_null]
+      - name: digit
+        data_tests: [not_null]
 
   - name: mart_ledger__adjuster_screen
     description: Chapter 12. Each adjuster's median payment as a robust z-score against the other adjusters' (median and MAD).

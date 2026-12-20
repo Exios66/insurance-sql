@@ -11,7 +11,6 @@ import pathlib
 import random
 
 import duckdb
-import yaml
 
 from paths import dbt_target_dir, raw_dir, warehouse_path
 
@@ -509,7 +508,8 @@ def ledger(con) -> dict:
     """M5, SQL patterns on a SYNTHETIC claims ledger (chapters 2, 10-12). The amounts are
     the real freMTPL2 claim amounts; dates, payments, reserves, adjusters and status
     changes are simulated, so every number here describes the generator."""
-    project = yaml.safe_load((ROOT / "dbt" / "dbt_project.yml").read_text())["vars"]
+    # the settings the warehouse was built with, not dbt_project.yml's defaults
+    built = rows(con, "select * from int_ledger__parameters")[0]
     # the example: the first-reported claim that was both reassigned and reopened, and
     # sat closed over a quarter end before it reopened, so its as-of answer changes
     example_id = rows(con, """
@@ -522,7 +522,7 @@ def ledger(con) -> dict:
         order by c.report_date, e.claim_id
         limit 1""")[0]["claim_id"]
     return {
-        "parameters": {k: project[k] for k in LEDGER_PARAMETERS},
+        "parameters": {k: built[k] for k in LEDGER_PARAMETERS},
         "counts": rows(con, """
             select (select count(*) from int_ledger__policies) as policies,
                    count(*) as claims,
@@ -585,7 +585,7 @@ def ledger(con) -> dict:
         },
         "recurring_amounts": rows(con, f"""
             select claim_amount::double as claim_amount, count(*) as claims from fct_ledger__claims
-            group by claim_amount having count(*) >= {project["ledger_recurring_amount_count"]}
+            group by claim_amount having count(*) >= {built["ledger_recurring_amount_count"]}
             order by claims desc, claim_amount"""),
         "adjuster_screen": rows(con, """
             select adjuster_id, adjuster_name, payments, median_payment, robust_z,

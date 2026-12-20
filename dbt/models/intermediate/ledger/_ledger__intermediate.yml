@@ -33,6 +33,10 @@ models:
           arguments:
             columns: [claim_id, payment_no]
     columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: payment_no
+        data_tests: [not_null]
       - name: payment_cents
         data_tests:
           - within_range: {arguments: {min_value: 1}}
@@ -46,6 +50,11 @@ models:
       - unique_combination:
           arguments:
             columns: [claim_id, event_date]
+    columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: event_date
+        data_tests: [not_null]
 
   - name: int_ledger__valuation_dates
     description: Quarter ends from ledger_first_valuation to ledger_last_valuation.
@@ -59,3 +68,13 @@ models:
       - unique_combination:
           arguments:
             columns: [claim_id, balance_date]
+    columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: balance_date
+        data_tests: [not_null]
+
+  - name: int_ledger__parameters
+    description: The generator's settings as this warehouse was built with them, one row; the exporter reads these rather than dbt_project.yml.
+    data_tests:
+      - row_count: {arguments: {expected: 1}}
