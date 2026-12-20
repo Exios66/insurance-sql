@@ -157,9 +157,9 @@ sup { line-height: 0; }
 .muted { color: var(--ink2); }
 
 /* ---------- hero ---------- */
-/* the three cases as tabs of one ledger: the open one is ruled off with the double rule
-   that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px;
+/* the three cases and the console as tabs of one ledger: the open one is ruled off with the
+   double rule that closes a total, and the synthetic one says so in red ink */
+.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -428,6 +428,75 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
   figure, .statement, .glance { break-inside: avoid; }
   h2 { break-after: avoid; }
 }
+
+/* ---------- the SQL console: a chapter index beside a working sheet ---------- */
+.wrap.wide { max-width: 1080px; }
+.console-page .hero > p, .console-page main > p, .console-page main > ul { max-width: 40em; }
+.console { display: grid; grid-template-columns: 15.5em minmax(0, 1fr); gap: 0 36px; margin: 40px 0 0;
+  font-family: var(--sans); scroll-margin-top: 72px; }
+.chapters > summary { display: none; }
+.chapters nav { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto;
+  padding: 2px 4px 8px 2px; }
+.ch-group + .ch-group { margin-top: 18px; }
+.ch-case { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+  font: 600 15px/1.3 var(--serif); color: var(--ink); }
+.ch-case span { display: block; font: 400 12.5px/1.4 var(--sans); color: var(--ink2); margin-top: 1px; }
+.ch-case .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-list li { margin: 0; }
+.ch-list a { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); padding: 5px 8px 5px 6px;
+  border-left: 3px solid transparent; color: var(--ink2); text-decoration: none; font-size: 14px; line-height: 1.4; }
+.ch-list a:hover { color: var(--ink); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] { color: var(--ink); border-left-color: var(--green); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] .ch-q { font-weight: 600; }
+.ch-n { color: var(--green); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
+.bench { min-width: 0; }
+h2.query-title { margin: 0 0 6px; padding: 0; border: 0; font-size: clamp(24px, 2.8vw, 30px); scroll-margin-top: 72px; }
+.query-meta { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
+.query-note { margin: 0 0 6px; font-size: 14.5px; color: var(--up-text); }
+.query-note[hidden] { display: none; }
+/* the sheet: SQL in register ink on the ledger's surface, bound by the green rule */
+textarea.editor { display: block; width: 100%; box-sizing: border-box; margin: 14px 0 0; padding: 14px 16px;
+  font: 13px/1.6 var(--mono); tab-size: 4; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0;
+  resize: vertical; white-space: pre; overflow: auto; }
+textarea.editor:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 14px 0 0; }
+.run-bar .btn { border: 0; font: 600 15px var(--sans); cursor: pointer; }
+.run-bar .btn:disabled { cursor: progress; opacity: .7; }
+button.quiet { min-height: 44px; padding: 8px 4px; border: 0; background: none; cursor: pointer;
+  font: 500 15px var(--sans); color: var(--link); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; }
+button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: default; opacity: .6; }
+.kbd-hint { font-size: 13.5px; color: var(--ink2); }
+.status { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink2); max-width: 46em; }
+.run-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--up);
+  background: var(--surface); font: 13px/1.55 var(--mono); color: var(--up-text); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.run-error[hidden], .result[hidden] { display: none; }
+.result { margin: 16px 0 0; }
+.result-scroll { margin: 0; max-height: 34em; overflow: auto; border: 1px solid var(--rule); background: var(--surface); }
+.result-table { margin: 0; font-size: 13.5px; }
+.result-table caption { caption-side: top; text-align: left; padding: 8px 10px; font-weight: 600;
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.result-table thead th { position: sticky; top: 0; background: var(--surface); font-family: var(--mono);
+  font-size: 12.5px; font-weight: 400; color: var(--ink); }
+.result-table th.num, .result-table td.num { text-align: right; }
+.result-table td.null { color: var(--ink2); font-style: italic; }
+.run-link { font-weight: 600; }
+.tables-list td:first-child { white-space: nowrap; }
+.tables-list td:nth-child(2) { white-space: normal; min-width: 16em; color: var(--ink2); }
+.tables-list td.num, .tables-list th.num { text-align: right; }
+@media (max-width: 999px) {
+  .console { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chapters { margin: 0 0 22px; border: 1px solid var(--rule); background: var(--surface); }
+  .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
+  .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
+  .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
+}
+@media (max-width: 520px) {
+  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
+}
 </style>
 </head>
 <body>
@@ -444,7 +513,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html" aria-current="page"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a></nav>
+<nav class="cases" aria-label="The three cases and the SQL console"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html" aria-current="page"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a></nav>
 <h1>Pricing French motor insurance, in SQL</h1>
 <p class="lede">678,013 real French motor liability policies, observed for 358,360 car-years with 36,056 claims. With SQL alone I measured claim frequency and severity by rating factor, decided how far to trust small regions, fitted multiplicative rates by Bailey's minimum-bias method, and scored how well the resulting plan ranks policies it never saw.</p>
 <p class="byline">By <b>Jack J. Burleson</b>, from the freMTPL2 data in the CASdatasets collection. <a href="#reproduce">Reproduce every number</a> with one command.</p>
@@ -490,6 +559,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <p>Frequency is easy to read: drivers aged 18 to 20 claim 0.249 times per car-year, 2.4 times the rate of drivers aged 41 to 50. Severity is not. The median claim barely moves between age bands, but the mean swings, because a handful of large claims carry much of the cost: the 41 claims of 100,000 or more are 25% of the total amount, and for the youngest drivers 83%. At the other end, three exact amounts (1,204, 1,128.12, 1,172) make up 38% of all claims, which looks more like a fixed settlement scale than an assessed cost; the data do not say. A severity model would need a large-loss treatment first, so the rest of this case prices frequency.</p>
 <details class="sql"><summary>Show the SQL: frequency and severity by factor</summary>
 <p class="sql-note">Every factor and the total in one <code>GROUPING SETS</code> query; <code>FILTER</code> counts policies with a claim and the large-claim share; <code>nullif</code> keeps every ratio safe.</p>
+<p class="sql-note"><a class="run-link" href="console.html#03_frequency_and_severity_by_factor">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/mart_pricing__one_way.sql"><code>mart_pricing__one_way.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 3: claim frequency and severity by rating factor, every factor at once.</span>
 <span class="tok-c">-- One GROUPING SETS query gives each factor&#x27;s levels plus the all-policy total; the</span>
@@ -587,6 +657,7 @@ cross <span class="tok-k">join</span> overall <span class="tok-k">as</span> o
 <p><b>Did it help?</b> Each region's hold-out claims were predicted from its hold-out exposure at three training frequencies, and scored by Poisson deviance (lower is better). The credibility estimate scored 40.0, against 44.2 for each region's own frequency and 181.1 for one frequency for all. It beat both, but only narrowly against the regions' own experience: 13 of the 22 regions have a Z of 0.75 or more, so there is little to shrink.</p>
 <details class="sql"><summary>Show the SQL: Bühlmann–Straub credibility</summary>
 <p class="sql-note">Within-region and between-region variance, the credibility weight and the credibility-weighted collective mean, all from the training policies.</p>
+<p class="sql-note"><a class="run-link" href="console.html#04_credibility_for_small_regions">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/mart_pricing__region_credibility.sql"><code>mart_pricing__region_credibility.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 4: how far should a small region&#x27;s claim frequency be trusted?</span>
 <span class="tok-c">-- Buhlmann-Straub credibility, every variance component estimated in SQL from the</span>
@@ -702,6 +773,7 @@ cross <span class="tok-k">join</span> credibility_mean <span class="tok-k">as</s
 <p>The gap between ring and dot is what a one-way table gets wrong. Drivers aged 18 to 20 claim ×2.30 times the base rate on their own, but only ×1.12 with the other factors fitted: 93% of them are rated 81 or above on bonus-malus, against 12% of all policies, and the bonus-malus factor takes over most of their excess. Brand B12 falls from ×1.52 to ×1.12 the same way. Bonus-malus itself moves the other way: its worst band goes from ×4.63 to ×5.55 with the other factors fitted.</p>
 <details class="sql"><summary>Show the SQL: minimum bias as a recursive CTE</summary>
 <p class="sql-note">Each step of the recursion updates one factor from the current relativities of the others; the final step is normalised to each factor's base level.</p>
+<p class="sql-note"><a class="run-link" href="console.html#06_minimum_bias_relativities">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/pricing/fct_pricing__relativities.sql"><code>fct_pricing__relativities.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 6: multiplicative claim-frequency relativities, fitted in SQL with no model</span>
 <span class="tok-c">-- library. Bailey&#x27;s minimum-bias method (Bailey 1963) asks that, for every level of</span>
@@ -854,6 +926,7 @@ cross <span class="tok-k">join</span> base</code></pre>
 <p>Every single factor ranks some risk, bonus-malus most, but the seven together reach 0.277, and they also have the lowest Poisson deviance. All plans predicted slightly more hold-out claims than happened (7,224 for the full plan against 7,120), because the hold-out happened to claim a little less often than the training policies.</p>
 <details class="sql"><summary>Show the SQL: the Lorenz curve and the Gini</summary>
 <p class="sql-note">Ties are grouped before the running sums, then the area under the curve is summed as trapezoids.</p>
+<p class="sql-note"><a class="run-link" href="console.html#05_gini_of_a_rating_plan">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/lorenz.sql"><code>lorenz_points</code></a>, a macro in <code>lorenz.sql</code>, as written: the Gini and Lorenz models both call it, and dbt fills in its arguments before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-j">{% macro lorenz_points(scores) %}</span>
     <span class="tok-k">select</span>

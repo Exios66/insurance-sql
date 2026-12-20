@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, SQL console: run every casebook query in your browser</title>
+<meta name="description" content="The [[n_queries]] casebook queries behind the Loss Ledger cases, each runnable in the browser on DuckDB-WASM against the tables the warehouse built, and each checked row for row against the mart it reproduces.">
+<meta name="author" content="[[author]]">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Loss Ledger, SQL console">
+<meta property="og:description" content="Chain-ladder with Mack errors, a minimum-bias recursive CTE, as-of joins and more: [[n_queries]] standalone queries you can edit and run in the browser.">
+<meta property="og:url" content="[[pages_url]]console.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrains-mono-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/*__STYLE__*/</style>
+</head>
+<body class="console-page">
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#console">Console</a><a href="#tables">The tables</a><a href="#elsewhere">Run them elsewhere</a><a href="#checked">How they're checked</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap wide" id="top">
+<main id="main">
+<section class="hero">
+[[cases_nav]]
+<h1>Run every query in your browser</h1>
+<p class="lede">The casebook holds the standalone queries behind chapters 1 to [[last_chapter]] of the three cases, [[n_queries]] in all. Pick one, change it if you like, and run it. DuckDB runs inside this page, on the tables the warehouse built.</p>
+<p class="byline">By <b>[[author]]</b>. Every query is checked against the warehouse table it reproduces, row for row, before anything is published.</p>
+</section>
+
+<section class="console" id="console" aria-labelledby="query-title">
+  <details class="chapters" id="chapters" open>
+    <summary>Choose a query</summary>
+    <nav aria-label="Casebook queries">[[chapter_list]]</nav>
+  </details>
+  <div class="bench">
+    <h2 class="query-title" id="query-title">[[first_title]]</h2>
+    <p class="query-meta" id="query-meta">[[first_meta]]</p>
+    <p class="query-note" id="query-note" hidden></p>
+    <label class="sr-only" for="sql">SQL to run</label>
+    <textarea id="sql" class="editor" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="24" data-stem="[[first_stem]]">[[first_sql]]</textarea>
+    <div class="run-bar">
+      <button class="btn" id="run" type="button">Run query</button>
+      <button class="quiet" id="restore" type="button" disabled>Restore the casebook version</button>
+      <span class="kbd-hint" id="kbd-hint">or press Ctrl + Enter</span>
+    </div>
+    <p class="status" id="status" role="status">DuckDB loads when you first run a query: about 6 MB from cdn.jsdelivr.net, once. The tables come from this site, and your queries never leave the browser.</p>
+    <div class="run-error" id="run-error" role="alert" hidden></div>
+    <div class="result" id="result" hidden>
+      <div class="table-scroll result-scroll" tabindex="0" role="region" aria-labelledby="result-caption">
+        <table class="result-table"><caption id="result-caption"></caption><thead></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<h2 id="tables">The tables</h2>
+<p>The queries read [[n_tables]] tables, [[total_size]] of Parquet in all. Each is a warehouse table exactly as dbt built it, from the same commit as the pages. The browser fetches only the parts of a file that a query needs. The three ledger tables are <b>synthetic</b>, apart from the real claim amounts and exposures they carry.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="The tables the queries read">
+<table class="metrics text-cells tables-list">
+  <thead><tr><th scope="col">Table</th><th scope="col">What it holds</th><th scope="col" class="num">Rows</th><th scope="col" class="num">Columns</th><th scope="col" class="num">Size</th></tr></thead>
+  <tbody>[[tables_rows]]</tbody>
+</table>
+</div>
+
+<h2 id="elsewhere">Run them elsewhere</h2>
+<p>Nothing here needs this page. Download the tables above and the <a href="[[repo]]/tree/main/casebook">casebook folder</a>, then run any query with the DuckDB command line. Name each file as a view first, as the console does:</p>
+<pre class="repro"><code>duckdb
+create view cas_cells as select * from 'cas_cells.parquet';
+.read 07_chain_ladder_and_mack.sql</code></pre>
+<p>The warehouse itself runs the longer dbt models these queries condense, with their tests. <code>make all</code> builds it from the raw files, as in each case's "Reproduce it" section.</p>
+
+<h2 id="checked">How they're checked</h2>
+<ul>
+  <li><b>Same answer as the warehouse.</b> <a href="[[repo]]/blob/main/tests/test_casebook.py">tests/test_casebook.py</a> runs every query on these Parquet files, in a fresh DuckDB as the browser does, and compares each row with the dbt mart it reproduces, to a relative 10<sup>−9</sup>.</li>
+  <li><b>Same data as the warehouse.</b> The same tests compare each published file with the table it came from, in content and column types, so the console cannot run on stale data.</li>
+  <li><b>Standalone.</b> A query may read only the published tables, and only those its header names.</li>
+  <li><b>In a real browser.</b> <a href="[[repo]]/blob/main/scripts/check_console.cjs">scripts/check_console.cjs</a> opens this page in Chromium, runs every query through the Run button on DuckDB-WASM [[duckdb_wasm]], and compares each result with what DuckDB gives the same query outside the browser.</li>
+</ul>
+</main>
+<footer>
+  <p class="foot-author"><b>[[author]]</b></p>
+  <p class="foot-links"><a href="[[portfolio_url]]">Portfolio</a><a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="pricing.html">The pricing case</a><a href="ledger.html">The SQL patterns case</a><a href="[[repo]]">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Engine: <a href="https://duckdb.org/docs/api/wasm/overview">DuckDB-WASM</a> [[duckdb_wasm]], loaded from jsDelivr. Data: the CAS Loss Reserve Database (NAIC Schedule P), and freMTPL2freq and freMTPL2sev from C. Dutang and A. Charpentier's CASdatasets via OpenML; the ledger is synthetic apart from those amounts and exposures.</p>
+</footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
+<script>/*__CONSOLE__*/</script>
+</body>
+</html>

@@ -102,8 +102,8 @@ flowchart LR
 
 - **Engine: DuckDB.** Fast on a laptop, reads Parquet and CSV directly, and runs in the browser through DuckDB-WASM, so the published report can let a visitor run the real queries. This echoes Neuron Atlas's live-in-browser approach.
 - **Modelling: dbt (dbt-duckdb).** This is the analytics-engineering standard: `ref()` lineage, schema tests, generated docs, and a lineage graph to show.
-- **Portability: Postgres (planned for M6, not yet built).** The plan is a `make postgres` target that runs the staging and reserving models on Postgres 16 as well (in Docker). This is real work, not a few shims: the models use DuckDB's `median()`, `create macro`, `arg_max`, `group by all`, `count(*) filter`, and the way `least` skips NULLs, which Mack's sigma rule relies on. Each difference will go behind a dispatched macro in `macros/`, with a write-up of what changed and a test that both engines give the same numbers.
-- **Lint and style: sqlfluff (planned for M6, not yet built)**, with a committed config and a `make lint` target.
+- **Portability: Postgres (planned for M6b, not yet built).** The plan is a `make postgres` target that runs the staging and reserving models on Postgres 16 as well (in Docker). This is real work, not a few shims: the models use DuckDB's `median()`, `create macro`, `arg_max`, `group by all`, `count(*) filter`, and the way `least` skips NULLs, which Mack's sigma rule relies on. Each difference will go behind a dispatched macro in `macros/`, with a write-up of what changed and a test that both engines give the same numbers.
+- **Lint and style: sqlfluff (planned for M6b, not yet built)**, with a committed config and a `make lint` target.
 
 ## 5. Data model
 
@@ -148,6 +148,8 @@ Chapters 3–6 are built (M4), as a separate case on separate data, in `docs/pri
 
 Chapters 2 and 10–12 are built (M5) on the synthetic ledger, in `docs/ledger.html`, kept off the headline page. The generator (`dbt/models/intermediate/ledger/`) keeps the 26,444 real claim amounts that have a policy and simulates the rest from a seeded hash: 160,904 transactions and 62,233 status versions, with payments that add back to each amount to the cent. Each pattern has a dbt unit test on a hand-made fixture and is recomputed in pandas, numpy and scipy (`tests/test_ledger.py`). The screening queries are pattern demonstrations: on the real amounts 58.7% begin with a 1 against Benford's 30.1%, mostly four recurring amounts, and the synthetic adjusters' robust z-scores run from −0.76 to 2.11, none near the 3.5 flag, as expected when the generator assigns them at random.
 
+Every chapter built so far has a standalone query in `casebook/` (M6a), 13 for chapters 1–12, as chapter 12 has two. Each reads only tables published as Parquet in `docs/data/`, so the SQL console (`docs/console.html`) runs it in the reader's browser on DuckDB-WASM. Each condenses the dbt models behind its chapter into one file, with `var()` values written in; `tests/test_casebook.py` requires it to reproduce that chapter's mart row for row, to a relative 1e-9, and requires each published table to match the warehouse. Chapters 8 and 9 start from chapter 7's estimates, which are published as tables of their own, and chapter 9's bootstrap stays in the warehouse. `make console-check` runs every query through the page in headless Chromium and compares the results with DuckDB's outside the browser.
+
 Chapter 9 turns the headline into a comparison (M3, built). Bornhuetter–Ferguson's bootstrap intervals came closest to the promise on the same 332 books, but scored worse than chain-ladder's on most of them; Cape Cod scored better while covering less. Section 2 gives the numbers.
 
 ## 7. Verification: how a reader can trust it
@@ -169,13 +171,13 @@ Chapter 9 turns the headline into a comparison (M3, built). Bornhuetter–Fergus
 ## 8. Deliverables
 
 1. **Repository** (this one), with the structure below and a README that leads with the finding and a 60-second quick start (`uv sync && make all`).
-2. **Interactive report on GitHub Pages**: generated static pages, like the Telematics report, with its numbers read from `results.json`. M2 ships the reserving chapters with a quality funnel, a triangle you can switch between books, every book's interval, a PIT histogram and coverage by line. M4 adds the pricing chapters on a page of their own, `docs/pricing.html`, so the separate case stays separate, and M5 the ledger chapters on `docs/ledger.html`, marked synthetic throughout; M6 adds a **DuckDB-WASM SQL console** preloaded with each chapter's query.
+2. **Interactive report on GitHub Pages**: generated static pages, like the Telematics report, with its numbers read from `results.json`. M2 ships the reserving chapters with a quality funnel, a triangle you can switch between books, every book's interval, a PIT histogram and coverage by line. M4 adds the pricing chapters on a page of their own, `docs/pricing.html`, so the separate case stays separate, and M5 the ledger chapters on `docs/ledger.html`, marked synthetic throughout; M6a adds a **DuckDB-WASM SQL console**, `docs/console.html`, preloaded with each chapter's query.
 3. **Portfolio case-study page** `projects/loss-ledger.qmd` in the `resume` repo, following its conventions: project-nav (Case study · Interactive report · Code), At-a-glance stats, a "Terms used on this page" glossary, a synthetic-data caveat for the ledger, a cover SVG and a Mermaid diagram partial.
 4. **Résumé entry** (draft):
    > **Loss Ledger** — *Insurance data warehouse & reserving backtest · SQL (DuckDB, dbt)*
    > Built a dbt + DuckDB warehouse over real Schedule P data, with paid chain-ladder and Mack reserving written in pure SQL and verified to the dollar against Mack (1993). Backtested on 332 real insurer books at one valuation date: nominal 95% reserve intervals captured only 76% of realized outcomes (95% CI 71–80%).
 
-   Add Postgres and French motor to this line only once M6 and M4 ship.
+   Add Postgres and French motor to this line only once M6b and M4 ship.
 
 ### Repository layout
 
@@ -206,7 +208,8 @@ Each milestone ends in something shippable, so the project is portfolio-worthy e
 | **M3 Method comparison** ✅ (M3a bootstrap; M3b Bornhuetter–Ferguson, Cape Cod, reported incurred, carried reserve) | Chapter 9: incurred vs paid chain-ladder, Bornhuetter–Ferguson and Cape Cod with a-priori loss ratios from 2007-known data, and a bootstrap (ODP) interval, all on the same backtest. The analysis is fixed in advance in [`preregistration/m3-method-comparison.md`](preregistration/m3-method-comparison.md), merged before any new method is scored | Comparison table with clustered intervals; look-ahead test covers every a-priori input |
 | **M4 Pricing marts** ✅ | freMTPL2 ingest; chapters 3–6; GLM golden test. A separate case on separate data, not mixed into the reserving finding | Relativities match statsmodels within 0.5% |
 | **M5 SQL patterns ledger** ✅ | Small synthetic ledger; SCD2, as-of joins, gaps and islands, screening queries (chapters 2, 10–12). Pattern demonstrations only: no detection scores, kept off the headline page | Each pattern has a dbt unit test on a hand-made fixture |
-| **M6 Polish** | DuckDB-WASM console, Postgres portability run, chapter 13 performance study, sqlfluff clean | Console runs every casebook query in the browser |
+| **M6a SQL console** ✅ | Standalone casebook queries for chapters 1–12, their tables as Parquet, a DuckDB-WASM console page | Console runs every casebook query in the browser, with the warehouse's results |
+| **M6b Polish** | Postgres portability run, chapter 13 performance study, sqlfluff clean | Staging and reserving models give the same numbers on Postgres 16 |
 
 M1 + M2 alone are a complete, strong portfolio piece. M3 comes next because it tests whether the one real finding holds up under other methods; M4–M6 deepen it. (The adversarial review of M2 reordered these: the method comparison was M5, pricing M3 and the ledger M4.)
 

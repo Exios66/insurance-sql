@@ -1,0 +1,100 @@
+#!/usr/bin/env node
+/* Check the published SQL console in a real browser: serve docs/, open console.html in
+   headless Chromium, run every casebook query through the page's own Run button on
+   DuckDB-WASM, and compare each result with the one DuckDB gives outside the browser
+   (scripts/casebook_results.py). Numbers must agree to a relative 1e-9.
+
+   Needs Node 18+ and Playwright with Chromium (npm install -g playwright, then
+   npx playwright install chromium), and network access to cdn.jsdelivr.net.
+
+     make console-check
+     node scripts/check_console.cjs build/casebook_expected.json            */
+"use strict";
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const { chromium } = require("playwright");
+
+const ROOT = path.resolve(__dirname, "..");
+const DOCS = path.join(ROOT, "docs");
+const expectedPath = path.resolve(process.argv[2] || path.join(ROOT, "build", "casebook_expected.json"));
+const expected = JSON.parse(fs.readFileSync(expectedPath, "utf8"));
+const REL_TOL = 1e-9;
+const TYPES = { ".html": "text/html", ".parquet": "application/octet-stream", ".woff2": "font/woff2" };
+
+/* GitHub Pages answers HTTP range requests, and DuckDB-WASM reads Parquet through them,
+   so this server does too. */
+function serve() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(DOCS, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    if (!file.startsWith(DOCS) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      res.writeHead(404);
+      return res.end();
+    }
+    const size = fs.statSync(file).size;
+    const head = { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream", "Accept-Ranges": "bytes" };
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || "");
+    let start = 0, end = size - 1, code = 200;
+    if (m) {
+      code = 206;
+      if (m[1] === "") start = Math.max(0, size - Number(m[2]));
+      else { start = Number(m[1]); if (m[2] !== "") end = Math.min(Number(m[2]), size - 1); }
+      head["Content-Range"] = `bytes ${start}-${end}/${size}`;
+    }
+    head["Content-Length"] = end - start + 1;
+    res.writeHead(code, head);
+    if (req.method === "HEAD") return res.end();
+    fs.createReadStream(file, { start, end }).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+function same(a, b) {
+  if (a === null || b === null) return a === b;
+  if (typeof a === "number" && typeof b === "number") {
+    return Math.abs(a - b) <= Math.max(REL_TOL * Math.max(Math.abs(a), Math.abs(b)), 1e-12);
+  }
+  return a === b;
+}
+
+(async () => {
+  const server = await serve();
+  const url = `http://127.0.0.1:${server.address().port}/console.html`;
+  const browser = await chromium.launch();
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto(url);
+  const stems = await page.evaluate(() => window.CASE_DATA.queries.map((q) => q.stem));
+  const missing = Object.keys(expected).filter((s) => !stems.includes(s));
+  let failures = missing.length ? [`the page lacks ${missing.join(", ")}`] : [];
+  for (const stem of stems) {
+    await page.click(`.ch-list a[data-stem="${stem}"]`, { force: true });
+    await page.click("#run");
+    await page.waitForFunction((s) => (window.casebookConsole && window.casebookConsole.stem === s
+      && !document.getElementById("run").disabled) || !document.getElementById("run-error").hidden,
+      stem, { timeout: 180000 });
+    const got = await page.evaluate(() => ({ ...window.casebookConsole,
+      error: document.getElementById("run-error").textContent, status: document.getElementById("status").textContent }));
+    const want = expected[stem];
+    const problems = [];
+    if (got.error) problems.push(got.error);
+    else if (!want) problems.push("no expected result");
+    else {
+      if (JSON.stringify(got.columns) !== JSON.stringify(want.columns)) problems.push("columns differ");
+      if (got.numRows !== want.rows.length) problems.push(`${got.numRows} rows, expected ${want.rows.length}`);
+      got.rows.forEach((row, i) => row.forEach((v, j) => {
+        if (problems.length < 5 && !same(v, want.rows[i][j])) {
+          problems.push(`row ${i + 1} ${want.columns[j]}: ${v} in the browser, ${want.rows[i][j]} outside`);
+        }
+      }));
+    }
+    console.log(`${problems.length ? "FAIL" : "ok  "} ${stem}: ${problems.length ? problems.join("; ") : got.status}`);
+    if (problems.length) failures.push(stem);
+  }
+  if (errors.length) failures.push(...errors.map((e) => `page error: ${e}`));
+  await browser.close();
+  server.close();
+  console.log(failures.length ? `${failures.length} failed: ${failures.join(", ")}` : `all ${stems.length} queries agree`);
+  process.exit(failures.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
