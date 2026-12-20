@@ -98,10 +98,41 @@ def test_headline_quoted_in_docs():
         f"and {_pct(normal['coverage_95'])}% of {normal['triangles']} with a normal interval",
         f"ran over the tenth-year paid outcome on {_pct(carried['share_over'])}% of books",
     ]
+    # M4, the pricing case: each figure inside the sentence that states it
+    pr = res["pricing"]
+    gini = {g["plan"]: g for g in pr["gini"]}
+    checks = {c["predictor"]: c for c in pr["credibility"]["holdout_check"]}
+    tol = pr["glm_relative_difference_below"]
+    both += [
+        f"ranks risk with a Gini index of {gini['minimum_bias']['gini']:.3f}, against "
+        f"{gini['one_way:bonus_malus']['gini']:.3f} for bonus-malus alone and exactly "
+        f"{gini['flat']['gini']:.0f} for a flat rate",
+        f"to within a relative {tol:.0e}".replace("e-0", "e-"),
+        f"credibility estimate had a Poisson deviance of {checks['credibility']['poisson_deviance']:.1f}, "
+        f"against {checks['own_region']['poisson_deviance']:.1f} for each region's own frequency and "
+        f"{checks['collective']['poisson_deviance']:.1f} for one frequency for all",
+    ]
+    rel = {(r["factor"], r["level"]): r for r in pr["relativities"]}
+    young = rel[("driver_age", "18–20")]
+    ing, amounts = pr["ingest"], pr["claim_amounts"]
+    smallest = pr["credibility"]["regions_by_exposure"][0]
+    readme_pricing = [
+        f"{ing['policies']:,} French motor third-party liability policies",
+        f"claim ×{young['one_way_relativity']:.2f} the base rate on their own but "
+        f"×{young['relativity']:.2f} with the other factors fitted, as "
+        f"{_pct(pr['high_bonus_malus_share']['drivers_18_20'])}% of them are rated 81 or above",
+        f"give the smallest region a weight of {smallest['credibility']:.2f} on its own experience "
+        f"(k = {pr['credibility']['k']:,.0f} car-years)",
+        f"the {amounts['large_claims']} claims of 100,000 euros or more are "
+        f"{_pct(amounts['large_claim_share'])}% of the total amount",
+        f"{ing['policies_exposure_capped']:,} exposures over one year and "
+        f"{ing['policies_claim_count_capped']} claim counts over four are capped, and "
+        f"{ing['policies_with_claims_without_amounts']:,} policies with claims have no claim amount",
+    ]
     c95 = _pct(total["coverage_95"])
     ci95 = f"(95% CI {_pct(lo95)}\u2013{_pct(hi95)}%"
     per_doc = {
-        "README.md": both + [
+        "README.md": both + readme_pricing + [
             f"95% intervals captured only {c95}% of actual outcomes {ci95}",
             f"{_pct(unc['q1_coverage_95'])}% coverage for the narrowest quarter, "
             f"against {_pct(unc['rest_coverage_95'])}% for the rest",

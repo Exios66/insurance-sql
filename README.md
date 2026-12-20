@@ -44,6 +44,18 @@ Two yardsticks are scored apart, against what each predicts. Chain-ladder on rep
 
 This replicates, on the 1998–2007 edition of the database and in SQL, the kind of retrospective test Meyers (2015, CAS Monograph No. 1) ran on the earlier 1988–1997 edition, where standard models' predictive distributions also failed to match the outcomes.
 
+## A second case: pricing French motor insurance
+
+A separate case on separate data, kept apart from the reserving finding: 678,013 French motor third-party liability policies (freMTPL2, from the CASdatasets collection via OpenML), priced in SQL. No pricing model reads the reserving data, and a test checks that.
+
+**[Read the pricing report →](https://exios66.github.io/insurance-sql/pricing.html)**
+
+- **Ranking.** Fitted on four policies in five and scored on the fifth, which no model sees, the seven-factor plan ranks risk with a Gini index of 0.277, against 0.163 for bonus-malus alone and exactly 0 for a flat rate.
+- **Relativities without a GLM library.** Bailey's minimum-bias iteration runs as a recursive CTE, and its relativities equal a statsmodels Poisson GLM's to within a relative 1e-9 (the milestone asked for 0.5%): the balance equations are the GLM's score equations. One factor at a time overstates: drivers aged 18–20 claim ×2.30 the base rate on their own but ×1.12 with the other factors fitted, as 93% of them are rated 81 or above on bonus-malus.
+- **Credibility.** Bühlmann–Straub weights from variance components in SQL give the smallest region a weight of 0.23 on its own experience (k = 1,556 car-years). On the hold-out, the credibility estimate had a Poisson deviance of 40.0, against 44.2 for each region's own frequency and 181.1 for one frequency for all.
+- **Frequency and severity by factor** in one `GROUPING SETS` query. Severity is dominated by a few claims: the 42 claims of 100,000 euros or more are 25% of the total amount.
+- **Known data errors counted, not hidden.** 1,224 exposures over one year and 9 claim counts over four are capped, and 9,116 policies with claims have no claim amount.
+
 ## Quick start
 
 ```bash
@@ -51,7 +63,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published page, `docs/index.html`, from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
+`make report` rebuilds the published pages, `docs/index.html` (reserving) and `docs/pricing.html` (pricing), from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -102,15 +114,19 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `development_factors_are_volume_weighted` (dbt unit test) | Factors are weighted by volume, not a simple average of link ratios |
 | `quality_rules_reject_bad_books_without_looking_ahead` (dbt unit test) | Duplicated or missing cells fail the rules, and the paid-decrease flag never counts a cell after the valuation year |
 | `test_udfs.py` | The SQL normal CDF is within 2e-7 of `math.erf`; the lognormal CDF matches SciPy |
+| `test_pricing.py` | Pricing, from the raw files with no SQL in the path: a statsmodels Poisson GLM gives every minimum-bias relativity to 1e-8; the hold-out Gini, the credibility weights, the split and the data counts are recomputed in Python; and dbt's lineage shows no pricing model reads the reserving data, nor the reverse |
+| `gini_matches_a_hand_computed_fixture` (dbt unit test) | Ten hand-made policies, two of them tied, give the Gini worked out on paper (5/11) |
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
-| `data/manifest.csv` | The raw file is SHA-256 pinned; any change stops the build |
+| `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
 `make all` runs every one of these checks, and it must pass from a clean clone before anything is merged into `main`.
 
 ## Data
 
 [CAS Loss Reserve Database](https://www.casact.org/publications-research/research/research-resources/loss-reserving-data-pulled-naic-schedule-p), 2025 edition: NAIC Schedule P filings for US insurer groups, accident years 1998–2007, each developed ten years to 2016, across six lines of business. Fetched from the copy distributed with the [`chainladder`](https://github.com/casact/chainladder-python) package (v0.10.1) and checked against a pinned hash.
+
+The pricing case uses freMTPL2freq and freMTPL2sev (OpenML datasets 41214 and 41215, from C. Dutang and A. Charpentier's CASdatasets collection): French motor third-party liability policies with exposure, rating factors and claim counts, and their claim amounts. Both files are pinned by hash in `data/manifest.csv`.
 
 ## Limits
 

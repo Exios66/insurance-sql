@@ -1,0 +1,45 @@
+factor,factor_label,level,level_order,lower_bound,upper_bound
+area,Area (A rural to F urban),A,1,,
+area,Area (A rural to F urban),B,2,,
+area,Area (A rural to F urban),C,3,,
+area,Area (A rural to F urban),D,4,,
+area,Area (A rural to F urban),E,5,,
+area,Area (A rural to F urban),F,6,,
+vehicle_power,Vehicle power,4,1,4,4
+vehicle_power,Vehicle power,5,2,5,5
+vehicle_power,Vehicle power,6,3,6,6
+vehicle_power,Vehicle power,7,4,7,7
+vehicle_power,Vehicle power,8,5,8,8
+vehicle_power,Vehicle power,9–10,6,9,10
+vehicle_power,Vehicle power,11+,7,11,999
+vehicle_age,Vehicle age (years),0,1,0,0
+vehicle_age,Vehicle age (years),1–5,2,1,5
+vehicle_age,Vehicle age (years),6–10,3,6,10
+vehicle_age,Vehicle age (years),11–15,4,11,15
+vehicle_age,Vehicle age (years),16+,5,16,999
+driver_age,Driver age,18–20,1,18,20
+driver_age,Driver age,21–25,2,21,25
+driver_age,Driver age,26–30,3,26,30
+driver_age,Driver age,31–40,4,31,40
+driver_age,Driver age,41–50,5,41,50
+driver_age,Driver age,51–60,6,51,60
+driver_age,Driver age,61–70,7,61,70
+driver_age,Driver age,71+,8,71,999
+bonus_malus,Bonus-malus level,50,1,50,50
+bonus_malus,Bonus-malus level,51–60,2,51,60
+bonus_malus,Bonus-malus level,61–80,3,61,80
+bonus_malus,Bonus-malus level,81–100,4,81,100
+bonus_malus,Bonus-malus level,101+,5,101,999
+vehicle_brand,Vehicle brand,B1,1,,
+vehicle_brand,Vehicle brand,B2,2,,
+vehicle_brand,Vehicle brand,B3,3,,
+vehicle_brand,Vehicle brand,B4,4,,
+vehicle_brand,Vehicle brand,B5,5,,
+vehicle_brand,Vehicle brand,B6,6,,
+vehicle_brand,Vehicle brand,B10,7,,
+vehicle_brand,Vehicle brand,B11,8,,
+vehicle_brand,Vehicle brand,B12,9,,
+vehicle_brand,Vehicle brand,B13,10,,
+vehicle_brand,Vehicle brand,B14,11,,
+fuel,Fuel,Diesel,1,,
+fuel,Fuel,Regular,2,,

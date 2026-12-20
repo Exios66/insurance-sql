@@ -4,19 +4,26 @@ import pathlib
 import re
 import sys
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_report  # noqa: E402
 
 
-def test_committed_page_is_current():
-    committed = (ROOT / "docs" / "index.html").read_text()
-    assert committed == build_report.render(), (
-        "docs/index.html is stale: run `make report` and commit the result")
+PAGES = {"index.html": build_report.render, "pricing.html": build_report.render_pricing}
 
 
-def test_page_has_no_placeholders_and_every_chart_has_a_function():
-    page = build_report.render()
+@pytest.mark.parametrize("name", PAGES)
+def test_committed_page_is_current(name):
+    committed = (ROOT / "docs" / name).read_text()
+    assert committed == PAGES[name](), (
+        f"docs/{name} is stale: run `make report` and commit the result")
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_page_has_no_placeholders_and_every_chart_has_a_function(name):
+    page = PAGES[name]()
     # [[name]] placeholders; the JSON payload legitimately contains nested arrays "[["
     assert not re.search(r"\[\[[a-z0-9_]+\]\]", page) and "/*__" not in page
     charts_js = (ROOT / "report" / "charts.js").read_text()
@@ -25,13 +32,8 @@ def test_page_has_no_placeholders_and_every_chart_has_a_function():
     assert used and used <= registered
 
 
-def test_sql_shown_is_each_model_or_macro_verbatim():
-    page = build_report.render()
-    blocks = re.findall(
-        r'<a href="[^"]*/dbt/(models|macros)/([^"]+)"><code>([^<]+)</code></a>.*?</p>\s*'
-        r'<pre class="code"><code>(.*?)</code></pre>', page, re.S)
-    shown = {(kind, rel if kind == "models" else f"{rel}#{name}"): code for kind, rel, name, code in blocks}
-    assert set(shown) == {
+SQL_SHOWN = {
+    "index.html": {
         ("models", "intermediate/int_quality__triangle_rules.sql"),
         ("macros", "chain_ladder.sql#chain_ladder_development_factors"),
         ("macros", "chain_ladder.sql#chain_ladder_reserve_by_accident_year"),
@@ -40,7 +42,25 @@ def test_sql_shown_is_each_model_or_macro_verbatim():
         ("models", "marts/reserving/fct_reserve_apriori.sql"),
         ("models", "marts/reserving/fct_method_reserve_draws.sql"),
         ("models", "marts/reserving/mart_benchmark__point_estimates.sql"),
-    }
+    },
+    "pricing.html": {
+        ("models", "marts/pricing/mart_pricing__one_way.sql"),
+        ("models", "marts/pricing/mart_pricing__region_credibility.sql"),
+        ("models", "marts/pricing/fct_pricing__relativities.sql"),
+        ("macros", "lorenz.sql#lorenz_points"),
+        ("models", "marts/pricing/mart_pricing__gini.sql"),
+    },
+}
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_sql_shown_is_each_model_or_macro_verbatim(name):
+    page = PAGES[name]()
+    blocks = re.findall(
+        r'<a href="[^"]*/dbt/(models|macros)/([^"]+)"><code>([^<]+)</code></a>.*?</p>\s*'
+        r'<pre class="code"><code>(.*?)</code></pre>', page, re.S)
+    shown = {(kind, rel if kind == "models" else f"{rel}#{name}"): code for kind, rel, name, code in blocks}
+    assert set(shown) == SQL_SHOWN[name]
     for (kind, rel), code in shown.items():
         text = html.unescape(re.sub(r"<[^>]+>", "", code))
         if kind == "models":
@@ -84,7 +104,7 @@ def test_published_fonts_match_the_report_fonts():
     src = {p.name: p.read_bytes() for p in (ROOT / "report" / "fonts").iterdir()}
     out = {p.name: p.read_bytes() for p in (ROOT / "docs" / "fonts").iterdir()}
     assert src == out, "docs/fonts is stale: run `make report` and commit the result"
-    page = build_report.render()
+    page = build_report.render() + build_report.render_pricing()
     used = set(re.findall(r'url\("fonts/([^"]+)"\)', page)) | set(re.findall(r'href="fonts/([^"]+)"', page))
     assert used and used <= set(out)
 

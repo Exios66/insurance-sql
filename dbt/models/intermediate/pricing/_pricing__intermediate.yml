@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: int_pricing__policy_factors
+    description: One row per policy x rating factor, the factor's band from the seed pricing_factor_levels.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [policy_id, factor]
+    columns:
+      - name: level
+        data_tests: [not_null]
+
+  - name: int_pricing__policies
+    description: One row per policy, capped, banded and assigned to the training or hold-out sample.
+    columns:
+      - name: policy_id
+        data_tests: [unique, not_null]
+      - name: exposure
+        description: Years in force, capped at one.
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0.0001, max_value: 1}}
+      - name: claim_count
+        description: Claims in the exposure period, capped at var('pricing_max_claim_count').
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: "{{ var('pricing_max_claim_count') }}"}}
+      - name: sample
+        data_tests:
+          - accepted_values: {arguments: {values: [train, holdout]}}
+
+  - name: int_pricing__rating_cells
+    description: The training sample collapsed to one row per combination of the seven rating factors.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [area, vehicle_power, vehicle_age, driver_age, bonus_malus, vehicle_brand, fuel]
+    columns:
+      - name: cell_id
+        data_tests: [unique, not_null]

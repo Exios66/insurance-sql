@@ -1,0 +1,108 @@
+version: 2
+
+# M4: pricing on the French motor portfolio. A separate case on separate data: none
+# of these models reads the CAS reserving data, and tests/test_pricing.py checks that.
+
+models:
+  - name: mart_pricing__ingest_checks
+    description: One row of counts describing the raw freMTPL2 files, the caps applied and the claim amounts that do not match a policy's claim count.
+
+  - name: mart_pricing__one_way
+    description: Chapter 3. Claim frequency and severity by level of each rating factor and region, plus an all-policy row, from one GROUPING SETS query.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [factor, level]
+    columns:
+      - name: factor
+        data_tests: [not_null]
+      - name: frequency
+        description: Claims per year of exposure.
+        data_tests: [not_null]
+
+  - name: mart_pricing__region_credibility
+    description: Chapter 4. Buhlmann-Straub credibility of each region's claim frequency, from the training sample.
+    columns:
+      - name: region
+        data_tests: [unique, not_null]
+      - name: credibility
+        description: Z, the weight on the region's own experience.
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+
+  - name: mart_pricing__credibility_check
+    description: Chapter 4's hold-out check. Poisson deviance of each region's hold-out claims under its own, the collective and the credibility frequency.
+    columns:
+      - name: predictor
+        data_tests: [unique, not_null]
+
+  - name: fct_pricing__relativities
+    description: Chapter 6. Multiplicative claim-frequency relativities from Bailey's minimum-bias iteration (a recursive CTE), relative to each factor's base level, with the one-way relativity for comparison.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [factor, level]
+    columns:
+      - name: relativity
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0.000001}}
+      - name: last_sweep_max_change
+        description: Largest relative change in any relativity over the last full sweep; the iteration has converged when it is tiny.
+        data_tests:
+          - within_range: {arguments: {max_value: 1.0e-9}}
+
+  - name: fct_pricing__holdout_scores
+    description: Chapter 5's input. Every hold-out policy priced by each rating plan, all fitted on the training sample.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [plan, policy_id]
+    columns:
+      - name: predicted_frequency
+        data_tests: [not_null]
+
+  - name: mart_pricing__gini
+    description: Chapter 5. Gini index of each rating plan on the hold-out sample, with predicted against actual claims and Poisson deviance.
+    columns:
+      - name: plan
+        data_tests: [unique, not_null]
+      - name: gini
+        data_tests: [not_null]
+
+  - name: mart_pricing__lorenz
+    description: Chapter 5's chart. Each plan's hold-out Lorenz curve, at most one point per percent of exposure.
+
+unit_tests:
+  - name: gini_matches_a_hand_computed_fixture
+    description: >
+      Ten policies, worked by hand. Exposure is 0.1 each except p9 (0.2), so 1.1 in
+      all; claims are 4 in all (p6 1, p8 1, p9 2). Policies p9 and p10 share a
+      prediction, so they must enter as one step, whatever their order. Sorted by
+      prediction, the curve is flat at y = 0 up to x = 0.5/1.1, then goes through
+      (0.6/1.1, 0.25), (0.7/1.1, 0.25), (0.8/1.1, 0.5) and (1, 1). Area under it, as
+      trapezoids (width x mean height):
+        0.1/1.1 x 0.125 + 0.1/1.1 x 0.25 + 0.1/1.1 x 0.375 + 0.3/1.1 x 0.75 = 0.3/1.1
+      so Gini = 1 - 2 x 0.3/1.1 = 0.5/1.1 = 0.454545454545 (to 12 places).
+      The flat plan (one prediction for all) must score exactly 0.
+    model: mart_pricing__gini
+    given:
+      - input: ref('fct_pricing__holdout_scores')
+        rows:
+          - {plan: test, policy_id: 1, exposure: 0.1, claim_count: 0, predicted_frequency: 0.01}
+          - {plan: test, policy_id: 2, exposure: 0.1, claim_count: 0, predicted_frequency: 0.02}
+          - {plan: test, policy_id: 3, exposure: 0.1, claim_count: 0, predicted_frequency: 0.03}
+          - {plan: test, policy_id: 4, exposure: 0.1, claim_count: 0, predicted_frequency: 0.04}
+          - {plan: test, policy_id: 5, exposure: 0.1, claim_count: 0, predicted_frequency: 0.05}
+          - {plan: test, policy_id: 6, exposure: 0.1, claim_count: 1, predicted_frequency: 0.06}
+          - {plan: test, policy_id: 7, exposure: 0.1, claim_count: 0, predicted_frequency: 0.07}
+          - {plan: test, policy_id: 8, exposure: 0.1, claim_count: 1, predicted_frequency: 0.08}
+          - {plan: test, policy_id: 9, exposure: 0.2, claim_count: 2, predicted_frequency: 0.09}
+          - {plan: test, policy_id: 10, exposure: 0.1, claim_count: 0, predicted_frequency: 0.09}
+          - {plan: flat, policy_id: 1, exposure: 0.5, claim_count: 0, predicted_frequency: 0.1}
+          - {plan: flat, policy_id: 2, exposure: 0.5, claim_count: 1, predicted_frequency: 0.1}
+    expect:
+      rows:
+        - {plan: test, gini: 0.454545454545, distinct_predictions: 9}
+        - {plan: flat, gini: 0.0, distinct_predictions: 1}

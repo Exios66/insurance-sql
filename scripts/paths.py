@@ -20,3 +20,10 @@ def dbt_target_dir() -> pathlib.Path:
     neither does this."""
     path = pathlib.Path(os.environ.get("DBT_TARGET_PATH", "target"))
     return path if path.is_absolute() else ROOT / "dbt" / path
+
+
+def raw_dir() -> pathlib.Path:
+    """Where dbt reads the raw files: $LOSS_LEDGER_RAW_DIR if set (relative to the
+    repository root, where make runs dbt), otherwise data/raw."""
+    path = pathlib.Path(os.environ.get("LOSS_LEDGER_RAW_DIR", "data/raw")).expanduser()
+    return path if path.is_absolute() else ROOT / path
