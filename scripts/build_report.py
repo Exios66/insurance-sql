@@ -1,5 +1,6 @@
-"""Build the published report, docs/index.html (the reserving case) and docs/pricing.html
-(the pricing case), from the pipeline's outputs.
+"""Build the published report, docs/index.html (the reserving case), docs/pricing.html
+(the pricing case) and docs/ledger.html (SQL patterns on a synthetic ledger), from the
+pipeline's outputs.
 
 Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
 (shown verbatim, before dbt fills in ref() and var()). Output: one HTML page with its CSS,
@@ -14,6 +15,7 @@ from __future__ import annotations
 import csv
 import html
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -24,6 +26,7 @@ ASSETS = ROOT / "report"
 RESULTS = ROOT / "results"
 OUT = ROOT / "docs" / "index.html"
 PRICING_OUT = ROOT / "docs" / "pricing.html"
+LEDGER_OUT = ROOT / "docs" / "ledger.html"
 FONTS = ASSETS / "fonts"
 MODELS = ROOT / "dbt" / "models"
 MACROS = ROOT / "dbt" / "macros"
@@ -685,6 +688,214 @@ def pricing_payload(res: dict) -> dict:
     }
 
 
+# ---------- the SQL patterns ledger (ledger.html), SYNTHETIC ----------
+def long_date(iso: str) -> str:
+    y, m, d = (int(x) for x in iso.split("-"))
+    months = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
+              "October", "November", "December"]
+    return f"{d} {months[m - 1]} {y}"
+
+
+def short_date(iso: str) -> str:
+    return " ".join(long_date(iso).split()[:2])
+
+
+def euros(v: float) -> str:
+    return f"{v:,.2f}"
+
+
+def power_of_ten_bound(log10_p: float) -> str:
+    """p as an upper bound, "p < 10^-n", for a p too small to print (or to hold in a double)."""
+    return f"p &lt; 10<sup>−{-math.ceil(log10_p)}</sup>"
+
+
+def ledger_context(res: dict) -> dict:
+    L = res["ledger"]
+    P, n = L["parameters"], L["counts"]
+    ex = L["example"]
+    claim, versions, as_of = ex["claim"], ex["versions"], ex["as_of"]
+    reopened = next(v for v in versions if v["change_reason"] == "reopened")
+    closed_asof = next(r for r in as_of if r["status"] == "closed")
+    final = as_of[-1]
+    first_asof = as_of[0]
+    summary = {r["episode_kind"]: r for r in L["reopen_summary"]}
+    b_all, b_rest = L["benford"]["all amounts"], L["benford"]["without recurring amounts"]
+    d1_all, d1_rest = b_all["digits"][0], b_rest["digits"][0]
+    over = sorted((d for d in b_rest["digits"]), key=lambda d: d["observed_share"] - d["benford_share"])
+    adj = L["adjuster_screen"]
+    z_lo, z_hi = min(adj, key=lambda r: r["robust_z"]), max(adj, key=lambda r: r["robust_z"])
+    years = L["exposure_by_year"]
+    peak = max(L["as_of"], key=lambda r: r["claims_open"])
+    recurring = L["recurring_amounts"]
+
+    # narrative guards: the page's sentences must stay true
+    check(reopened["valid_from"] > closed_asof["valuation_date"] > reopened_before(versions, reopened),
+          "the example sat closed at a quarter end before it reopened")
+    check(final["status"] == "closed" and final["case_reserve"] == 0, "the example ends closed with no reserve")
+    check(abs(sum(y["earned_exposure"] for y in years) - L["total_exposure"]) < 1e-3,
+          "the calendar years add back to the total exposure")
+    check(d1_all["observed_share"] > 1.5 * d1_all["benford_share"] and b_all["log10_p_value"] < -10,
+          "the real amounts do not follow Benford's law: far too many begin with 1")
+    check(abs(d1_rest["observed_share"] - d1_rest["benford_share"]) < 0.01,
+          "without the recurring amounts, 1 matches Benford's share within a point")
+    check(b_rest["chi2"] > 100 and b_rest["log10_p_value"] < -10, "the misfit remains without them")
+    check({over[-1]["digit"], over[-2]["digit"]} == {6, 7} and {d["digit"] for d in over[:3]} == {2, 3, 4},
+          "6 and 7 are over-represented and 2 to 4 under")
+    check(all(abs(r["robust_z"]) < 3.5 for r in adj), "no adjuster reaches the 3.5 flag")
+    check(summary["reopened"]["median_days"] < summary["first open"]["median_days"],
+          "reopened episodes are shorter than first ones")
+    check(n["claims"] + n["amounts_without_policy"] == res["pricing"]["ingest"]["claim_amounts"],
+          "every claim amount on a policy is in the ledger")
+    check(L["as_of"][-1]["claims_open"] == 0 and L["as_of"][-1]["paid_to_date"] == n["total_amount"],
+          "by the last quarter end every claim is closed and paid in full")
+
+    def year_row(r):
+        return (f'<tr><td>{r["calendar_year"]}</td><td>{thousands(r["policies_in_force"])}</td>'
+                f'<td>{thousands(r["policies_wholly_in_year"])}</td><td>{r["earned_exposure"]:,.1f}</td></tr>')
+    exposure_table = (
+        '<p class="table-title">Earned exposure by calendar year. A term that crosses 31 December counts in both years, '
+        'pro rata to its days</p>' + SCROLL_HINT +
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Earned exposure by calendar year">'
+        '<table class="metrics"><thead><tr><th>Calendar year</th><th>Policies in force</th><th>Wholly in the year</th>'
+        '<th>Earned car-years</th></tr></thead><tbody>' + "".join(year_row(r) for r in years) +
+        f'<tr class="total"><td>All years</td><td></td><td></td><td>{sum(r["earned_exposure"] for r in years):,.1f}</td></tr>'
+        "</tbody></table></div>")
+    version_rows = "".join(
+        f'<tr><td>{v["version"]}</td><td>{v["status"]}</td><td>{v["adjuster_id"]}</td><td>{v["change_reason"]}</td>'
+        f'<td>{v["valid_from"]}</td><td>{v["valid_to"] or "null (current)"}</td></tr>' for v in versions)
+    versions_table = (
+        f'<p class="table-title">Claim {claim["claim_id"]} in <code>dim_ledger__claim_status_scd2</code>: one row per '
+        'version, each valid from its date up to, not including, the next</p>' + SCROLL_HINT +
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="The example claim\'s status history">'
+        '<table class="metrics text-cells"><thead><tr><th>Version</th><th>Status</th><th>Adjuster</th><th>Change</th>'
+        '<th>valid_from</th><th>valid_to</th></tr></thead><tbody>' + version_rows + "</tbody></table></div>")
+    kinds = [("first open", "Open, first time"), ("closed before reopening", "Closed, then reopened"),
+             ("reopened", "Open again after reopening")]
+    reopen_table = (
+        '<p class="table-title">Status episodes of every claim, from the gaps-and-islands query. Days</p>' + SCROLL_HINT +
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="Status episodes">'
+        '<table class="metrics"><thead><tr><th>Episode</th><th>Episodes</th><th>Median</th><th>90th percentile</th>'
+        '</tr></thead><tbody>' + "".join(
+            f'<tr><td>{label}</td><td>{thousands(summary[k]["episodes"])}</td><td>{summary[k]["median_days"]:.0f}</td>'
+            f'<td>{summary[k]["p90_days"]:.0f}</td></tr>' for k, label in kinds) + "</tbody></table></div>")
+    generator_rows = [
+        ("Policy terms", f'Each of the {thousands(n["policies"])} real policies starts on a day drawn uniformly from the '
+                         f'{P["ledger_start_window_days"]} days after {long_date(P["ledger_first_start"])}, and runs for its '
+                         'real exposure × 365 days.'),
+        ("Accident and report", f'The accident falls uniformly in the term; the report follows after an exponential '
+                                f'lag with a mean of {P["ledger_report_lag_days"]} days.'),
+        ("Payments", f'One to {P["ledger_max_payments"]} payments, uniformly, splitting the real amount by random weights '
+                     f'so that they add back to it to the cent, {P["ledger_payment_gap_days"]} days apart on average.'),
+        ("Reopening", f'{pct(P["ledger_reopen_rate"])} of claims with two or more payments close early and reopen '
+                      f'30 days plus an exponential wait (mean {P["ledger_reopen_gap_days"]} days) later.'),
+        ("Adjusters", f'{P["ledger_adjusters"]} adjusters, one drawn at random per claim; '
+                      f'{pct(P["ledger_reassign_rate"])} of claims are handed to another while first open.'),
+        ("Case reserve", 'Set at report to the amount × a random factor from 0.5 to 1.5, and after each payment to what is '
+                         'left × a factor from 0.7 to 1.3; zero when the claim closes, and set again when it reopens.'),
+    ]
+    generator_table = (
+        '<div class="table-scroll" tabindex="0" role="region" aria-label="How the ledger is simulated">'
+        '<table class="metrics wrap-cells"><thead><tr><th>Simulated</th><th>How</th></tr></thead><tbody>'
+        + "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in generator_rows) + "</tbody></table></div>")
+    return {
+        "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
+        "policies": thousands(n["policies"]), "claims": thousands(n["claims"]),
+        "n_orphans": thousands(n["amounts_without_policy"]),
+        "transactions": thousands(n["transactions"]), "payments": thousands(n["payments"]),
+        "versions": thousands(n["status_versions"]), "total_amount": euros(n["total_amount"]),
+        "n_reopened": thousands(n["reopened"]), "n_reassigned": thousands(n["reassigned"]),
+        "mean_payments": f'{n["mean_payments"]:.1f}',
+        "first_accident": long_date(n["first_accident"]), "last_accident": long_date(n["last_accident"]),
+        "last_close": long_date(n["last_close"]),
+        "seed": P["ledger_seed"],
+        "generator_table": generator_table,
+        "exposure_table": exposure_table, "total_exposure": f'{L["total_exposure"]:,.1f}',
+        "n_years": len(years),
+        "ex_id": claim["claim_id"], "ex_amount": euros(claim["claim_amount"]),
+        "ex_report": long_date(claim["report_date"]), "ex_payments": claim["n_payments"],
+        "ex_first_adj": claim["first_adjuster_id"], "ex_last_adj": claim["last_adjuster_id"],
+        "versions_table": versions_table,
+        "ex_reassigned": long_date(versions[1]["valid_from"]),
+        "ex_reopened": long_date(reopened["valid_from"]), "ex_closed": long_date(claim["closed_date"]),
+        "asof_first_date": short_date(first_asof["valuation_date"]),
+        "asof_first_reserve": euros(first_asof["case_reserve"]), "asof_first_adj": first_asof["adjuster_id"],
+        "asof_closed_date": short_date(closed_asof["valuation_date"]),
+        "asof_closed_paid": euros(closed_asof["paid_to_date"]), "asof_closed_version": closed_asof["version"],
+        "asof_final_date": short_date(final["valuation_date"]), "asof_final_paid": euros(final["paid_to_date"]),
+        "n_quarters": len(L["as_of"]),
+        "peak_open": thousands(peak["claims_open"]), "peak_date": long_date(peak["valuation_date"]),
+        "first_q_reported": thousands(L["as_of"][0]["claims_reported"]),
+        "first_q_open": thousands(L["as_of"][0]["claims_open"]),
+        "reopen_table": reopen_table,
+        "first_open_median": f'{summary["first open"]["median_days"]:.0f}',
+        "reopened_median": f'{summary["reopened"]["median_days"]:.0f}',
+        "closed_gap_median": f'{summary["closed before reopening"]["median_days"]:.0f}',
+        "closed_gap_p90": f'{summary["closed before reopening"]["p90_days"]:.0f}',
+        "d1_all": pct(d1_all["observed_share"], 1), "d1_benford": pct(d1_all["benford_share"], 1),
+        "d1_rest": pct(d1_rest["observed_share"], 1),
+        "chi2_all": thousands(b_all["chi2"]), "chi2_rest": thousands(b_rest["chi2"]),
+        "p_all": power_of_ten_bound(b_all["log10_p_value"]), "p_rest": power_of_ten_bound(b_rest["log10_p_value"]),
+        "n_all": thousands(b_all["n"]), "n_rest": thousands(b_rest["n"]),
+        "recurring_count": P["ledger_recurring_amount_count"], "n_recurring": len(recurring),
+        "recurring_list": ", ".join(f'{r["claim_amount"]:,.2f}'.removesuffix(".00") + f' ({thousands(r["claims"])} claims)'
+                                    for r in recurring),
+        "d7_rest": pct(next(d for d in b_rest["digits"] if d["digit"] == 7)["observed_share"], 1),
+        "d7_benford": pct(next(d for d in b_rest["digits"] if d["digit"] == 7)["benford_share"], 1),
+        "n_adjusters": len(adj), "z_lo": f'{z_lo["robust_z"]:.2f}'.replace("-", "−"), "z_hi": f'{z_hi["robust_z"]:.2f}',
+        "z_hi_name": z_hi["adjuster_name"], "median_of_medians": euros(adj[0]["median_of_medians"]),
+        "mad": euros(adj[0]["mad"]),
+        "sql_exposure": sql_block(
+            "Show the SQL: earned exposure by calendar year",
+            "A year spine from <code>generate_series</code>, range-joined to every policy term it overlaps; each term's "
+            "exposure is split pro rata to its days in each year.",
+            ["marts/ledger/mart_ledger__exposure_by_year.sql"]),
+        "sql_asof": sql_block(
+            "Show the SQL: the status history and the as-of join",
+            "The type-2 dimension gives each version a <code>valid_from</code> and the next version's date as its "
+            "<code>valid_to</code>; two <code>ASOF JOIN</code>s then read, for each quarter end, the latest version and "
+            "the latest balance on or before it.",
+            ["marts/ledger/dim_ledger__claim_status_scd2.sql", "marts/ledger/mart_ledger__claim_status_as_of.sql"]),
+        "sql_episodes": sql_block(
+            "Show the SQL: gaps and islands",
+            "Two <code>row_number()</code>s, one over all a claim's versions and one over its versions with the same "
+            "status: their difference is constant along a run of one status, so it names the run.",
+            ["marts/ledger/mart_ledger__status_episodes.sql"]),
+        "sql_benford": sql_block(
+            "Show the SQL: Benford's first-digit test",
+            "The first digit of each amount, counted against Benford's shares with a <code>cross join</code> to the "
+            "nine digits so that an absent digit counts 0, and Pearson's chi-square with its p-value in closed form.",
+            ["marts/ledger/mart_ledger__benford.sql"]),
+        "sql_adjusters": sql_block(
+            "Show the SQL: robust z-scores per adjuster",
+            "The median payment of each adjuster, against the median and the median absolute deviation of all of them.",
+            ["marts/ledger/mart_ledger__adjuster_screen.sql"]),
+    }
+
+
+def reopened_before(versions: list[dict], reopened: dict) -> str:
+    """The date the example first closed: the start of the version before it reopened."""
+    return versions[versions.index(reopened) - 1]["valid_from"]
+
+
+def ledger_payload(res: dict) -> dict:
+    L = res["ledger"]
+    ex = L["example"]
+    b = L["benford"]
+    return {
+        "asOf": L["as_of"],
+        "example": {"claim": ex["claim"], "versions": ex["versions"], "transactions": ex["transactions"],
+                    "asOf": ex["as_of"]},
+        "benford": b,
+        "benfordSamples": [
+            {"key": "all amounts", "label": f'All amounts (n = {b["all amounts"]["n"]:,})', "short": "All amounts"},
+            {"key": "without recurring amounts",
+             "label": f'Without the {len(L["recurring_amounts"])} recurring amounts (n = {b["without recurring amounts"]["n"]:,})',
+             "short": "Without recurring amounts"},
+        ],
+        "adjusters": L["adjuster_screen"],
+    }
+
+
 def fill(template: str, ctx: dict) -> str:
     for k, v in ctx.items():
         template = template.replace("[[" + k + "]]", str(v))
@@ -715,17 +926,25 @@ def render_pricing() -> str:
     return assemble("pricing.html", pricing_context(res), pricing_payload(res))
 
 
+def render_ledger() -> str:
+    """SQL patterns on the synthetic ledger, docs/ledger.html."""
+    res, _ = load()
+    return assemble("ledger.html", ledger_context(res), ledger_payload(res))
+
+
 def main() -> int:
     page = render()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
     PRICING_OUT.write_text(render_pricing())
+    LEDGER_OUT.write_text(render_ledger())
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
     shutil.copytree(FONTS, fonts)
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB) and {PRICING_OUT.relative_to(ROOT)}")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB), {PRICING_OUT.relative_to(ROOT)} "
+          f"and {LEDGER_OUT.relative_to(ROOT)}")
     return 0
 
 

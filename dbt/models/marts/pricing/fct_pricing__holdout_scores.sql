@@ -24,9 +24,12 @@ relativities as (
 minimum_bias as (
     select
         l.policy_id,
-        -- rounded so that policies in the same rating cell tie exactly, whatever order
-        -- the sum of logs was taken in
-        round(any_value(r.base_frequency) * exp(sum(ln(r.relativity))), 12) as predicted_frequency
+        -- the logs are summed in a fixed order, so that policies in the same rating cell
+        -- get the same bits and tie exactly (rounding alone left a cell split whenever its
+        -- policies' sums straddled a rounding boundary); rounded so that the last bits of
+        -- the relativities do not reach the results
+        round(any_value(r.base_frequency) * exp(sum(ln(r.relativity) order by l.factor)), 12)
+            as predicted_frequency
     from holdout_levels as l
     join relativities as r using (factor, level)
     group by l.policy_id

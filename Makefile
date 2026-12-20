@@ -1,7 +1,7 @@
 # Loss Ledger: run everything from the repository root.
 #   make all      fetch + verify data, build and test the warehouse, run the golden tests
 #   make results  re-export results/ after a change to the models (then commit the diff)
-#   make report   rebuild the published page, docs/index.html, from results/
+#   make report   rebuild the published pages in docs/ from results/
 
 DBT      := uv run dbt
 DBT_ARGS := --project-dir dbt --profiles-dir dbt

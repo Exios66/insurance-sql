@@ -129,6 +129,20 @@ def test_headline_quoted_in_docs():
         f"{ing['policies_claim_count_capped']} claim counts over four are capped, and "
         f"{ing['policies_with_claims_without_amounts']:,} policies with claims have no claim amount",
     ]
+    # M5, the synthetic ledger
+    led = res["ledger"]
+    counts, benford = led["counts"], led["benford"]["all amounts"]["digits"][0]
+    z = [a["robust_z"] for a in led["adjuster_screen"]]
+    both += [
+        f"{counts['transactions']:,} transactions and {counts['status_versions']:,} status versions",
+        f"{100 * benford['observed_share']:.1f}% begin with a 1 against Benford's "
+        f"{100 * benford['benford_share']:.1f}%",
+    ]
+    readme_pricing += [f"only the {counts['claims']:,} French motor claim amounts are real"]
+    design_ledger = [
+        f"keeps the {counts['claims']:,} real claim amounts that have a policy",
+        f"robust z-scores run from {min(z):.2f} to {max(z):.2f}".replace("from -", "from \u2212"),
+    ]
     c95 = _pct(total["coverage_95"])
     ci95 = f"(95% CI {_pct(lo95)}\u2013{_pct(hi95)}%"
     per_doc = {
@@ -137,7 +151,7 @@ def test_headline_quoted_in_docs():
             f"{_pct(unc['q1_coverage_95'])}% coverage for the narrowest quarter, "
             f"against {_pct(unc['rest_coverage_95'])}% for the rest",
         ],
-        "DESIGN.md": both + [
+        "DESIGN.md": both + design_ledger + [
             f"95% intervals captured only {c95}% of the outcomes {ci95}",
             # the résumé line quotes the same figures in its own sentence
             f"95% reserve intervals captured only {c95}% of realized outcomes {ci95})",

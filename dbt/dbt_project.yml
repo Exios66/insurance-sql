@@ -35,6 +35,30 @@ vars:
   pricing_bailey_sweeps: 30
   # Claim amounts at or above this count as large in chapter 3's large-claim share.
   pricing_large_claim: 100000
+  # Claims ledger (M5). SYNTHETIC: generated in SQL from the real freMTPL2 claim
+  # amounts, which it keeps to the cent; every date, payment split, reserve, adjuster
+  # and status change is simulated from hash-based random numbers keyed by this seed.
+  ledger_seed: 20051231
+  # Policy terms start uniformly over this many days from the first start date.
+  ledger_first_start: "2005-01-01"
+  ledger_start_window_days: 730
+  ledger_adjusters: 12
+  ledger_max_payments: 4
+  # Means, in days, of the exponential gaps: accident to report, between payments,
+  # and (on top of a 30-day minimum) from a close to a reopening.
+  ledger_report_lag_days: 20
+  ledger_payment_gap_days: 45
+  ledger_reopen_gap_days: 120
+  # Chance that a claim with two or more payments closes early and is reopened, and
+  # that a claim is reassigned to another adjuster while first open.
+  ledger_reopen_rate: 0.1
+  ledger_reassign_rate: 0.2
+  # Chapter 10 reads the ledger at each quarter end from the first to the last.
+  ledger_first_valuation: "2005-03-31"
+  ledger_last_valuation: "2009-12-31"
+  # Chapter 12: amounts that recur at least this many times are set-amount claims,
+  # shown apart in the first-digit test.
+  ledger_recurring_amount_count: 500
 
 on-run-start:
   - "{{ create_udfs() }}"
@@ -49,10 +73,14 @@ models:
       +materialized: table
       pricing:
         +tags: [pricing]
+      ledger:
+        +tags: [ledger]
     marts:
       +materialized: table
       pricing:
         +tags: [pricing]
+      ledger:
+        +tags: [ledger]
 
 seeds:
   loss_ledger:

@@ -56,6 +56,19 @@ A separate case on separate data, kept apart from the reserving finding: 678,013
 - **Frequency and severity by factor** in one `GROUPING SETS` query. Severity is dominated by a few claims: the 42 claims of 100,000 euros or more are 25% of the total amount.
 - **Known data errors counted, not hidden.** 1,224 exposures over one year and 9 claim counts over four are capped, and 9,116 policies with claims have no claim amount.
 
+## SQL patterns on a synthetic claims ledger
+
+Some SQL patterns need claim-level transactions, which Schedule P does not have. They are shown on a **synthetic** ledger, generated in SQL and kept apart from both findings above: only the 26,444 French motor claim amounts are real (to the cent); every date, payment split, reserve, adjuster and status change is drawn from a seeded hash, so the ledger is the same on every machine. Nothing on that page is a finding about real claims.
+
+**[Read the SQL patterns page →](https://exios66.github.io/insurance-sql/ledger.html)**
+
+- **The ledger.** 160,904 transactions and 62,233 status versions; payments add back to each claim's real amount to the cent, and every reserve ends at zero.
+- **Exposure by calendar year** (chapter 2): a `generate_series` year spine range-joined to policy terms, splitting each term pro rata to its days.
+- **As-of joins on a type-2 history** (chapter 10): DuckDB's `ASOF JOIN` reads each claim's status version and balances at every quarter end, and a claim that sat closed on 30 June reads as closed, though it reopened later.
+- **Gaps and islands** (chapter 11): the `row_number()` difference turns status versions into open and closed episodes.
+- **Screening queries** (chapter 12): Benford's first-digit test with its chi-square and p-value in SQL, and robust z-scores per adjuster. Shown as patterns only. On the real amounts, 58.7% begin with a 1 against Benford's 30.1%, mostly because four amounts recur thousands of times; on synthetic adjusters, a flag could only measure the generator.
+- **Each pattern has a dbt unit test on a hand-made fixture**, broken on purpose to see it fail, and is recomputed over the whole ledger in pandas, numpy and scipy.
+
 ## Quick start
 
 ```bash
@@ -63,7 +76,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published pages, `docs/index.html` (reserving) and `docs/pricing.html` (pricing), from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
+`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing) and `docs/ledger.html` (SQL patterns, synthetic), from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -116,6 +129,8 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_udfs.py` | The SQL normal CDF is within 2e-7 of `math.erf`; the lognormal CDF matches SciPy |
 | `test_pricing.py` | Pricing, from the raw files with no SQL in the path: a statsmodels Poisson GLM gives every minimum-bias relativity to 1e-8; the hold-out Gini, the credibility weights, the split and the data counts are recomputed in Python; and dbt's lineage shows no pricing model reads the reserving data, nor the reverse |
 | `gini_matches_a_hand_computed_fixture` (dbt unit test) | Ten hand-made policies, two of them tied, give the Gini worked out on paper (5/11) |
+| Six ledger unit tests (dbt), `scd2_contiguous` | Hand-made fixtures for exposure across a year end and a leap year, a five-version status history, as-of reads before and after a reopening, a reassignment inside an open episode, Benford counts with a recurring amount, and a half-cent median; the type-2 history has no overlaps or gaps |
+| `test_ledger.py` | The synthetic ledger, from outside SQL: its amounts are the raw file's to the cent; a Python copy of the hash reproduces its draws; numpy, `pandas.merge_asof`, a plain loop and scipy recompute the exposure, the as-of join, the islands, the chi-square and the robust z-scores over the whole ledger; and dbt's lineage shows it reads only the French motor files |
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
@@ -126,7 +141,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 
 [CAS Loss Reserve Database](https://www.casact.org/publications-research/research/research-resources/loss-reserving-data-pulled-naic-schedule-p), 2025 edition: NAIC Schedule P filings for US insurer groups, accident years 1998–2007, each developed ten years to 2016, across six lines of business. Fetched from the copy distributed with the [`chainladder`](https://github.com/casact/chainladder-python) package (v0.10.1) and checked against a pinned hash.
 
-The pricing case uses freMTPL2freq and freMTPL2sev (OpenML datasets 41214 and 41215, from C. Dutang and A. Charpentier's CASdatasets collection): French motor third-party liability policies with exposure, rating factors and claim counts, and their claim amounts. Both files are pinned by hash in `data/manifest.csv`.
+The pricing case, and the claim amounts and exposures of the synthetic ledger, use freMTPL2freq and freMTPL2sev (OpenML datasets 41214 and 41215, from C. Dutang and A. Charpentier's CASdatasets collection): French motor third-party liability policies with exposure, rating factors and claim counts, and their claim amounts. Both files are pinned by hash in `data/manifest.csv`.
 
 ## Limits
 
@@ -135,6 +150,7 @@ The pricing case uses freMTPL2freq and freMTPL2sev (OpenML datasets 41214 and 41
 - **One valuation year.** Every book is evaluated at 2007, so a shock shared across insurers in 2008–2016 affects many books at once. The confidence intervals resample insurer groups, but a shock shared by a whole line or by every book is not in them, so the real uncertainty is wider.
 - **Target.** The outcome is paid by the tenth year of development, not the true ultimate; the estimate targets the same thing.
 - **Selected on survival.** The CAS kept only insurers whose data were complete through 2016 and agreed with later filings. Insurers that failed or restated their reserves are missing, which probably flatters every method's coverage.
+- **A synthetic ledger.** The SQL patterns page runs on simulated dates, payments, reserves, adjusters and statuses; it shows that the queries work, not how claims behave.
 - **Methods anchored to peers.** For recent accident years, Bornhuetter–Ferguson's a priori is close to the industry's own chain-ladder, so a shock shared across insurers moves both together. The comparison asks about methods anchored to peers, not about independent information.
 
 ## Repository layout
