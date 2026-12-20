@@ -33,15 +33,14 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<p class="kicker">Loss Ledger · SQL patterns</p>
+[[cases_nav]]
 <h1>SQL patterns on a synthetic claims ledger</h1>
-<div class="callout synthetic" role="note"><p><span class="synthetic-tag">Synthetic data</span><b>Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real ([[claims]] French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
+<div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real ([[claims]] French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
 <p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>
 <p class="byline">By <b>[[author]]</b>. <a href="#reproduce">Reproduce every number</a> with one command.</p>
 <p class="actions">
   <a class="btn" href="[[repo]]/tree/main/dbt/models/marts/ledger">Browse the ledger SQL</a>
-  <a href="index.html">The reserving case</a>
-  <a href="pricing.html">The pricing case</a>
+  <a href="#as-of">Go to the as-of join</a>
   <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
 </p>
 

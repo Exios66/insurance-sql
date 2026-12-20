@@ -33,13 +33,12 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<p class="kicker">Loss Ledger · second case</p>
+[[cases_nav]]
 <h1>Pricing French motor insurance, in SQL</h1>
 <p class="lede">[[policies]] real French motor liability policies, observed for [[exposure]] car-years with [[claims]] claims. With SQL alone I measured claim frequency and severity by rating factor, decided how far to trust small regions, fitted multiplicative rates by Bailey's minimum-bias method, and scored how well the resulting plan ranks policies it never saw.</p>
 <p class="byline">By <b>[[author]]</b>, from the freMTPL2 data in the CASdatasets collection. <a href="#reproduce">Reproduce every number</a> with one command.</p>
 <p class="actions">
   <a class="btn" href="[[repo]]/tree/main/dbt/models/marts/pricing">Browse the pricing SQL</a>
-  <a href="index.html">The reserving case</a>
   <a href="#ranking">Go to the ranking</a>
   <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
 </p>

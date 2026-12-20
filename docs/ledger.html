@@ -149,7 +149,6 @@ p { margin: 0 0 1em; }
 ul { padding-left: 1.2em; }
 li { margin: .4em 0; }
 li::marker { color: var(--green); }
-.kicker { font: 600 13px/1.4 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--green); margin: 0 0 10px; }
 .lede { max-width: 32em; font-size: 21px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; margin-bottom: 20px; }
 a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { text-decoration-thickness: 2px; }
@@ -158,6 +157,20 @@ sup { line-height: 0; }
 .muted { color: var(--ink2); }
 
 /* ---------- hero ---------- */
+/* the three cases as tabs of one ledger: the open one is ruled off with the double rule
+   that closes a total, and the synthetic one says so in red ink */
+.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px;
+  border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
+.cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
+  border-bottom: 4px double transparent; margin-bottom: -1px; }
+.cases a:hover b { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cases a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.cases b { display: block; font: 600 18px/1.25 var(--serif); color: var(--ink2); }
+.cases span { display: block; font-size: 13px; line-height: 1.35; margin-top: 2px; }
+.cases a[aria-current="page"] { border-bottom-color: var(--ink); }
+.cases a[aria-current="page"] b { color: var(--ink); }
+.cases .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+@media (max-width: 520px) { .cases { gap: 0 12px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
 .byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
 .byline b { color: var(--ink); font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
@@ -388,9 +401,6 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 .key.hatch-closed { width: 14px; height: 11px; border: 1px solid var(--axis);
   background: repeating-linear-gradient(45deg, var(--axis) 0 1px, var(--surface) 1px 4px); }
 .synthetic { border-left-color: var(--s2); background: color-mix(in srgb, var(--s2) 7%, var(--surface)); }
-.synthetic-tag { display: inline-block; font: 700 12px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase;
-  color: var(--up-text); border: 1.5px solid currentColor; padding: 4px 7px; border-radius: 3px; margin-right: 8px;
-  vertical-align: 2px; }
 .dot.total { fill: var(--ink); }
 
 /* verdict strip under the triangle */
@@ -413,7 +423,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
   --accent-wash: rgba(44, 91, 75, 0.08);
   --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
   }
-  header.bar, .skip, .actions, #theme-toggle { display: none !important; }
+  header.bar, .skip, .actions, .cases, #theme-toggle { display: none !important; }
   body { background: #fff; }
   figure, .statement, .glance { break-inside: avoid; }
   h2 { break-after: avoid; }
@@ -434,15 +444,14 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<p class="kicker">Loss Ledger · SQL patterns</p>
+<nav class="cases" aria-label="The three cases"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a></nav>
 <h1>SQL patterns on a synthetic claims ledger</h1>
-<div class="callout synthetic" role="note"><p><span class="synthetic-tag">Synthetic data</span><b>Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real (26,444 French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
+<div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real (26,444 French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
 <p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>
 <p class="byline">By <b>Jack J. Burleson</b>. <a href="#reproduce">Reproduce every number</a> with one command.</p>
 <p class="actions">
   <a class="btn" href="https://github.com/Exios66/insurance-sql/tree/main/dbt/models/marts/ledger">Browse the ledger SQL</a>
-  <a href="index.html">The reserving case</a>
-  <a href="pricing.html">The pricing case</a>
+  <a href="#as-of">Go to the as-of join</a>
   <a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design doc</a>
 </p>
 

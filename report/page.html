@@ -33,6 +33,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
+[[cases_nav]]
 <h1>Do actuarial reserve intervals mean what they say?</h1>
 <p class="lede">At the end of [[valuation_year]], [[n_scored]] US insurer books still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of [[valuation_year]], I applied the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scored every interval against the outcome.</p>
 <p class="byline">By <b>[[author]]</b>, from insurers' Schedule P filings in the CAS Loss Reserve Database. <a href="#reproduce">Reproduce every number</a> with one command.</p>
@@ -41,7 +42,6 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <a href="#backtest">Go to the backtest</a>
   <a href="[[repo]]/tree/main/dbt/models">Browse the SQL</a>
   <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
-  <a href="pricing.html">Second case: pricing</a>
 </p>
 
 <div class="statement">

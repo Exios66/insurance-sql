@@ -118,6 +118,22 @@ def sql_block(title: str, note: str, files: list[str]) -> str:
     return "\n".join(parts)
 
 
+# ---------- the three cases, one switcher on every page ----------
+CASES = [
+    ("index.html", "Reserving backtest", "Real Schedule P filings"),
+    ("pricing.html", "Motor pricing", "Real French motor policies"),
+    ("ledger.html", "SQL patterns", '<em class="synth">Synthetic</em> claims ledger'),
+]
+
+
+def cases_nav(current: str) -> str:
+    """The case switcher at the top of each page: three tabs, the current one ruled off."""
+    tabs = "".join(
+        f'<a href="{href}"{" aria-current=\"page\"" if href == current else ""}><b>{name}</b><span>{data}</span></a>'
+        for href, name, data in CASES)
+    return f'<nav class="cases" aria-label="The three cases">{tabs}</nav>'
+
+
 # ---------- context ----------
 def load() -> tuple[dict, list[dict]]:
     res = json.loads((RESULTS / "results.json").read_text())
@@ -917,19 +933,21 @@ def assemble(template: str, ctx: dict, data: dict) -> str:
 def render() -> str:
     """The reserving case, docs/index.html."""
     res, books = load()
-    return assemble("page.html", context(res), payload(res, books))
+    return assemble("page.html", {**context(res), "cases_nav": cases_nav("index.html")}, payload(res, books))
 
 
 def render_pricing() -> str:
     """The pricing case, docs/pricing.html."""
     res, _ = load()
-    return assemble("pricing.html", pricing_context(res), pricing_payload(res))
+    return assemble("pricing.html", {**pricing_context(res), "cases_nav": cases_nav("pricing.html")},
+                    pricing_payload(res))
 
 
 def render_ledger() -> str:
     """SQL patterns on the synthetic ledger, docs/ledger.html."""
     res, _ = load()
-    return assemble("ledger.html", ledger_context(res), ledger_payload(res))
+    return assemble("ledger.html", {**ledger_context(res), "cases_nav": cases_nav("ledger.html")},
+                    ledger_payload(res))
 
 
 def main() -> int:
