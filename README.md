@@ -76,7 +76,7 @@ Some SQL patterns need claim-level transactions, which Schedule P does not have.
 The casebook ([`casebook/`](casebook)) holds the standalone queries behind chapters 1 to 12 of the three cases, 13 in all (chapter 12 has two): chain-ladder with Mack's standard errors, the backtest, Bornhuetter–Ferguson and Cape Cod, the minimum-bias recursive CTE, the as-of joins and the rest. Each reads only the tables published as Parquet in [`docs/data/`](docs/data), so the console can run it in the browser on DuckDB-WASM: pick a query, edit it, run it. Nothing is sent to a server.
 
 - **Same answers as the warehouse.** `test_casebook.py` runs every query on the published files, in a fresh DuckDB as the browser does, and compares it row for row, to a relative 1e-9, with the dbt mart it condenses. The same tests compare each file with the warehouse table it came from.
-- **Checked in a browser.** `make console-check` opens the page in headless Chromium, runs every query through its Run button on DuckDB-WASM 1.32.0 (DuckDB 1.4.3), and compares each result with DuckDB's outside the browser. It needs Node and Playwright, so it is not part of `make all`.
+- **Checked in a browser.** `make console-check` opens the page in headless Chromium, runs every query through its Run button on DuckDB-WASM 1.32.0 (DuckDB 1.4.3), and compares each result with DuckDB's outside the browser. It needs Node and Playwright (`npm install --no-save playwright`, then `npx playwright install chromium`), so it is not part of `make all`.
 
 ## Quick start
 

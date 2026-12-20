@@ -4,8 +4,10 @@
    DuckDB-WASM, and compare each result with the one DuckDB gives outside the browser
    (scripts/casebook_results.py). Numbers must agree to a relative 1e-9.
 
-   Needs Node 18+ and Playwright with Chromium (npm install -g playwright, then
-   npx playwright install chromium), and network access to cdn.jsdelivr.net.
+   Needs Node 18+, Playwright with Chromium, and network access to cdn.jsdelivr.net. Install
+   Playwright in the repository (npm install --no-save playwright, then
+   npx playwright install chromium); `make console-check` also finds a global install
+   (npm install -g playwright), as it adds `npm root -g` to NODE_PATH.
 
      make console-check
      node scripts/check_console.cjs build/casebook_expected.json            */
@@ -106,7 +108,38 @@ function same(a, b) {
   const after = await page.evaluate(() => ({ stem: document.getElementById("sql").dataset.stem,
     shown: !document.getElementById("result").hidden }));
   if (after.stem !== last || !after.shown) failures.push(`#tables replaced the open query with ${after.stem}`);
+
+  // a result may repeat a column name; each cell must still come from its own column
+  await page.evaluate(() => { window.casebookConsole = null; });
+  await page.fill("#sql", "select 1 as x, 2 as x");
+  await page.click("#run");
+  await page.waitForFunction(() => window.casebookConsole && !document.getElementById("run").disabled);
+  const dup = await page.evaluate(() => JSON.stringify(window.casebookConsole.allRows()));
+  if (dup !== "[[1,2]]") failures.push(`select 1 as x, 2 as x gave ${dup}`);
   if (errors.length) failures.push(...errors.map((e) => `page error: ${e}`));
+
+  // if DuckDB's worker script cannot load, the reader gets an error and a working Run button
+  const blocked = await browser.newContext();
+  await blocked.route(/duckdb-browser-.*worker\.js/, (r) => r.abort());
+  const page2 = await blocked.newPage();
+  await page2.goto(url);
+  await page2.click("#run");
+  try {
+    await page2.waitForFunction(() => !document.getElementById("run").disabled
+      && !document.getElementById("run-error").hidden, null, { timeout: 30000 });
+  } catch {
+    failures.push("with the worker script blocked, Run stayed disabled and no error showed");
+  }
+  // and once the script can load, the next run starts a fresh engine and succeeds
+  await blocked.unrouteAll();
+  await page2.click("#run");
+  try {
+    await page2.waitForFunction(() => window.casebookConsole && !document.getElementById("run").disabled,
+      null, { timeout: 60000 });
+  } catch {
+    failures.push("after the worker script was unblocked, the next run did not succeed");
+  }
+  await blocked.close();
   await browser.close();
   server.close();
   console.log(failures.length ? `${failures.length} failed: ${failures.join(", ")}` : `all ${stems.length} queries agree`);

@@ -86,19 +86,34 @@
         // a same-origin worker that loads the CDN script, as DuckDB-WASM's docs recommend
         const workerUrl = URL.createObjectURL(
           new Blob([`importScripts("${bundle.mainWorker}");`], { type: "text/javascript" }));
-        const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), new Worker(workerUrl));
-        await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
-        URL.revokeObjectURL(workerUrl);
-        // numbers arrive as JavaScript numbers; the warehouse compares them to 1e-9 anyway
-        await db.open({ query: { castBigIntToDouble: true, castDecimalToDouble: true } });
-        const conn = await db.connect();
-        for (const t of D.tables) {
-          const url = new URL(`data/${t}.parquet`, location.href).href;
-          await db.registerFileURL(`${t}.parquet`, url, duckdb.DuckDBDataProtocol.HTTP, false);
-          await conn.query(`create view ${t} as select * from '${t}.parquet'`);
+        const worker = new Worker(workerUrl);
+        // DuckDB-WASM drops its pending calls when the worker fails without rejecting them,
+        // so a worker that cannot load its script would leave startup waiting for ever
+        const workerFailed = new Promise((_, reject) => worker.addEventListener("error", (e) => {
+          reject(new Error(e.message || "its worker script did not load"));
+        }, { once: true }));
+        let db = null;
+        try {
+          db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+          return await Promise.race([workerFailed, (async () => {
+            await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+            // numbers arrive as JavaScript numbers; the warehouse compares them to 1e-9 anyway
+            await db.open({ query: { castBigIntToDouble: true, castDecimalToDouble: true } });
+            const conn = await db.connect();
+            for (const t of D.tables) {
+              const url = new URL(`data/${t}.parquet`, location.href).href;
+              await db.registerFileURL(`${t}.parquet`, url, duckdb.DuckDBDataProtocol.HTTP, false);
+              await conn.query(`create view ${t} as select * from '${t}.parquet'`);
+            }
+            const version = (await conn.query("select version() as v")).toArray()[0].v;
+            return { conn, version };
+          })()]);
+        } catch (e) {
+          worker.terminate();   // the next run starts a fresh worker
+          throw e;
+        } finally {
+          URL.revokeObjectURL(workerUrl);
         }
-        const version = (await conn.query("select version() as v")).toArray()[0].v;
-        return { conn, version };
       })();
       engine.catch(() => { engine = null; });   // let the next run try again
     }
@@ -137,7 +152,7 @@
       const message = String((e && e.message) || e).trim();
       errorBox.textContent = started
         ? `DuckDB could not run this query. ${message}`
-        : `DuckDB could not start in this browser: ${message}. It loads from cdn.jsdelivr.net; if that is ` +
+        : `DuckDB could not start in this browser: ${message.replace(/\.+$/, "")}. It loads from cdn.jsdelivr.net; if that is ` +
           "blocked, download the tables below and run the query with DuckDB on your own machine.";
       errorBox.hidden = false;
       status.textContent = started ? "The query did not run. Fix it, or restore the casebook version." :
@@ -175,6 +190,15 @@
     return a < 1e-4 || a >= 1e15 ? v.toExponential(4) : String(+v.toFixed(6));
   }
 
+  // by column position, not name: a result may repeat a name (select 1 as x, 2 as x)
+  function cells(table, fields, kinds, limit) {
+    const cols = fields.map((_, i) => table.getChildAt(i));
+    const n = Math.min(table.numRows, limit);
+    const out = new Array(n);
+    for (let r = 0; r < n; r++) out[r] = cols.map((c, i) => plain(c.get(r), kinds[i]));
+    return out;
+  }
+
   function show(table, stem) {
     const fields = table.schema.fields;
     const kinds = fields.map((f) => kindOf(f.type));
@@ -188,8 +212,7 @@
       if (kinds[i] === "number") th.className = "num";
       tr.appendChild(th);
     });
-    const rows = table.slice(0, ROW_LIMIT).toArray().map((r) =>
-      fields.map((f, i) => plain(r[f.name], kinds[i])));
+    const rows = cells(table, fields, kinds, ROW_LIMIT);
     const frag = document.createDocumentFragment();
     for (const r of rows) {
       const row = document.createElement("tr");
@@ -210,7 +233,7 @@
     result.hidden = false;
     // what the last run returned, for scripts/check_console.cjs
     window.casebookConsole = { stem, columns: fields.map((f) => f.name), rows, numRows: n,
-      allRows: () => table.toArray().map((r) => fields.map((f, i) => plain(r[f.name], kinds[i]))) };
+      allRows: () => cells(table, fields, kinds, Infinity) };
   }
 
   layout();

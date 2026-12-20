@@ -157,8 +157,9 @@ def test_published_data_matches_the_warehouse(name, warehouse):
         if col in key:
             continue
         if typ in ("DOUBLE", "FLOAT"):
-            differs.append(f"not (p.{col} is not distinct from w.{col} or abs(p.{col} - w.{col}) "
-                           f"<= 1e-9 * greatest(abs(p.{col}), abs(w.{col})))")
+            # coalesce: with one side NULL the tolerance test is NULL, which must count as a difference
+            differs.append(f"not (p.{col} is not distinct from w.{col} or coalesce(abs(p.{col} - w.{col}) "
+                           f"<= 1e-9 * greatest(abs(p.{col}), abs(w.{col})), false))")
         else:
             differs.append(f"p.{col} is distinct from w.{col}")
     on = " and ".join(f"p.{k} = w.{k}" for k in key)

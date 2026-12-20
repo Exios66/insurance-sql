@@ -37,7 +37,7 @@ report:
 
 console-check:
 	uv run python scripts/casebook_results.py build/casebook_expected.json
-	node scripts/check_console.cjs build/casebook_expected.json
+	NODE_PATH="$$(npm root -g)$${NODE_PATH:+:$$NODE_PATH}" node scripts/check_console.cjs build/casebook_expected.json
 
 dbt-docs:
 	$(DBT) docs generate $(DBT_ARGS)

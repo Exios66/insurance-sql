@@ -68,7 +68,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 </section>
 
 <h2 id="tables">The tables</h2>
-<p>The queries read [[n_tables]] tables, [[total_size]] of Parquet in all. Each is a warehouse table exactly as dbt built it, from the same commit as the pages. The browser fetches only the parts of a file that a query needs. The three ledger tables are <b>synthetic</b>, apart from the real claim amounts and exposures they carry.</p>
+<p>The queries read [[n_tables]] tables, [[total_size]] of Parquet in all. Each is a warehouse table exactly as dbt built it, from the same commit as the pages. The browser fetches only the parts of a file that a query needs. The four ledger tables are <b>synthetic</b>, apart from the real claim amounts and exposures they carry.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="The tables the queries read">
 <table class="metrics text-cells tables-list">
   <thead><tr><th scope="col">Table</th><th scope="col">What it holds</th><th scope="col" class="num">Rows</th><th scope="col" class="num">Columns</th><th scope="col" class="num">Size</th></tr></thead>
