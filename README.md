@@ -66,7 +66,7 @@ Some SQL patterns need claim-level transactions, which Schedule P does not have.
 - **Exposure by calendar year** (chapter 2): a `generate_series` year spine range-joined to policy terms, splitting each term pro rata to its days.
 - **As-of joins on a type-2 history** (chapter 10): DuckDB's `ASOF JOIN` reads each claim's status version and balances at every quarter end, and a claim that sat closed on 30 June reads as closed, though it reopened later.
 - **Gaps and islands** (chapter 11): the `row_number()` difference turns status versions into open and closed episodes.
-- **Screening queries** (chapter 12): Benford's first-digit test with its chi-square and p-value in SQL, and robust z-scores per adjuster. Shown as patterns only. On the real amounts, 58.7% begin with a 1 against Benford's 30.1%, mostly because four amounts recur thousands of times; on synthetic adjusters, a flag could only measure the generator.
+- **Screening queries** (chapter 12): Benford's first-digit test with its chi-square and p-value in SQL, and robust z-scores per adjuster. Shown as patterns only. On the real amounts, 58.7% begin with a 1 against Benford's 30.1%, mostly because four amounts, each beginning with 1, are shared by 10,750 claims between them; on synthetic adjusters, a flag could only measure the generator.
 - **Each pattern has a dbt unit test on a hand-made fixture**, broken on purpose to see it fail, and is recomputed over the whole ledger in pandas, numpy and scipy.
 
 ## Quick start

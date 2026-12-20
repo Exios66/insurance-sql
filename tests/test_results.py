@@ -138,7 +138,14 @@ def test_headline_quoted_in_docs():
         f"{100 * benford['observed_share']:.1f}% begin with a 1 against Benford's "
         f"{100 * benford['benford_share']:.1f}%",
     ]
-    readme_pricing += [f"only the {counts['claims']:,} French motor claim amounts are real"]
+    recurring = led["recurring_amounts"]
+    # "each beginning with 1": the recurring amounts are why 1 leads so often
+    assert all(f"{r['claim_amount']:e}".startswith("1") for r in recurring)
+    readme_pricing += [
+        f"only the {counts['claims']:,} French motor claim amounts are real",
+        f"mostly because {['no', 'one', 'two', 'three', 'four', 'five'][len(recurring)]} amounts, each beginning "
+        f"with 1, are shared by {sum(r['claims'] for r in recurring):,} claims between them",
+    ]
     design_ledger = [
         f"keeps the {counts['claims']:,} real claim amounts that have a policy",
         f"robust z-scores run from {min(z):.2f} to {max(z):.2f}".replace("from -", "from \u2212"),
