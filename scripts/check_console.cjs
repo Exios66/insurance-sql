@@ -140,6 +140,28 @@ function same(a, b) {
     failures.push("after the worker script was unblocked, the next run did not succeed");
   }
   await blocked.close();
+
+  // if the browser refuses to create the worker at all, the same holds, and its Blob URL is revoked
+  const refused = await browser.newContext();
+  await refused.addInitScript(() => {
+    const made = new Set(), create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+    URL.createObjectURL = (b) => { const u = create(b); made.add(u); return u; };
+    URL.revokeObjectURL = (u) => { made.delete(u); return revoke(u); };
+    window.liveBlobUrls = () => made.size;
+    window.Worker = class { constructor() { throw new Error("workers are not allowed here"); } };
+  });
+  const page3 = await refused.newPage();
+  await page3.goto(url);
+  await page3.click("#run");
+  try {
+    await page3.waitForFunction(() => !document.getElementById("run").disabled
+      && !document.getElementById("run-error").hidden, null, { timeout: 30000 });
+    const live = await page3.evaluate(() => window.liveBlobUrls());
+    if (live) failures.push(`with no worker allowed, ${live} Blob URL(s) were left unrevoked`);
+  } catch {
+    failures.push("with no worker allowed, Run stayed disabled and no error showed");
+  }
+  await refused.close();
   await browser.close();
   server.close();
   console.log(failures.length ? `${failures.length} failed: ${failures.join(", ")}` : `all ${stems.length} queries agree`);

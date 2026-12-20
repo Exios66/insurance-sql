@@ -1519,15 +1519,15 @@ create view cas_cells as select * from 'cas_cells.parquet';
         // a same-origin worker that loads the CDN script, as DuckDB-WASM's docs recommend
         const workerUrl = URL.createObjectURL(
           new Blob([`importScripts("${bundle.mainWorker}");`], { type: "text/javascript" }));
-        const worker = new Worker(workerUrl);
-        // DuckDB-WASM drops its pending calls when the worker fails without rejecting them,
-        // so a worker that cannot load its script would leave startup waiting for ever
-        const workerFailed = new Promise((_, reject) => worker.addEventListener("error", (e) => {
-          reject(new Error(e.message || "its worker script did not load"));
-        }, { once: true }));
-        let db = null;
+        let worker = null;
         try {
-          db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
+          worker = new Worker(workerUrl);   // can throw, for instance where blob: workers are not allowed
+          // DuckDB-WASM drops its pending calls when the worker fails without rejecting them,
+          // so a worker that cannot load its script would leave startup waiting for ever
+          const workerFailed = new Promise((_, reject) => worker.addEventListener("error", (e) => {
+            reject(new Error(e.message || "its worker script did not load"));
+          }, { once: true }));
+          const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker);
           return await Promise.race([workerFailed, (async () => {
             await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
             // numbers arrive as JavaScript numbers; the warehouse compares them to 1e-9 anyway
@@ -1542,7 +1542,7 @@ create view cas_cells as select * from 'cas_cells.parquet';
             return { conn, version };
           })()]);
         } catch (e) {
-          worker.terminate();   // the next run starts a fresh worker
+          if (worker) worker.terminate();   // the next run starts a fresh worker
           throw e;
         } finally {
           URL.revokeObjectURL(workerUrl);
