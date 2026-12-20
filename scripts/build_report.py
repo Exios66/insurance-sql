@@ -594,6 +594,8 @@ def pricing_context(res: dict) -> dict:
           "brand B12 falls once the other factors are fitted")
     check(worst_bm["relativity"] > worst_bm["one_way_relativity"], "bonus-malus's worst band grows")
     check(young["large_claim_share"] > 0.5, "most of the youngest drivers' claim amount is in large claims")
+    check(amounts["amounts"] == one_way[("all", "All policies")]["claim_amounts"],
+          "the amounts described are the ones that match a policy, as in the models")
     medians = [one_way[("driver_age", lvl)]["median_severity"] for lvl in
                [r["level"] for r in p["relativities"] if r["factor"] == "driver_age"]]
     check(max(medians) / min(medians) < 1.1, "the median claim barely moves between driver-age bands")

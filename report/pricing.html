@@ -69,7 +69,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
   <li><b>[[n_exposure_capped]]</b> policies have more than one year of exposure. They are capped at one year.</li>
   <li><b>[[n_count_capped]]</b> policies have more than four claims, up to [[max_count]]. They are capped at four, following Noll, Salzmann and Wüthrich's (2018) case study of the same data.</li>
   <li><b>[[n_no_amounts]]</b> policies with claims have no claim amount at all, so frequency uses claim counts and severity uses only the amounts that match a policy.</li>
-  <li><b>[[n_orphans]]</b> claim amounts belong to no policy in the frequency file. They count in no model.</li>
+  <li><b>[[n_orphans]]</b> claim amounts belong to no policy in the frequency file. They are left out of every model and every figure below.</li>
 </ul>
 <p>Numeric factors are banded by a range join to a small table of bands, so the bands are data a reader can check, not <code>CASE</code> expressions buried in a query; a test checks that every policy lands in exactly one band of each factor. The bands were chosen by hand from how exposure is spread, before any model was fitted, and were not tuned on the hold-out. Region is kept apart for the credibility question. Population density is left out because area is already a density band.</p>
 

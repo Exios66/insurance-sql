@@ -53,7 +53,7 @@ A separate case on separate data, kept apart from the reserving finding: 678,013
 - **Ranking.** Fitted on four policies in five and scored on the fifth, which no model sees, the seven-factor plan ranks risk with a Gini index of 0.277, against 0.163 for bonus-malus alone and exactly 0 for a flat rate.
 - **Relativities without a GLM library.** Bailey's minimum-bias iteration runs as a recursive CTE, and its relativities equal a statsmodels Poisson GLM's to within a relative 1e-9 (the milestone asked for 0.5%): the balance equations are the GLM's score equations. One factor at a time overstates: drivers aged 18–20 claim ×2.30 the base rate on their own but ×1.12 with the other factors fitted, as 93% of them are rated 81 or above on bonus-malus.
 - **Credibility.** Bühlmann–Straub weights from variance components in SQL give the smallest region a weight of 0.23 on its own experience (k = 1,556 car-years). On the hold-out, the credibility estimate had a Poisson deviance of 40.0, against 44.2 for each region's own frequency and 181.1 for one frequency for all.
-- **Frequency and severity by factor** in one `GROUPING SETS` query. Severity is dominated by a few claims: the 42 claims of 100,000 euros or more are 25% of the total amount.
+- **Frequency and severity by factor** in one `GROUPING SETS` query. Severity is dominated by a few claims: the 41 claims of 100,000 euros or more are 25% of the total amount.
 - **Known data errors counted, not hidden.** 1,224 exposures over one year and 9 claim counts over four are capped, and 9,116 policies with claims have no claim amount.
 
 ## SQL patterns on a synthetic claims ledger

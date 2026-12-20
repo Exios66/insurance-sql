@@ -426,6 +426,13 @@ def _glm_check(con) -> float:
     )
 
 
+MATCHED_AMOUNTS = """
+    with matched as (
+        select c.claim_amount from stg_fremtpl__claim_amounts as c
+        semi join int_pricing__policies as p using (policy_id)
+    )"""
+
+
 def pricing(con) -> dict:
     """M4, the French motor pricing case (chapters 3-6). Separate data, separate case."""
     glm_difference = _glm_check(con)
@@ -445,7 +452,8 @@ def pricing(con) -> dict:
     }
     return {
         "ingest": rows(con, "select * from mart_pricing__ingest_checks")[0],
-        "claim_amounts": rows(con, """
+        # severity uses only the amounts that match a policy, as the models do
+        "claim_amounts": rows(con, MATCHED_AMOUNTS + """
             select count(*) as amounts,
                    avg(claim_amount) as mean,
                    median(claim_amount) as median,
@@ -453,12 +461,12 @@ def pricing(con) -> dict:
                    sum(claim_amount) filter (where claim_amount >= 100000) / sum(claim_amount)
                        as large_claim_share,
                    count(*) filter (where claim_amount in (select claim_amount from (
-                       select claim_amount, count(*) as n from stg_fremtpl__claim_amounts
+                       select claim_amount, count(*) as n from matched
                        group by claim_amount order by n desc, claim_amount limit 3)))
                        as top_three_amount_claims
-            from stg_fremtpl__claim_amounts""")[0],
-        "top_claim_amounts": rows(con, """
-            select claim_amount, count(*) as claims from stg_fremtpl__claim_amounts
+            from matched""")[0],
+        "top_claim_amounts": rows(con, MATCHED_AMOUNTS + """
+            select claim_amount, count(*) as claims from matched
             group by claim_amount order by claims desc, claim_amount limit 3"""),
         "one_way": rows(con, """
             select factor, level, level_order, policies, exposure, exposure_share, claims,

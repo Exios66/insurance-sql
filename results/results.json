@@ -2642,12 +2642,12 @@
       "holdout_exposure": 71789.865485
     },
     "claim_amounts": {
-      "amounts": 26639,
-      "mean": 2278.536382,
+      "amounts": 26444,
+      "mean": 2265.512649,
       "median": 1172.0,
-      "large_claims": 42,
-      "large_claim_share": 0.24603,
-      "top_three_amount_claims": 9920
+      "large_claims": 41,
+      "large_claim_share": 0.245488,
+      "top_three_amount_claims": 9919
     },
     "top_claim_amounts": [
       {
@@ -2660,7 +2660,7 @@
       },
       {
         "claim_amount": 1172.0,
-        "claims": 2072
+        "claims": 2071
       }
     ],
     "one_way": [
