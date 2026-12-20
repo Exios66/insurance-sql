@@ -11,7 +11,8 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import build_report  # noqa: E402
 
 
-PAGES = {"index.html": build_report.render, "pricing.html": build_report.render_pricing}
+PAGES = {"index.html": build_report.render, "pricing.html": build_report.render_pricing,
+         "ledger.html": build_report.render_ledger}
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -27,7 +28,7 @@ def test_page_has_no_placeholders_and_every_chart_has_a_function(name):
     # [[name]] placeholders; the JSON payload legitimately contains nested arrays "[["
     assert not re.search(r"\[\[[a-z0-9_]+\]\]", page) and "/*__" not in page
     charts_js = (ROOT / "report" / "charts.js").read_text()
-    registered = set(re.search(r"const charts = \{([^}]*)\}", charts_js).group(1).replace(" ", "").split(","))
+    registered = set(re.split(r"[\s,]+", re.search(r"const charts = \{([^}]*)\}", charts_js).group(1).strip()))
     used = set(re.findall(r'data-chart="([^"]+)"', page))
     assert used and used <= registered
 
@@ -49,6 +50,14 @@ SQL_SHOWN = {
         ("models", "marts/pricing/fct_pricing__relativities.sql"),
         ("macros", "lorenz.sql#lorenz_points"),
         ("models", "marts/pricing/mart_pricing__gini.sql"),
+    },
+    "ledger.html": {
+        ("models", "marts/ledger/mart_ledger__exposure_by_year.sql"),
+        ("models", "marts/ledger/dim_ledger__claim_status_scd2.sql"),
+        ("models", "marts/ledger/mart_ledger__claim_status_as_of.sql"),
+        ("models", "marts/ledger/mart_ledger__status_episodes.sql"),
+        ("models", "marts/ledger/mart_ledger__benford.sql"),
+        ("models", "marts/ledger/mart_ledger__adjuster_screen.sql"),
     },
 }
 
@@ -104,7 +113,7 @@ def test_published_fonts_match_the_report_fonts():
     src = {p.name: p.read_bytes() for p in (ROOT / "report" / "fonts").iterdir()}
     out = {p.name: p.read_bytes() for p in (ROOT / "docs" / "fonts").iterdir()}
     assert src == out, "docs/fonts is stale: run `make report` and commit the result"
-    page = build_report.render() + build_report.render_pricing()
+    page = build_report.render() + build_report.render_pricing() + build_report.render_ledger()
     used = set(re.findall(r'url\("fonts/([^"]+)"\)', page)) | set(re.findall(r'href="fonts/([^"]+)"', page))
     assert used and used <= set(out)
 

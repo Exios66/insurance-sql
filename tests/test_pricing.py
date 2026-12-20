@@ -16,6 +16,7 @@ separate case: no pricing model reads the CAS data, and no reserving model reads
 pricing.
 """
 import csv
+import decimal
 import hashlib
 import json
 import pathlib
@@ -132,6 +133,18 @@ def test_ingest_counts(policies, warehouse):
     assert expected[:2] == (678_013, 26_639)  # the dataset documentation's counts
 
 
+def test_claim_amount_total_is_exact(warehouse):
+    """The amounts are whole cents, so their total is exact, whatever order the threads
+    add them in. A plain sum of doubles moved the sixth decimal between builds."""
+    sev = pd.read_csv(RAW_DIR / "freMTPL2sev.arff", comment="@", header=None,
+                      names=["IDpol", "ClaimAmount"], dtype={"ClaimAmount": str})
+    cents = [decimal.Decimal(a.strip()) * 100 for a in sev["ClaimAmount"]]
+    assert all(c == c.to_integral_value() for c in cents)
+    total = sum(cents) / 100
+    sql = warehouse.sql("select claim_amount_total from mart_pricing__ingest_checks").fetchall()[0][0]
+    assert sql == float(total)
+
+
 def test_relativities_match_statsmodels_within_half_a_percent(glm, sql_relativities):
     """M4's done-when: every relativity within 0.5% of statsmodels."""
     assert len(sql_relativities) == len(glm["relativities"])
@@ -170,6 +183,18 @@ def test_gini_of_the_glm_on_the_holdout(policies, glm, warehouse):
     assert flat == 0
 
 
+def test_policies_in_one_rating_cell_tie_exactly(policies, warehouse):
+    """The Lorenz curve groups tied predictions into one step, so every rating cell must
+    give one prediction, on every build: as many distinct predictions as distinct cells."""
+    cells = len(policies[policies["holdout"]].drop_duplicates(FACTORS))
+    sql = warehouse.sql("""
+        select distinct_predictions,
+               (select count(distinct predicted_frequency) from fct_pricing__holdout_scores
+                where plan = 'minimum_bias')
+        from mart_pricing__gini where plan = 'minimum_bias'""").fetchall()[0]
+    assert sql == (cells, cells)
+
+
 def test_buhlmann_straub_credibility(policies, warehouse):
     train = policies[~policies["holdout"]].assign(x=lambda d: d["claims"] / d["exposure"])
     g = train.groupby("region")
@@ -199,7 +224,9 @@ def test_buhlmann_straub_credibility(policies, warehouse):
 
 def test_pricing_is_a_separate_case():
     """No pricing model reads the CAS reserving data, and no reserving model reads
-    pricing: the two cases share a warehouse, not data."""
+    pricing: the two cases share a warehouse, not data. The synthetic ledger (tag
+    `ledger`, M5) reads the French motor claim amounts on purpose; its own lineage is
+    checked in tests/test_ledger.py."""
     manifest = json.loads((dbt_target_dir() / "manifest.json").read_text())
     nodes = {**manifest["nodes"], **manifest["sources"]}
 
@@ -219,6 +246,8 @@ def test_pricing_is_a_separate_case():
     pricing = [uid for uid in models if is_pricing(uid)]
     assert len(pricing) >= 10
     for uid in models:
+        if "ledger" in nodes[uid]["tags"]:
+            continue
         parents = upstream(uid, set())
         if is_pricing(uid):
             assert all(is_pricing(p) for p in parents), uid

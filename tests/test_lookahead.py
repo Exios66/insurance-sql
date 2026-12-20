@@ -14,9 +14,10 @@ positive control checks that this comparison does see a change in them.
 
 Staging is the raw data itself (it holds every cell), so it is exempt. So is the
 scored set: which books have an outcome to score against is future information.
-The pricing models (tag `pricing`, M4) read only the French motor files, never the
-CAS data, so they are left out of these builds; tests/test_pricing.py checks that
-no pricing model depends on a CAS one.
+The pricing models (tag `pricing`, M4) and the synthetic ledger (tag `ledger`, M5)
+read only the French motor files, never the CAS data, so they are left out of these
+builds; tests/test_pricing.py and tests/test_ledger.py check that neither depends on
+a CAS model.
 """
 import csv
 import json
@@ -85,7 +86,7 @@ def _build(variant: str, tmp: pathlib.Path) -> tuple[pathlib.Path, dict]:
                DBT_LOG_PATH=str(work / "logs"))
     dbt = pathlib.Path(sys.executable).parent / "dbt"
     args = ["--project-dir", "dbt", "--profiles-dir", "dbt", "--vars", json.dumps({"bootstrap_draws": DRAWS}),
-            "--exclude", "tag:pricing"]
+            "--exclude", "tag:pricing", "tag:ledger"]
     for command in ("seed", "run"):
         done = subprocess.run([str(dbt), command, *args], cwd=ROOT, env=env, capture_output=True, text=True)
         assert done.returncode == 0, f"dbt {command} failed for {variant}:\n{done.stdout[-3000:]}"
@@ -110,7 +111,7 @@ def _models(manifest: dict) -> dict[str, bool]:
         n["name"]: "scoring" in n["tags"]
         for n in manifest["nodes"].values()
         if n["resource_type"] == "model" and n["package_name"] == "loss_ledger"
-        and "staging" not in n["fqn"] and "pricing" not in n["tags"]
+        and "staging" not in n["fqn"] and "pricing" not in n["tags"] and "ledger" not in n["tags"]
     }
 
 

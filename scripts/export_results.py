@@ -4,6 +4,7 @@ results/results.json is the single source for every number quoted in README.md a
 DESIGN.md. It holds no timestamps, so it changes only when the results change.
 """
 import csv
+import datetime
 import hashlib
 import json
 import pathlib
@@ -18,13 +19,19 @@ OUT = ROOT / "results"
 LAGS = 10
 
 
+def _plain(v):
+    """A value as JSON holds it: floats to six places, dates as ISO strings."""
+    if isinstance(v, float):
+        return round(v, 6)
+    if isinstance(v, datetime.date):
+        return v.isoformat()
+    return v
+
+
 def rows(con, sql):
     rel = con.sql(sql)
     cols = rel.columns
-    return [
-        {c: (round(v, 6) if isinstance(v, float) else v) for c, v in zip(cols, r)}
-        for r in rel.fetchall()
-    ]
+    return [{c: _plain(v) for c, v in zip(cols, r)} for r in rel.fetchall()]
 
 
 EXAMPLE_COUNT = 2  # the largest scored books by net earned premium
@@ -418,6 +425,13 @@ def _glm_check(con) -> float:
     )
 
 
+MATCHED_AMOUNTS = """
+    with matched as (
+        select c.claim_amount from stg_fremtpl__claim_amounts as c
+        semi join int_pricing__policies as p using (policy_id)
+    )"""
+
+
 def pricing(con) -> dict:
     """M4, the French motor pricing case (chapters 3-6). Separate data, separate case."""
     glm_difference = _glm_check(con)
@@ -437,20 +451,21 @@ def pricing(con) -> dict:
     }
     return {
         "ingest": rows(con, "select * from mart_pricing__ingest_checks")[0],
-        "claim_amounts": rows(con, """
+        # severity uses only the amounts that match a policy, as the models do
+        "claim_amounts": rows(con, MATCHED_AMOUNTS + """
             select count(*) as amounts,
-                   avg(claim_amount) as mean,
+                   avg(claim_amount::decimal(18, 2)) as mean,
                    median(claim_amount) as median,
                    count(*) filter (where claim_amount >= 100000) as large_claims,
-                   sum(claim_amount) filter (where claim_amount >= 100000) / sum(claim_amount)
-                       as large_claim_share,
+                   (sum(claim_amount::decimal(18, 2)) filter (where claim_amount >= 100000)
+                       / sum(claim_amount::decimal(18, 2)))::double as large_claim_share,
                    count(*) filter (where claim_amount in (select claim_amount from (
-                       select claim_amount, count(*) as n from stg_fremtpl__claim_amounts
+                       select claim_amount, count(*) as n from matched
                        group by claim_amount order by n desc, claim_amount limit 3)))
                        as top_three_amount_claims
-            from stg_fremtpl__claim_amounts""")[0],
-        "top_claim_amounts": rows(con, """
-            select claim_amount, count(*) as claims from stg_fremtpl__claim_amounts
+            from matched""")[0],
+        "top_claim_amounts": rows(con, MATCHED_AMOUNTS + """
+            select claim_amount, count(*) as claims from matched
             group by claim_amount order by claims desc, claim_amount limit 3"""),
         "one_way": rows(con, """
             select factor, level, level_order, policies, exposure, exposure_share, claims,
@@ -480,6 +495,102 @@ def pricing(con) -> dict:
                         "holdout_check": rows(con, """
                             select predictor, regions, holdout_claims, predicted_claims, poisson_deviance
                             from mart_pricing__credibility_check order by poisson_deviance""")},
+    }
+
+
+LEDGER_PARAMETERS = ["ledger_seed", "ledger_first_start", "ledger_start_window_days", "ledger_adjusters",
+                     "ledger_max_payments", "ledger_report_lag_days", "ledger_payment_gap_days",
+                     "ledger_reopen_gap_days", "ledger_reopen_rate", "ledger_reassign_rate",
+                     "ledger_first_valuation", "ledger_last_valuation", "ledger_recurring_amount_count"]
+
+
+def ledger(con) -> dict:
+    """M5, SQL patterns on a SYNTHETIC claims ledger (chapters 2, 10-12). The amounts are
+    the real freMTPL2 claim amounts; dates, payments, reserves, adjusters and status
+    changes are simulated, so every number here describes the generator."""
+    # the settings the warehouse was built with, not dbt_project.yml's defaults
+    built = rows(con, "select * from int_ledger__parameters")[0]
+    # the example: the first-reported claim that was both reassigned and reopened, and
+    # sat closed over a quarter end before it reopened, so its as-of answer changes
+    example_id = rows(con, """
+        select e.claim_id
+        from mart_ledger__status_episodes as e
+        join fct_ledger__claims as c using (claim_id)
+        join int_ledger__valuation_dates as v
+          on v.valuation_date >= e.started and v.valuation_date < e.ended
+        where e.status = 'closed' and c.is_reassigned
+        order by c.report_date, e.claim_id
+        limit 1""")[0]["claim_id"]
+    return {
+        "parameters": {k: built[k] for k in LEDGER_PARAMETERS},
+        "counts": rows(con, """
+            select (select count(*) from int_ledger__policies) as policies,
+                   count(*) as claims,
+                   (select count(*) from stg_fremtpl__claim_amounts) - count(*) as amounts_without_policy,
+                   (select count(*) from fct_ledger__transactions) as transactions,
+                   (select count(*) from fct_ledger__transactions where transaction_type = 'payment') as payments,
+                   (select count(*) from dim_ledger__claim_status_scd2) as status_versions,
+                   sum(claim_amount)::double as total_amount,
+                   count(*) filter (where is_reopened) as reopened,
+                   count(*) filter (where is_reassigned) as reassigned,
+                   avg(n_payments) as mean_payments,
+                   min(accident_date) as first_accident,
+                   max(accident_date) as last_accident,
+                   max(closed_date) as last_close
+            from fct_ledger__claims""")[0],
+        "exposure_by_year": rows(con, """
+            select calendar_year, policies_in_force, policies_wholly_in_year,
+                   earned_exposure::double as earned_exposure
+            from mart_ledger__exposure_by_year order by calendar_year"""),
+        "total_exposure": rows(con, "select sum(exposure)::double as e from int_ledger__policies")[0]["e"],
+        "as_of": rows(con, """
+            select valuation_date, claims_reported, claims_open, paid_to_date::double as paid_to_date,
+                   case_reserve::double as case_reserve, incurred::double as incurred
+            from mart_ledger__as_of_snapshot order by valuation_date"""),
+        "example": {
+            "claim": rows(con, f"""
+                select claim_id, claim_amount::double as claim_amount, accident_date, report_date,
+                       closed_date, n_payments, first_adjuster_id, last_adjuster_id
+                from fct_ledger__claims where claim_id = {example_id}""")[0],
+            "versions": rows(con, f"""
+                select version, status, adjuster_id, change_reason, valid_from, valid_to
+                from dim_ledger__claim_status_scd2 where claim_id = {example_id} order by version"""),
+            "transactions": rows(con, f"""
+                select transaction_date, transaction_type, amount::double as amount, adjuster_id
+                from fct_ledger__transactions where claim_id = {example_id}
+                order by transaction_date, sequence_no"""),
+            "as_of": rows(con, f"""
+                select valuation_date, status, adjuster_id, version, paid_to_date::double as paid_to_date,
+                       case_reserve::double as case_reserve, incurred::double as incurred
+                from mart_ledger__claim_status_as_of where claim_id = {example_id}
+                  and valuation_date <= (select closed_date from fct_ledger__claims
+                                         where claim_id = {example_id}) + 92
+                order by valuation_date"""),
+        },
+        "reopen_summary": rows(con, """
+            select episode_kind, episodes, median_days, p90_days, claims, claims_reopened
+            from mart_ledger__reopen_summary
+            order by case episode_kind when 'first open' then 1 when 'closed before reopening' then 2 else 3 end"""),
+        "benford": {
+            sample: {
+                **rows(con, f"""
+                    select any_value(n) as n, any_value(chi2)::double as chi2,
+                           any_value(log10_p_value) as log10_p_value
+                    from mart_ledger__benford where sample = '{sample}'""")[0],
+                "digits": rows(con, f"""
+                    select digit, observed, observed_share, benford_share, expected
+                    from mart_ledger__benford where sample = '{sample}' order by digit"""),
+            }
+            for sample in ("all amounts", "without recurring amounts")
+        },
+        "recurring_amounts": rows(con, f"""
+            select claim_amount::double as claim_amount, count(*) as claims from fct_ledger__claims
+            group by claim_amount having count(*) >= {built["ledger_recurring_amount_count"]}
+            order by claims desc, claim_amount"""),
+        "adjuster_screen": rows(con, """
+            select adjuster_id, adjuster_name, payments, median_payment, robust_z,
+                   any_value(median_of_medians) over () as median_of_medians, any_value(mad) over () as mad
+            from mart_ledger__adjuster_screen order by adjuster_id"""),
     }
 
 
@@ -554,6 +665,7 @@ def build_results(con) -> dict:
             from mart_benchmark__point_estimates order by method, is_total, lob"""),
         "incurred_scoreboard": incurred_scoreboard(con),
         "pricing": pricing(con),
+        "ledger": ledger(con),
         "dbt_tests": dbt_test_counts(),
     }
 

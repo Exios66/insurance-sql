@@ -2629,7 +2629,7 @@
       "exposure_reported": 358499.445463,
       "claims_reported": 36102,
       "claim_amounts": 26639,
-      "claim_amount_total": 60697930.679998,
+      "claim_amount_total": 60697930.68,
       "policies_exposure_capped": 1224,
       "policies_claim_count_capped": 9,
       "max_claim_count_reported": 16,
@@ -2642,12 +2642,12 @@
       "holdout_exposure": 71789.865485
     },
     "claim_amounts": {
-      "amounts": 26639,
-      "mean": 2278.536382,
+      "amounts": 26444,
+      "mean": 2265.512649,
       "median": 1172.0,
-      "large_claims": 42,
-      "large_claim_share": 0.24603,
-      "top_three_amount_claims": 9920
+      "large_claims": 41,
+      "large_claim_share": 0.245488,
+      "top_three_amount_claims": 9919
     },
     "top_claim_amounts": [
       {
@@ -2660,7 +2660,7 @@
       },
       {
         "claim_amount": 1172.0,
-        "claims": 2072
+        "claims": 2071
       }
     ],
     "one_way": [
@@ -4930,8 +4930,664 @@
       ]
     }
   },
+  "ledger": {
+    "parameters": {
+      "ledger_seed": 20051231,
+      "ledger_first_start": "2005-01-01",
+      "ledger_start_window_days": 730,
+      "ledger_adjusters": 12,
+      "ledger_max_payments": 4,
+      "ledger_report_lag_days": 20,
+      "ledger_payment_gap_days": 45,
+      "ledger_reopen_gap_days": 120,
+      "ledger_reopen_rate": 0.1,
+      "ledger_reassign_rate": 0.2,
+      "ledger_first_valuation": "2005-03-31",
+      "ledger_last_valuation": "2009-12-31",
+      "ledger_recurring_amount_count": 500
+    },
+    "counts": {
+      "policies": 678013,
+      "claims": 26444,
+      "amounts_without_policy": 195,
+      "transactions": 160904,
+      "payments": 66230,
+      "status_versions": 62233,
+      "total_amount": 59909216.5,
+      "reopened": 2002,
+      "reassigned": 5341,
+      "mean_payments": 2.504538,
+      "first_accident": "2005-01-01",
+      "last_accident": "2007-12-30",
+      "last_close": "2009-12-19"
+    },
+    "exposure_by_year": [
+      {
+        "calendar_year": 2005,
+        "policies_in_force": 339241,
+        "policies_wholly_in_year": 160632,
+        "earned_exposure": 109654.977045
+      },
+      {
+        "calendar_year": 2006,
+        "policies_in_force": 517381,
+        "policies_wholly_in_year": 160568,
+        "earned_exposure": 179216.015823
+      },
+      {
+        "calendar_year": 2007,
+        "policies_in_force": 178204,
+        "policies_wholly_in_year": 0,
+        "earned_exposure": 69489.112594
+      }
+    ],
+    "total_exposure": 358360.105463,
+    "as_of": [
+      {
+        "valuation_date": "2005-03-31",
+        "claims_reported": 566,
+        "claims_open": 477,
+        "paid_to_date": 256279.35,
+        "case_reserve": 6483910.77,
+        "incurred": 6740190.12
+      },
+      {
+        "valuation_date": "2005-06-30",
+        "claims_reported": 2294,
+        "claims_open": 1563,
+        "paid_to_date": 4424287.61,
+        "case_reserve": 4295002.8,
+        "incurred": 8719290.41
+      },
+      {
+        "valuation_date": "2005-09-30",
+        "claims_reported": 4865,
+        "claims_open": 2569,
+        "paid_to_date": 8510655.17,
+        "case_reserve": 5257387.59,
+        "incurred": 13768042.76
+      },
+      {
+        "valuation_date": "2005-12-31",
+        "claims_reported": 7965,
+        "claims_open": 3492,
+        "paid_to_date": 15921213.84,
+        "case_reserve": 5412840.68,
+        "incurred": 21334054.52
+      },
+      {
+        "valuation_date": "2006-03-31",
+        "claims_reported": 11205,
+        "claims_open": 3847,
+        "paid_to_date": 22540000.93,
+        "case_reserve": 5731981.23,
+        "incurred": 28271982.16
+      },
+      {
+        "valuation_date": "2006-06-30",
+        "claims_reported": 14617,
+        "claims_open": 4123,
+        "paid_to_date": 28771993.55,
+        "case_reserve": 6349111.74,
+        "incurred": 35121105.29
+      },
+      {
+        "valuation_date": "2006-09-30",
+        "claims_reported": 17965,
+        "claims_open": 4123,
+        "paid_to_date": 37255888.21,
+        "case_reserve": 6669991.78,
+        "incurred": 43925879.99
+      },
+      {
+        "valuation_date": "2006-12-31",
+        "claims_reported": 21295,
+        "claims_open": 4152,
+        "paid_to_date": 45227291.54,
+        "case_reserve": 5716287.5,
+        "incurred": 50943579.04
+      },
+      {
+        "valuation_date": "2007-03-31",
+        "claims_reported": 23958,
+        "claims_open": 3682,
+        "paid_to_date": 50839396.23,
+        "case_reserve": 4604998.51,
+        "incurred": 55444394.74
+      },
+      {
+        "valuation_date": "2007-06-30",
+        "claims_reported": 25422,
+        "claims_open": 2541,
+        "paid_to_date": 55252061.66,
+        "case_reserve": 2795174.06,
+        "incurred": 58047235.72
+      },
+      {
+        "valuation_date": "2007-09-30",
+        "claims_reported": 26155,
+        "claims_open": 1412,
+        "paid_to_date": 57728629.24,
+        "case_reserve": 1504732.2,
+        "incurred": 59233361.44
+      },
+      {
+        "valuation_date": "2007-12-31",
+        "claims_reported": 26429,
+        "claims_open": 687,
+        "paid_to_date": 59127947.49,
+        "case_reserve": 606603.01,
+        "incurred": 59734550.5
+      },
+      {
+        "valuation_date": "2008-03-31",
+        "claims_reported": 26443,
+        "claims_open": 268,
+        "paid_to_date": 59659482.47,
+        "case_reserve": 192185.43,
+        "incurred": 59851667.9
+      },
+      {
+        "valuation_date": "2008-06-30",
+        "claims_reported": 26444,
+        "claims_open": 100,
+        "paid_to_date": 59828917.04,
+        "case_reserve": 43252.27,
+        "incurred": 59872169.31
+      },
+      {
+        "valuation_date": "2008-09-30",
+        "claims_reported": 26444,
+        "claims_open": 37,
+        "paid_to_date": 59867610.33,
+        "case_reserve": 18639.51,
+        "incurred": 59886249.84
+      },
+      {
+        "valuation_date": "2008-12-31",
+        "claims_reported": 26444,
+        "claims_open": 19,
+        "paid_to_date": 59888287.47,
+        "case_reserve": 13921.45,
+        "incurred": 59902208.92
+      },
+      {
+        "valuation_date": "2009-03-31",
+        "claims_reported": 26444,
+        "claims_open": 6,
+        "paid_to_date": 59900399.19,
+        "case_reserve": 4136.05,
+        "incurred": 59904535.24
+      },
+      {
+        "valuation_date": "2009-06-30",
+        "claims_reported": 26444,
+        "claims_open": 7,
+        "paid_to_date": 59903744.62,
+        "case_reserve": 5255.17,
+        "incurred": 59908999.79
+      },
+      {
+        "valuation_date": "2009-09-30",
+        "claims_reported": 26444,
+        "claims_open": 2,
+        "paid_to_date": 59907617.28,
+        "case_reserve": 1731.31,
+        "incurred": 59909348.59
+      },
+      {
+        "valuation_date": "2009-12-31",
+        "claims_reported": 26444,
+        "claims_open": 0,
+        "paid_to_date": 59909216.5,
+        "case_reserve": 0.0,
+        "incurred": 59909216.5
+      }
+    ],
+    "example": {
+      "claim": {
+        "claim_id": 414446001,
+        "claim_amount": 6999.3,
+        "accident_date": "2005-01-15",
+        "report_date": "2005-01-16",
+        "closed_date": "2005-09-17",
+        "n_payments": 4,
+        "first_adjuster_id": 7,
+        "last_adjuster_id": 9
+      },
+      "versions": [
+        {
+          "version": 1,
+          "status": "open",
+          "adjuster_id": 7,
+          "change_reason": "reported",
+          "valid_from": "2005-01-16",
+          "valid_to": "2005-02-23"
+        },
+        {
+          "version": 2,
+          "status": "open",
+          "adjuster_id": 9,
+          "change_reason": "reassigned",
+          "valid_from": "2005-02-23",
+          "valid_to": "2005-05-06"
+        },
+        {
+          "version": 3,
+          "status": "closed",
+          "adjuster_id": 9,
+          "change_reason": "closed",
+          "valid_from": "2005-05-06",
+          "valid_to": "2005-07-05"
+        },
+        {
+          "version": 4,
+          "status": "open",
+          "adjuster_id": 9,
+          "change_reason": "reopened",
+          "valid_from": "2005-07-05",
+          "valid_to": "2005-09-17"
+        },
+        {
+          "version": 5,
+          "status": "closed",
+          "adjuster_id": 9,
+          "change_reason": "closed",
+          "valid_from": "2005-09-17",
+          "valid_to": null
+        }
+      ],
+      "transactions": [
+        {
+          "transaction_date": "2005-01-16",
+          "transaction_type": "reserve",
+          "amount": 10352.88,
+          "adjuster_id": 7
+        },
+        {
+          "transaction_date": "2005-04-25",
+          "transaction_type": "payment",
+          "amount": 388.79,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-04-25",
+          "transaction_type": "reserve",
+          "amount": -4214.83,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-05-06",
+          "transaction_type": "payment",
+          "amount": 1563.64,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-05-06",
+          "transaction_type": "reserve",
+          "amount": -6138.05,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-07-05",
+          "transaction_type": "reserve",
+          "amount": 4577.53,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-09-04",
+          "transaction_type": "payment",
+          "amount": 984.79,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-09-04",
+          "transaction_type": "reserve",
+          "amount": -461.83,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-09-17",
+          "transaction_type": "payment",
+          "amount": 4062.08,
+          "adjuster_id": 9
+        },
+        {
+          "transaction_date": "2005-09-17",
+          "transaction_type": "reserve",
+          "amount": -4115.7,
+          "adjuster_id": 9
+        }
+      ],
+      "as_of": [
+        {
+          "valuation_date": "2005-03-31",
+          "status": "open",
+          "adjuster_id": 9,
+          "version": 2,
+          "paid_to_date": 0.0,
+          "case_reserve": 10352.88,
+          "incurred": 10352.88
+        },
+        {
+          "valuation_date": "2005-06-30",
+          "status": "closed",
+          "adjuster_id": 9,
+          "version": 3,
+          "paid_to_date": 1952.43,
+          "case_reserve": 0.0,
+          "incurred": 1952.43
+        },
+        {
+          "valuation_date": "2005-09-30",
+          "status": "closed",
+          "adjuster_id": 9,
+          "version": 5,
+          "paid_to_date": 6999.3,
+          "case_reserve": 0.0,
+          "incurred": 6999.3
+        }
+      ]
+    },
+    "reopen_summary": [
+      {
+        "episode_kind": "first open",
+        "episodes": 26444,
+        "median_days": 90.0,
+        "p90_days": 228.0,
+        "claims": 26444,
+        "claims_reopened": 2002
+      },
+      {
+        "episode_kind": "closed before reopening",
+        "episodes": 2002,
+        "median_days": 116.0,
+        "p90_days": 305.0,
+        "claims": 26444,
+        "claims_reopened": 2002
+      },
+      {
+        "episode_kind": "reopened",
+        "episodes": 2002,
+        "median_days": 51.0,
+        "p90_days": 153.0,
+        "claims": 26444,
+        "claims_reopened": 2002
+      }
+    ],
+    "benford": {
+      "all amounts": {
+        "n": 26444,
+        "chi2": 10736.320912,
+        "log10_p_value": -2320.950896,
+        "digits": [
+          {
+            "digit": 1,
+            "observed": 15520,
+            "observed_share": 0.586901,
+            "benford_share": 0.30103,
+            "expected": 7960.437205
+          },
+          {
+            "digit": 2,
+            "observed": 2353,
+            "observed_share": 0.08898,
+            "benford_share": 0.176091,
+            "expected": 4656.557254
+          },
+          {
+            "digit": 3,
+            "observed": 1536,
+            "observed_share": 0.058085,
+            "benford_share": 0.124939,
+            "expected": 3303.879951
+          },
+          {
+            "digit": 4,
+            "observed": 1086,
+            "observed_share": 0.041068,
+            "benford_share": 0.09691,
+            "expected": 2562.688384
+          },
+          {
+            "digit": 5,
+            "observed": 1402,
+            "observed_share": 0.053018,
+            "benford_share": 0.079181,
+            "expected": 2093.86887
+          },
+          {
+            "digit": 6,
+            "observed": 1457,
+            "observed_share": 0.055098,
+            "benford_share": 0.066947,
+            "expected": 1770.340905
+          },
+          {
+            "digit": 7,
+            "observed": 1422,
+            "observed_share": 0.053774,
+            "benford_share": 0.057992,
+            "expected": 1533.539046
+          },
+          {
+            "digit": 8,
+            "observed": 983,
+            "observed_share": 0.037173,
+            "benford_share": 0.051153,
+            "expected": 1352.677304
+          },
+          {
+            "digit": 9,
+            "observed": 685,
+            "observed_share": 0.025904,
+            "benford_share": 0.045757,
+            "expected": 1210.01108
+          }
+        ]
+      },
+      "without recurring amounts": {
+        "n": 15694,
+        "chi2": 785.275835,
+        "log10_p_value": -163.513333,
+        "digits": [
+          {
+            "digit": 1,
+            "observed": 4770,
+            "observed_share": 0.303938,
+            "benford_share": 0.30103,
+            "expected": 4724.364752
+          },
+          {
+            "digit": 2,
+            "observed": 2353,
+            "observed_share": 0.14993,
+            "benford_share": 0.176091,
+            "expected": 2763.57622
+          },
+          {
+            "digit": 3,
+            "observed": 1536,
+            "observed_share": 0.097872,
+            "benford_share": 0.124939,
+            "expected": 1960.788532
+          },
+          {
+            "digit": 4,
+            "observed": 1086,
+            "observed_share": 0.069198,
+            "benford_share": 0.09691,
+            "expected": 1520.905744
+          },
+          {
+            "digit": 5,
+            "observed": 1402,
+            "observed_share": 0.089334,
+            "benford_share": 0.079181,
+            "expected": 1242.670475
+          },
+          {
+            "digit": 6,
+            "observed": 1457,
+            "observed_share": 0.092838,
+            "benford_share": 0.066947,
+            "expected": 1050.662916
+          },
+          {
+            "digit": 7,
+            "observed": 1422,
+            "observed_share": 0.090608,
+            "benford_share": 0.057992,
+            "expected": 910.125616
+          },
+          {
+            "digit": 8,
+            "observed": 983,
+            "observed_share": 0.062635,
+            "benford_share": 0.051153,
+            "expected": 802.787687
+          },
+          {
+            "digit": 9,
+            "observed": 685,
+            "observed_share": 0.043647,
+            "benford_share": 0.045757,
+            "expected": 718.118057
+          }
+        ]
+      }
+    },
+    "recurring_amounts": [
+      {
+        "claim_amount": 1204.0,
+        "claims": 4792
+      },
+      {
+        "claim_amount": 1128.12,
+        "claims": 3056
+      },
+      {
+        "claim_amount": 1172.0,
+        "claims": 2071
+      },
+      {
+        "claim_amount": 1128.0,
+        "claims": 831
+      }
+    ],
+    "adjuster_screen": [
+      {
+        "adjuster_id": 1,
+        "adjuster_name": "Adjuster 01",
+        "payments": 5404,
+        "median_payment": 304.585,
+        "robust_z": 0.045637,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 2,
+        "adjuster_name": "Adjuster 02",
+        "payments": 5388,
+        "median_payment": 302.2,
+        "robust_z": -0.297182,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 3,
+        "adjuster_name": "Adjuster 03",
+        "payments": 5682,
+        "median_payment": 299.185,
+        "robust_z": -0.730559,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 4,
+        "adjuster_name": "Adjuster 04",
+        "payments": 5546,
+        "median_payment": 313.06,
+        "robust_z": 1.263834,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 5,
+        "adjuster_name": "Adjuster 05",
+        "payments": 5671,
+        "median_payment": 303.37,
+        "robust_z": -0.129007,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 6,
+        "adjuster_name": "Adjuster 06",
+        "payments": 5529,
+        "median_payment": 298.96,
+        "robust_z": -0.7629,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 7,
+        "adjuster_name": "Adjuster 07",
+        "payments": 5712,
+        "median_payment": 312.175,
+        "robust_z": 1.136624,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 8,
+        "adjuster_name": "Adjuster 08",
+        "payments": 5425,
+        "median_payment": 302.82,
+        "robust_z": -0.208064,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 9,
+        "adjuster_name": "Adjuster 09",
+        "payments": 5490,
+        "median_payment": 316.035,
+        "robust_z": 1.691461,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 10,
+        "adjuster_name": "Adjuster 10",
+        "payments": 5440,
+        "median_payment": 318.965,
+        "robust_z": 2.112619,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 11,
+        "adjuster_name": "Adjuster 11",
+        "payments": 5490,
+        "median_payment": 303.95,
+        "robust_z": -0.045637,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      },
+      {
+        "adjuster_id": 12,
+        "adjuster_name": "Adjuster 12",
+        "payments": 5453,
+        "median_payment": 308.57,
+        "robust_z": 0.618441,
+        "median_of_medians": 304.2675,
+        "mad": 4.6925
+      }
+    ]
+  },
   "dbt_tests": {
-    "data_tests": 172,
-    "unit_tests": 4
+    "data_tests": 241,
+    "unit_tests": 10
   }
 }

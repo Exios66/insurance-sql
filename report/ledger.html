@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, SQL patterns: a synthetic claims ledger</title>
+<meta name="description" content="Worked SQL patterns on a SYNTHETIC claims ledger: a type-2 status history, as-of joins, gaps and islands, and screening queries, each checked by a dbt unit test on a hand-made fixture.">
+<meta name="author" content="[[author]]">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger, SQL patterns: a synthetic claims ledger">
+<meta property="og:description" content="Slowly changing dimensions, as-of joins, gaps and islands and screening queries, shown on a synthetic ledger built in SQL from [[claims]] real claim amounts. Pattern demonstrations, not findings.">
+<meta property="og:url" content="[[pages_url]]ledger.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#ledger">The ledger</a><a href="#exposure">Exposure</a><a href="#as-of">As of a date</a><a href="#episodes">Reopening</a><a href="#screening">Screening</a><a href="#built">How it's built</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+[[cases_nav]]
+<h1>SQL patterns on a synthetic claims ledger</h1>
+<div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real ([[claims]] French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
+<p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>
+<p class="byline">By <b>[[author]]</b>. <a href="#reproduce">Reproduce every number</a> with one command.</p>
+<p class="actions">
+  <a class="btn" href="[[repo]]/tree/main/dbt/models/marts/ledger">Browse the ledger SQL</a>
+  <a href="#as-of">Go to the as-of join</a>
+  <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="statement">
+<table class="ledger">
+  <caption><b>What is real and what is simulated</b> in the ledger</caption>
+  <thead><tr><td></td><th scope="col">Rows</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Claims<small>real amounts, [[total_amount]] euros in all</small></th><td>[[claims]]</td></tr>
+    <tr><th scope="row">Policies<small>real exposures, simulated start dates</small></th><td>[[policies]]</td></tr>
+    <tr><th scope="row">Transactions<small>simulated: [[payments]] payments and the reserve changes</small></th><td>[[transactions]]</td></tr>
+    <tr><th scope="row">Status versions<small>simulated: reported, reassigned, closed, reopened</small></th><td>[[versions]]</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="statement-note">Each pattern has a <b>dbt unit test on a hand-made fixture</b>: a few rows typed in by hand, with the answer worked out on paper. Breaking the query on purpose makes its test fail. Each is also recomputed over the whole ledger in Python with pandas, numpy and scipy.</p>
+</section>
+
+<h2 id="ledger"><span class="num">1</span>The ledger</h2>
+<p>The ledger is generated in SQL by dbt models, from the French motor files of the <a href="pricing.html">pricing case</a>. Every random draw is a hash of the seed ([[seed]]), a name for the quantity and the claim's key, so the ledger is the same on every run and on every machine, and a Python copy of the hash reproduces every draw. The amounts come from the real file: [[claims]] claim amounts whose policy is in the data ([[n_orphans]] are not, and are left out).</p>
+[[generator_table]]
+<p>The result: accidents from [[first_accident]] to [[last_accident]], [[mean_payments]] payments per claim on average, [[n_reopened]] claims reopened and [[n_reassigned]] reassigned, and the last claim closed on [[last_close]]. Payments add back to each claim's real amount to the cent, and every reserve ends at zero; dbt tests check both. The grain is one money movement in <code>fct_ledger__transactions</code>, one claim in <code>fct_ledger__claims</code>, and one status version in <code>dim_ledger__claim_status_scd2</code>.</p>
+
+<h2 id="exposure"><span class="num">2</span>How much exposure did each year earn?</h2>
+<p>A policy earns its exposure over its term, and a term that crosses 31 December earns in two calendar years. The query builds a spine of years with <code>generate_series</code> and joins each year to every policy term that overlaps it: a <b>range join</b>, on <code>start_date &lt; year_end and end_date &gt; year_start</code>, rather than an equality. Each policy's exposure is then split pro rata to its days in each year.</p>
+[[exposure_table]]
+<p>The [[n_years]] calendar years add back to [[total_exposure]] car-years, the policies' total, which a dbt test checks. The exposures are real; the dates they fall on are simulated.</p>
+[[sql_exposure]]
+
+<h2 id="as-of"><span class="num">3</span>What did we believe about this claim on 30 June?</h2>
+<p>A claim changes over time: who handles it, whether it is open, what has been paid and what is held in reserve. A <b>type-2 slowly changing dimension</b> keeps every version as a row with the dates it was valid, instead of overwriting the last one. Claim [[ex_id]] (real amount [[ex_amount]] euros) was reported on [[ex_report]] to adjuster [[ex_first_adj]], handed to adjuster [[ex_last_adj]] on [[ex_reassigned]], closed, reopened on [[ex_reopened]], and closed for good on [[ex_closed]]:</p>
+[[versions_table]]
+<p>An <b>as-of join</b> answers a question about a date by reading, for each claim, the latest row on or before it. DuckDB's <code>ASOF JOIN</code> does this in one join; on Postgres the same query is a <code>LATERAL</code> subquery with <code>ORDER BY … LIMIT 1</code>. At each quarter end, one as-of join reads the claim's status version and a second its balances.</p>
+<figure class="feature">
+  <figcaption><b>The same claim, read at three quarter ends</b><span>Claim [[ex_id]]: its status versions (band), what had been paid and what was held in reserve (lines), in euros. The dashed lines are quarter ends. Hover a band or a quarter end for what the as-of join returns there.</span></figcaption>
+  <div data-chart="timeline"></div>
+</figure>
+<p>On [[asof_first_date]] the join returns an open claim with adjuster [[asof_first_adj]] and a reserve of [[asof_first_reserve]] euros. On [[asof_closed_date]] it returns version [[asof_closed_version]]: closed, with [[asof_closed_paid]] euros paid and nothing in reserve. That was the truth on that date, though the claim reopened on [[ex_reopened]]; a query that read the current row instead would rewrite the past. By [[asof_final_date]] it had cost [[asof_final_paid]] euros.</p>
+<p>Over the whole ledger, the same two joins give the book at each of [[n_quarters]] quarter ends: [[first_q_reported]] claims reported and [[first_q_open]] open at the first, up to [[peak_open]] open on [[peak_date]], and none at the last. A test checks that every claim the join calls closed holds no reserve and every open one does, so the status and the balances agree at every date.</p>
+<figure>
+  <figcaption><b>The open book at each quarter end</b><span>Claims open, and the case reserve they hold, from the as-of joins. Hover, or focus a chart and use the arrow keys, to read each quarter end.</span></figcaption>
+  <div data-chart="asof"></div>
+</figure>
+[[sql_asof]]
+
+<h2 id="episodes"><span class="num">4</span>When do claims reopen, and for how long?</h2>
+<p>A claim's versions fall into runs of one status, called <b>islands</b>: open (even across a reassignment), then closed, then open again if it reopens. Number a claim's versions in order, and separately number its versions of each status: the difference between the two numbers stays the same along a run and changes when the status does, so it names the run without a loop. Each run becomes one episode, with its start, end and length.</p>
+[[reopen_table]]
+<p>In this simulation a first open episode lasts [[first_open_median]] days at the median and a reopened one [[reopened_median]]; a claim that reopens sat closed for [[closed_gap_median]] days at the median and [[closed_gap_p90]] at the 90th percentile. These describe the generator's settings, not claims handling. The unit test is a claim reassigned while open, whose two versions must make one episode whose end is still unknown.</p>
+[[sql_episodes]]
+
+<h2 id="screening"><span class="num">5</span>How do you screen payment streams in SQL?</h2>
+<p>Two screening queries that an audit team might run on a payment ledger. Both are shown here as patterns only. On synthetic data a flag would measure the generator, not the method, so no detection results are reported.</p>
+<h3>First digits against Benford's law</h3>
+<p>Many amounts that span several orders of magnitude have first digits that follow <b>Benford's law</b>: a 1 about 30.1% of the time, a 9 about 4.6%. The query counts each first digit, sets it against Benford's share and adds up Pearson's chi-square over the nine digits; with 8 degrees of freedom the p-value has a closed form, so it runs in SQL too. This test reads the real claim amounts.</p>
+<figure>
+  <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur [[recurring_count]] times or more. Hover a digit for the counts.</span></figcaption>
+  <div data-chart="benford"></div>
+</figure>
+<p>Across all [[n_all]] amounts, [[d1_all]] begin with a 1, against Benford's [[d1_benford]] (chi-square [[chi2_all]], [[p_all]]). Most of that is [[n_recurring]] amounts that recur hundreds or thousands of times: [[recurring_list]] euros, which look like a fixed settlement scale. Without them ([[n_rest]] amounts), 1 leads [[d1_rest]] of amounts, close to Benford's share, but the rest still misfit: 7 leads [[d7_rest]] against [[d7_benford]] (chi-square [[chi2_rest]], [[p_rest]]). Claim amounts that span only a few orders of magnitude need not follow Benford's law, so a misfit is a reason to look, not evidence that any amount is wrong.</p>
+[[sql_benford]]
+<h3>Robust z-scores per adjuster</h3>
+<p>Does any adjuster's typical payment stand out from the others? A z-score built from the mean and standard deviation is pulled by the outliers it is meant to find. The robust version uses each adjuster's median payment, the median of those medians ([[median_of_medians]] euros here) and their median absolute deviation ([[mad]] euros), scaled by 0.6745 so that it reads like an ordinary z-score. Above 3.5 either way is the usual flag (Iglewicz and Hoaglin, 1993).</p>
+<figure>
+  <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the [[n_adjusters]] adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row for the numbers.</span></figcaption>
+  <div data-chart="adjusters"></div>
+</figure>
+<p>The scores run from [[z_lo]] to [[z_hi]] ([[z_hi_name]]). Since the generator gives claims to adjusters at random, a flag here could only be noise; that none appears is a check on the query, not a finding about anyone.</p>
+[[sql_adjusters]]
+
+<h2 id="built"><span class="num">6</span>How it's built</h2>
+<p>The ledger models sit in the same dbt project as the other two cases, in their own folders, tagged <code>ledger</code>. They read only the French motor files, never the reserving data, and no other model reads them; a test checks both from dbt's lineage.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
+  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <tbody>
+    <tr><td>Unit tests by hand</td><td>Six dbt unit tests on fixtures typed in by hand: a term that crosses a year end and one in a leap year; a five-version history; two quarter ends read before and after a reopening; a reassignment inside an open episode; eight amounts with a recurring one; and three adjusters, one with a half-cent median. Each was broken on purpose and failed.</td></tr>
+    <tr><td>The history is contiguous</td><td>A generic dbt test fails if any claim's versions overlap, leave a gap, or end with a <code>valid_to</code> that is not null.</td></tr>
+    <tr><td>The ledger adds up</td><td>Payments add back to each claim's real amount to the cent, every reserve ends at zero, the years add back to the total exposure, and status agrees with the reserve at every quarter end.</td></tr>
+    <tr><td>Every draw reproduced</td><td>A Python copy of the hash gives the same dates, payment counts, reopenings, adjusters and reserves for a sample of claims.</td></tr>
+    <tr><td>Every pattern recomputed</td><td>numpy for the exposure, pandas' <code>merge_asof</code> for the as-of join, a plain loop for the islands, scipy for the chi-square and its p-value, and pandas for the robust z-scores, over the whole ledger.</td></tr>
+    <tr><td>Real amounts</td><td>The ledger's amounts are the raw file's, policy by policy, to the cent.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="limits"><span class="num">7</span>Limits</h2>
+<ul>
+  <li><b>Synthetic.</b> Only the amounts and exposures are real. Reopening rates, durations, reserves and adjusters are set by the generator's parameters, so they say nothing about how real claims are handled.</li>
+  <li><b>Simple generator.</b> Payment counts, lags and reserves are drawn independently of the amount and of each other. Real ledgers have recoveries, reserve strengthening and claims that never close; this one has none of these, and its payments simply split the final amount.</li>
+  <li><b>Screening, not detection.</b> The Benford and robust z-score queries are shown working, not tested for how well they find anything. That needs labelled cases, which no simulation provides honestly.</li>
+</ul>
+
+<h2 id="glossary" class="appendix">Glossary</h2>
+<dl class="glossary">
+  <dt>Synthetic data</dt><dd>Data generated by a program rather than recorded. Here, everything but the claim amounts and the exposures.</dd>
+  <dt>Case reserve</dt><dd>What an insurer expects still to pay on one reported claim.</dd>
+  <dt>Exposure, car-year</dt><dd>How long a policy was in force, in years. One car insured for a full year is one car-year.</dd>
+  <dt>Range join</dt><dd>A join on an inequality, such as a date falling between two others, rather than on equal keys.</dd>
+  <dt>Type-2 slowly changing dimension (SCD2)</dt><dd>A table that keeps every version of a row, each with the dates it was valid, instead of overwriting it.</dd>
+  <dt>As-of join</dt><dd>A join that reads, for each row, the latest matching row on or before its date.</dd>
+  <dt>Gaps and islands</dt><dd>Finding runs of consecutive rows that share a value, such as a status, in plain SQL.</dd>
+  <dt>Benford's law</dt><dd>In many collections of numbers that span several orders of magnitude, the first digit is d with probability log<sub>10</sub>(1 + 1/d).</dd>
+  <dt>Chi-square test</dt><dd>Adds up (observed − expected)<sup>2</sup> / expected over the categories. Large values mean the counts are unlikely under the expected shares.</dd>
+  <dt>Median absolute deviation (MAD)</dt><dd>The median of the distances from the median: a measure of spread that a few outliers cannot pull.</dd>
+  <dt>Unit test</dt><dd>In dbt, a test that runs one model on a few rows typed in by hand and compares the result with rows written out in advance.</dd>
+</dl>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>Every number on this page comes from the same command as the other two cases. The ledger is rebuilt from the pinned French motor files and the seed, so it is the same everywhere.</p>
+<pre class="repro"><code>git clone [[repo]]
+cd insurance-sql
+uv sync
+make all       # data, warehouse, tests
+make report    # rebuilds every page from results/results.json</code></pre>
+<p class="chart-note">Amounts are in euros. The generator's settings are dbt variables in <a href="[[repo]]/blob/main/dbt/dbt_project.yml">dbt_project.yml</a>.</p>
+</main>
+<footer>
+  <p class="foot-author"><b>[[author]]</b></p>
+  <p class="foot-links"><a href="[[portfolio_url]]">Portfolio</a><a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="pricing.html">The pricing case</a><a href="[[repo]]">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Data: the claim amounts and exposures are freMTPL2sev and freMTPL2freq from C. Dutang and A. Charpentier, <i>CASdatasets: Insurance datasets</i> (R package), via OpenML datasets 41214 and 41215; everything else is synthetic. Methods: F. Benford, "The law of anomalous numbers," <i>Proceedings of the American Philosophical Society</i> 78, 1938; M. J. Nigrini, <i>Benford's Law: Applications for Forensic Accounting, Auditing, and Fraud Detection</i>, Wiley, 2012; B. Iglewicz and D. C. Hoaglin, <i>How to Detect and Handle Outliers</i>, ASQC, 1993. Every number on this page is generated by the pipeline in the repository.</p>
+</footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
+</body>
+</html>

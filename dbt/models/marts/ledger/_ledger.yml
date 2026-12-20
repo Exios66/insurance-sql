@@ -1,0 +1,322 @@
+version: 2
+
+# M5: SQL patterns on a SYNTHETIC claims ledger. Generated in SQL from the real
+# freMTPL2 claim amounts (kept to the cent); every date, payment split, reserve,
+# adjuster and status change is simulated. Pattern demonstrations only: nothing here
+# reads the CAS reserving data (tests/test_ledger.py checks that), and nothing is
+# reported as a finding about real claims handling.
+
+models:
+  - name: dim_ledger__adjusters
+    description: Synthetic adjusters, numbered.
+    columns:
+      - name: adjuster_id
+        data_tests: [unique, not_null]
+
+  - name: dim_ledger__claim_status_scd2
+    description: >
+      Type-2 claim status history. One row per version of a claim's status and adjuster,
+      valid from valid_from up to (not including) valid_to; the current version has
+      valid_to null.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [claim_id, version]
+      - scd2_contiguous:
+          arguments:
+            key: claim_id
+    columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: version
+        data_tests: [not_null]
+      - name: status
+        data_tests:
+          - accepted_values: {arguments: {values: [open, closed]}}
+      - name: adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
+
+  - name: fct_ledger__claims
+    description: One row per claim. The amount is the real freMTPL2 claim amount; the rest is simulated.
+    columns:
+      - name: claim_id
+        data_tests: [unique, not_null]
+      - name: claim_amount
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0.01}}
+      - name: report_date
+        data_tests: [not_null]
+      - name: closed_date
+        data_tests: [not_null]
+      - name: first_adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
+      - name: last_adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
+
+  - name: fct_ledger__transactions
+    description: Grain is one money movement, a payment or a change in the case reserve, in euros.
+    columns:
+      - name: transaction_id
+        data_tests: [unique, not_null]
+      - name: claim_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('fct_ledger__claims'), field: claim_id}}
+      - name: transaction_type
+        data_tests:
+          - accepted_values: {arguments: {values: [payment, reserve]}}
+      - name: adjuster_id
+        data_tests:
+          - not_null
+          - relationships: {arguments: {to: ref('dim_ledger__adjusters'), field: adjuster_id}}
+
+  - name: mart_ledger__exposure_by_year
+    description: Chapter 2. Earned exposure by calendar year, from a generate_series year spine range-joined to the policy terms.
+    columns:
+      - name: calendar_year
+        data_tests: [unique, not_null]
+
+  - name: mart_ledger__claim_status_as_of
+    description: Chapter 10. Each claim's status, adjuster, paid to date and case reserve at every quarter end, from two as-of joins.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [valuation_date, claim_id]
+    columns:
+      - name: valuation_date
+        data_tests: [not_null]
+      - name: claim_id
+        data_tests: [not_null]
+
+  - name: mart_ledger__as_of_snapshot
+    description: Chapter 10, summed by quarter end.
+    columns:
+      - name: valuation_date
+        data_tests: [unique, not_null]
+
+  - name: mart_ledger__status_episodes
+    description: Chapter 11. Runs of one status per claim (gaps and islands); a reassignment starts a version, not an episode.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [claim_id, episode_no]
+    columns:
+      - name: claim_id
+        data_tests: [not_null]
+      - name: episode_no
+        data_tests: [not_null]
+
+  - name: mart_ledger__reopen_summary
+    description: Chapter 11, summed. Episode counts and duration percentiles for first-open, reopened and closed-before-reopening episodes.
+    columns:
+      - name: episode_kind
+        data_tests: [unique, not_null]
+
+  - name: mart_ledger__benford
+    description: Chapter 12. First-digit counts of the real claim amounts against Benford's law, with Pearson's chi-square (8 degrees of freedom) and its p-value.
+    data_tests:
+      - unique_combination:
+          arguments:
+            columns: [sample, digit]
+    columns:
+      - name: sample
+        data_tests: [not_null]
+      - name: digit
+        data_tests: [not_null]
+
+  - name: mart_ledger__adjuster_screen
+    description: Chapter 12. Each adjuster's median payment as a robust z-score against the other adjusters' (median and MAD).
+    columns:
+      - name: adjuster_id
+        data_tests: [unique, not_null]
+
+unit_tests:
+  - name: exposure_splits_across_calendar_years_by_days
+    description: >
+      Three hand-made terms. p1 runs 100 days inside 2005. p2 starts 2 December 2005 for
+      60 days: 30 days fall in 2005 and 30 in 2006, so its 0.5 car-years split evenly.
+      p3 starts 15 February 2008, a leap year, for 365 days: 321 days in 2008 and 44 in
+      2009, so it earns 321/365 and 44/365. No term touches 2007, so 2007 has no row.
+    model: mart_ledger__exposure_by_year
+    given:
+      - input: ref('int_ledger__policies')
+        rows:
+          - {policy_id: 1, exposure: 0.274, term_days: 100, start_date: 2005-03-01, end_date: 2005-06-09}
+          - {policy_id: 2, exposure: 0.5, term_days: 60, start_date: 2005-12-02, end_date: 2006-01-31}
+          - {policy_id: 3, exposure: 1.0, term_days: 365, start_date: 2008-02-15, end_date: 2009-02-14}
+    expect:
+      rows:
+        - {calendar_year: 2005, policies_in_force: 2, policies_wholly_in_year: 1, earned_exposure: 0.524}
+        - {calendar_year: 2006, policies_in_force: 1, policies_wholly_in_year: 0, earned_exposure: 0.25}
+        - {calendar_year: 2008, policies_in_force: 1, policies_wholly_in_year: 0, earned_exposure: 0.879452054795}
+        - {calendar_year: 2009, policies_in_force: 1, policies_wholly_in_year: 0, earned_exposure: 0.120547945205}
+
+  - name: status_history_versions_chain_without_gaps
+    description: >
+      Claim 1 is reported, reassigned, closed, reopened and closed again: five versions,
+      each valid until the next starts, and only the last is current. Claim 2 has one
+      version, still current.
+    model: dim_ledger__claim_status_scd2
+    given:
+      - input: ref('int_ledger__status_events')
+        rows:
+          - {claim_id: 1, event_date: 2006-01-10, change_reason: reported, status: open, adjuster_id: 3}
+          - {claim_id: 1, event_date: 2006-02-01, change_reason: reassigned, status: open, adjuster_id: 5}
+          - {claim_id: 1, event_date: 2006-03-15, change_reason: closed, status: closed, adjuster_id: 5}
+          - {claim_id: 1, event_date: 2006-06-01, change_reason: reopened, status: open, adjuster_id: 5}
+          - {claim_id: 1, event_date: 2006-07-20, change_reason: closed, status: closed, adjuster_id: 5}
+          - {claim_id: 2, event_date: 2006-05-01, change_reason: reported, status: open, adjuster_id: 2}
+    expect:
+      rows:
+        - {claim_id: 1, version: 1, status: open, adjuster_id: 3, valid_from: 2006-01-10, valid_to: 2006-02-01, is_current: false}
+        - {claim_id: 1, version: 2, status: open, adjuster_id: 5, valid_from: 2006-02-01, valid_to: 2006-03-15, is_current: false}
+        - {claim_id: 1, version: 3, status: closed, adjuster_id: 5, valid_from: 2006-03-15, valid_to: 2006-06-01, is_current: false}
+        - {claim_id: 1, version: 4, status: open, adjuster_id: 5, valid_from: 2006-06-01, valid_to: 2006-07-20, is_current: false}
+        - {claim_id: 1, version: 5, status: closed, adjuster_id: 5, valid_from: 2006-07-20, valid_to: null, is_current: true}
+        - {claim_id: 2, version: 1, status: open, adjuster_id: 2, valid_from: 2006-05-01, valid_to: null, is_current: true}
+
+  - name: as_of_join_reads_the_latest_version_and_balance
+    description: >
+      Two quarter ends. On 31 March claim 1 had closed (15 March) after paying 900, so
+      it reads closed, version 3, reserve 0; its reopening on 1 June and the later
+      payment must not leak back. On 30 June it reads the reopened version with the
+      300 reserve set that day. Claim 2 is reported on 1 May, so it has no row for
+      31 March and reads its first version on 30 June.
+    model: mart_ledger__claim_status_as_of
+    given:
+      - input: ref('fct_ledger__claims')
+        rows:
+          - {claim_id: 1, report_date: 2006-01-10}
+          - {claim_id: 2, report_date: 2006-05-01}
+      - input: ref('int_ledger__valuation_dates')
+        rows:
+          - {valuation_date: 2006-03-31}
+          - {valuation_date: 2006-06-30}
+      - input: ref('dim_ledger__claim_status_scd2')
+        rows:
+          - {claim_id: 1, version: 1, status: open, adjuster_id: 3, valid_from: 2006-01-10, valid_to: 2006-02-01}
+          - {claim_id: 1, version: 2, status: open, adjuster_id: 5, valid_from: 2006-02-01, valid_to: 2006-03-15}
+          - {claim_id: 1, version: 3, status: closed, adjuster_id: 5, valid_from: 2006-03-15, valid_to: 2006-06-01}
+          - {claim_id: 1, version: 4, status: open, adjuster_id: 5, valid_from: 2006-06-01, valid_to: 2006-07-20}
+          - {claim_id: 1, version: 5, status: closed, adjuster_id: 5, valid_from: 2006-07-20, valid_to: null}
+          - {claim_id: 2, version: 1, status: open, adjuster_id: 2, valid_from: 2006-05-01, valid_to: null}
+      - input: ref('int_ledger__daily_balances')
+        rows:
+          - {claim_id: 1, balance_date: 2006-01-10, paid_to_date: 0, case_reserve: 1000}
+          - {claim_id: 1, balance_date: 2006-02-20, paid_to_date: 400, case_reserve: 500}
+          - {claim_id: 1, balance_date: 2006-03-15, paid_to_date: 900, case_reserve: 0}
+          - {claim_id: 1, balance_date: 2006-06-01, paid_to_date: 900, case_reserve: 300}
+          - {claim_id: 1, balance_date: 2006-07-20, paid_to_date: 1200, case_reserve: 0}
+          - {claim_id: 2, balance_date: 2006-05-01, paid_to_date: 0, case_reserve: 200}
+    expect:
+      rows:
+        - {valuation_date: 2006-03-31, claim_id: 1, status: closed, adjuster_id: 5, version: 3, paid_to_date: 900, case_reserve: 0, incurred: 900}
+        - {valuation_date: 2006-06-30, claim_id: 1, status: open, adjuster_id: 5, version: 4, paid_to_date: 900, case_reserve: 300, incurred: 1200}
+        - {valuation_date: 2006-06-30, claim_id: 2, status: open, adjuster_id: 2, version: 1, paid_to_date: 0, case_reserve: 200, incurred: 200}
+
+  - name: gaps_and_islands_merge_versions_into_episodes
+    description: >
+      Claim 1's five versions (open, open after a reassignment, closed, open, closed)
+      are four episodes: open 10 January to 15 March 2006 (64 days, two versions),
+      closed to 1 June (78 days), reopened to 20 July (49 days), and closed since. Claim
+      2 is reassigned while still open, so its one episode spans two versions and has
+      not ended: its end must not be read from the first version.
+    model: mart_ledger__status_episodes
+    given:
+      - input: ref('dim_ledger__claim_status_scd2')
+        rows:
+          - {claim_id: 1, version: 1, status: open, adjuster_id: 3, valid_from: 2006-01-10, valid_to: 2006-02-01}
+          - {claim_id: 1, version: 2, status: open, adjuster_id: 5, valid_from: 2006-02-01, valid_to: 2006-03-15}
+          - {claim_id: 1, version: 3, status: closed, adjuster_id: 5, valid_from: 2006-03-15, valid_to: 2006-06-01}
+          - {claim_id: 1, version: 4, status: open, adjuster_id: 5, valid_from: 2006-06-01, valid_to: 2006-07-20}
+          - {claim_id: 1, version: 5, status: closed, adjuster_id: 5, valid_from: 2006-07-20, valid_to: null}
+          - {claim_id: 2, version: 1, status: open, adjuster_id: 2, valid_from: 2006-05-01, valid_to: 2006-05-20}
+          - {claim_id: 2, version: 2, status: open, adjuster_id: 7, valid_from: 2006-05-20, valid_to: null}
+    expect:
+      rows:
+        - {claim_id: 1, episode_no: 1, status: open, started: 2006-01-10, ended: 2006-03-15, duration_days: 64, versions: 2}
+        - {claim_id: 1, episode_no: 2, status: closed, started: 2006-03-15, ended: 2006-06-01, duration_days: 78, versions: 1}
+        - {claim_id: 1, episode_no: 3, status: open, started: 2006-06-01, ended: 2006-07-20, duration_days: 49, versions: 1}
+        - {claim_id: 1, episode_no: 4, status: closed, started: 2006-07-20, ended: null, duration_days: null, versions: 1}
+        - {claim_id: 2, episode_no: 1, status: open, started: 2006-05-01, ended: null, duration_days: null, versions: 2}
+
+  - name: benford_counts_digits_and_chi_square_by_hand
+    description: >
+      Eight amounts. 1,204 occurs three times, so with the recurring threshold at 3 it
+      is set apart. All amounts: first digits 1 (x5: 1,204 x3, 15.50, 1,000), 2 (230),
+      4 (47) and 9 (9.99), n = 8. Without the recurring amount: 1 (x2), 2, 4 and 9, n =
+      5. Every other digit counts 0, not missing. Pearson's chi-square, sum over d of
+      (observed - n log10(1 + 1/d))^2 / (n log10(1 + 1/d)), is 7.112534056 and
+      5.227956490 (worked in Python to nine places).
+    model: mart_ledger__benford
+    overrides:
+      vars:
+        ledger_recurring_amount_count: 3
+    given:
+      - input: ref('fct_ledger__claims')
+        rows:
+          - {claim_id: 1, claim_amount: 1204}
+          - {claim_id: 2, claim_amount: 1204}
+          - {claim_id: 3, claim_amount: 1204}
+          - {claim_id: 4, claim_amount: 15.5}
+          - {claim_id: 5, claim_amount: 230}
+          - {claim_id: 6, claim_amount: 9.99}
+          - {claim_id: 7, claim_amount: 1000}
+          - {claim_id: 8, claim_amount: 47}
+    expect:
+      rows:
+        - {sample: all amounts, digit: 1, observed: 5, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 2, observed: 1, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 3, observed: 0, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 4, observed: 1, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 5, observed: 0, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 6, observed: 0, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 7, observed: 0, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 8, observed: 0, n: 8, chi2: 7.112534056}
+        - {sample: all amounts, digit: 9, observed: 1, n: 8, chi2: 7.112534056}
+        - {sample: without recurring amounts, digit: 1, observed: 2, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 2, observed: 1, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 3, observed: 0, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 4, observed: 1, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 5, observed: 0, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 6, observed: 0, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 7, observed: 0, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 8, observed: 0, n: 5, chi2: 5.22795649}
+        - {sample: without recurring amounts, digit: 9, observed: 1, n: 5, chi2: 5.22795649}
+
+  - name: robust_z_uses_the_median_and_mad_of_adjusters
+    description: >
+      Adjuster 1 pays 100, 200 and 300 (median 200), adjuster 2 pays 400, adjuster 3
+      pays 250 and 350.01 (median 300.005, half a cent: a median kept in the amounts'
+      two-decimal type would lose it). The medians' median is 300.005 and their
+      absolute deviations are 100.005, 99.995 and 0, so the MAD is 99.995 and the robust
+      z-scores are 0.6745 x (200 - 300.005) / 99.995 = -0.674567453373, +0.6745 and 0.
+      Reserve movements are not payments and must be ignored.
+    model: mart_ledger__adjuster_screen
+    given:
+      - input: ref('fct_ledger__transactions')
+        rows:
+          - {transaction_id: 1, adjuster_id: 1, transaction_type: payment, amount: 100}
+          - {transaction_id: 2, adjuster_id: 1, transaction_type: payment, amount: 200}
+          - {transaction_id: 3, adjuster_id: 1, transaction_type: payment, amount: 300}
+          - {transaction_id: 4, adjuster_id: 2, transaction_type: payment, amount: 400}
+          - {transaction_id: 5, adjuster_id: 3, transaction_type: payment, amount: 250}
+          - {transaction_id: 6, adjuster_id: 3, transaction_type: payment, amount: 350.01}
+          - {transaction_id: 7, adjuster_id: 1, transaction_type: reserve, amount: 99999}
+      - input: ref('dim_ledger__adjusters')
+        rows:
+          - {adjuster_id: 1, adjuster_name: Adjuster 01}
+          - {adjuster_id: 2, adjuster_name: Adjuster 02}
+          - {adjuster_id: 3, adjuster_name: Adjuster 03}
+    expect:
+      rows:
+        - {adjuster_id: 1, payments: 3, median_payment: 200, robust_z: -0.674567453373}
+        - {adjuster_id: 2, payments: 1, median_payment: 400, robust_z: 0.6745}
+        - {adjuster_id: 3, payments: 2, median_payment: 300.005, robust_z: 0.0}
