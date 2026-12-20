@@ -50,10 +50,10 @@ severity as (
         {{ factor_name }}                                             as factor,
         coalesce({{ factors | join(', ') }}, 'All policies')            as level,
         count(*)                                                        as claim_amounts,
-        avg(amount_exact)                                         as mean_severity,
+        avg(amount_exact)                                               as mean_severity,
         median(claim_amount)                                            as median_severity,
         (coalesce(sum(amount_exact) filter (where claim_amount >= {{ var('pricing_large_claim') }}), 0)
-            / nullif(sum(amount_exact), 0))::double              as large_claim_share
+            / nullif(sum(amount_exact), 0))::double                    as large_claim_share
     from claims
     group by {{ grouping_sets }}
 ),
