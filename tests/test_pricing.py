@@ -16,6 +16,7 @@ separate case: no pricing model reads the CAS data, and no reserving model reads
 pricing.
 """
 import csv
+import decimal
 import hashlib
 import json
 import pathlib
@@ -130,6 +131,18 @@ def test_ingest_counts(policies, warehouse):
     )
     assert row == expected
     assert expected[:2] == (678_013, 26_639)  # the dataset documentation's counts
+
+
+def test_claim_amount_total_is_exact(warehouse):
+    """The amounts are whole cents, so their total is exact, whatever order the threads
+    add them in. A plain sum of doubles moved the sixth decimal between builds."""
+    sev = pd.read_csv(RAW_DIR / "freMTPL2sev.arff", comment="@", header=None,
+                      names=["IDpol", "ClaimAmount"], dtype={"ClaimAmount": str})
+    cents = [decimal.Decimal(a.strip()) * 100 for a in sev["ClaimAmount"]]
+    assert all(c == c.to_integral_value() for c in cents)
+    total = sum(cents) / 100
+    sql = warehouse.sql("select claim_amount_total from mart_pricing__ingest_checks").fetchall()[0][0]
+    assert sql == float(total)
 
 
 def test_relativities_match_statsmodels_within_half_a_percent(glm, sql_relativities):

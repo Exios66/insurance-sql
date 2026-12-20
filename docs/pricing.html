@@ -495,7 +495,9 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <span class="tok-c">-- One GROUPING SETS query gives each factor&#x27;s levels plus the all-policy total; the</span>
 <span class="tok-c">-- grouping() bits name which factor a row belongs to. Frequency is claims per year</span>
 <span class="tok-c">-- of exposure over every policy; severity is over the claim amounts that match a</span>
-<span class="tok-c">-- policy. Ratios are safe: a zero denominator gives NULL, not an error.</span>
+<span class="tok-c">-- policy. Ratios are safe: a zero denominator gives NULL, not an error. Amounts are</span>
+<span class="tok-c">-- whole cents and summed as decimals, and exposures in policy order, so that no total</span>
+<span class="tok-c">-- depends on the order the threads add it up in.</span>
 
 <span class="tok-j">{% set factors = [&#x27;area&#x27;, &#x27;vehicle_power&#x27;, &#x27;vehicle_age&#x27;, &#x27;driver_age&#x27;,
                   &#x27;bonus_malus&#x27;, &#x27;vehicle_brand&#x27;, &#x27;fuel&#x27;, &#x27;region&#x27;] %}</span>
@@ -518,7 +520,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 ),
 
 claims <span class="tok-k">as</span> (
-    <span class="tok-k">select</span> c.claim_amount, p.*
+    <span class="tok-k">select</span> c.claim_amount, c.claim_amount::decimal(<span class="tok-n">18</span>, <span class="tok-n">2</span>) <span class="tok-k">as</span> amount_exact, p.*
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;stg_fremtpl__claim_amounts&#x27;) }}</span> <span class="tok-k">as</span> c
     <span class="tok-k">join</span> policies <span class="tok-k">as</span> p using (policy_id)
 ),
@@ -528,10 +530,10 @@ frequency <span class="tok-k">as</span> (
         <span class="tok-j">{{ factor_name }}</span>                                             <span class="tok-k">as</span> factor,
         coalesce(<span class="tok-j">{{ factors | join(&#x27;, &#x27;) }}</span>, <span class="tok-s">&#x27;All policies&#x27;</span>)            <span class="tok-k">as</span> level,
         count(*)                                                        <span class="tok-k">as</span> policies,
-        sum(exposure)                                                   <span class="tok-k">as</span> exposure,
+        sum(exposure <span class="tok-k">order</span> <span class="tok-k">by</span> policy_id)                                <span class="tok-k">as</span> exposure,
         sum(claim_count)                                                <span class="tok-k">as</span> claims,
         count(*) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_count &gt; <span class="tok-n">0</span>)                         <span class="tok-k">as</span> policies_with_claims,
-        sum(claim_count) / nullif(sum(exposure), <span class="tok-n">0</span>)                     <span class="tok-k">as</span> frequency
+        sum(claim_count) / nullif(sum(exposure <span class="tok-k">order</span> <span class="tok-k">by</span> policy_id), <span class="tok-n">0</span>)  <span class="tok-k">as</span> frequency
     <span class="tok-k">from</span> policies
     <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
 ),
@@ -541,10 +543,10 @@ severity <span class="tok-k">as</span> (
         <span class="tok-j">{{ factor_name }}</span>                                             <span class="tok-k">as</span> factor,
         coalesce(<span class="tok-j">{{ factors | join(&#x27;, &#x27;) }}</span>, <span class="tok-s">&#x27;All policies&#x27;</span>)            <span class="tok-k">as</span> level,
         count(*)                                                        <span class="tok-k">as</span> claim_amounts,
-        avg(claim_amount)                                               <span class="tok-k">as</span> mean_severity,
+        avg(amount_exact)                                         <span class="tok-k">as</span> mean_severity,
         median(claim_amount)                                            <span class="tok-k">as</span> median_severity,
-        coalesce(sum(claim_amount) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_amount &gt;= <span class="tok-j">{{ var(&#x27;pricing_large_claim&#x27;) }}</span>), <span class="tok-n">0</span>)
-            / nullif(sum(claim_amount), <span class="tok-n">0</span>)                              <span class="tok-k">as</span> large_claim_share
+        (coalesce(sum(amount_exact) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_amount &gt;= <span class="tok-j">{{ var(&#x27;pricing_large_claim&#x27;) }}</span>), <span class="tok-n">0</span>)
+            / nullif(sum(amount_exact), <span class="tok-n">0</span>))::<span class="tok-k">double</span>              <span class="tok-k">as</span> large_claim_share
     <span class="tok-k">from</span> claims
     <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
 ),

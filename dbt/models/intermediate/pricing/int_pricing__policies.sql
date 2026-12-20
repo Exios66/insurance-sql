@@ -23,7 +23,7 @@ factors as (
 ),
 
 amounts as (
-    select policy_id, count(*) as n_claim_amounts, sum(claim_amount) as claim_amount_total
+    select policy_id, count(*) as n_claim_amounts, sum(claim_amount::decimal(18, 2))::double as claim_amount_total
     from {{ ref('stg_fremtpl__claim_amounts') }}
     group by policy_id
 )

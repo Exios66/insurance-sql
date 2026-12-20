@@ -454,11 +454,11 @@ def pricing(con) -> dict:
         # severity uses only the amounts that match a policy, as the models do
         "claim_amounts": rows(con, MATCHED_AMOUNTS + """
             select count(*) as amounts,
-                   avg(claim_amount) as mean,
+                   avg(claim_amount::decimal(18, 2)) as mean,
                    median(claim_amount) as median,
                    count(*) filter (where claim_amount >= 100000) as large_claims,
-                   sum(claim_amount) filter (where claim_amount >= 100000) / sum(claim_amount)
-                       as large_claim_share,
+                   (sum(claim_amount::decimal(18, 2)) filter (where claim_amount >= 100000)
+                       / sum(claim_amount::decimal(18, 2)))::double as large_claim_share,
                    count(*) filter (where claim_amount in (select claim_amount from (
                        select claim_amount, count(*) as n from matched
                        group by claim_amount order by n desc, claim_amount limit 3)))

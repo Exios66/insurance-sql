@@ -2,7 +2,9 @@
 -- One GROUPING SETS query gives each factor's levels plus the all-policy total; the
 -- grouping() bits name which factor a row belongs to. Frequency is claims per year
 -- of exposure over every policy; severity is over the claim amounts that match a
--- policy. Ratios are safe: a zero denominator gives NULL, not an error.
+-- policy. Ratios are safe: a zero denominator gives NULL, not an error. Amounts are
+-- whole cents and summed as decimals, and exposures in policy order, so that no total
+-- depends on the order the threads add it up in.
 
 {% set factors = ['area', 'vehicle_power', 'vehicle_age', 'driver_age',
                   'bonus_malus', 'vehicle_brand', 'fuel', 'region'] %}
@@ -25,7 +27,7 @@ with policies as (
 ),
 
 claims as (
-    select c.claim_amount, p.*
+    select c.claim_amount, c.claim_amount::decimal(18, 2) as amount_exact, p.*
     from {{ ref('stg_fremtpl__claim_amounts') }} as c
     join policies as p using (policy_id)
 ),
@@ -35,10 +37,10 @@ frequency as (
         {{ factor_name }}                                             as factor,
         coalesce({{ factors | join(', ') }}, 'All policies')            as level,
         count(*)                                                        as policies,
-        sum(exposure)                                                   as exposure,
+        sum(exposure order by policy_id)                                as exposure,
         sum(claim_count)                                                as claims,
         count(*) filter (where claim_count > 0)                         as policies_with_claims,
-        sum(claim_count) / nullif(sum(exposure), 0)                     as frequency
+        sum(claim_count) / nullif(sum(exposure order by policy_id), 0)  as frequency
     from policies
     group by {{ grouping_sets }}
 ),
@@ -48,10 +50,10 @@ severity as (
         {{ factor_name }}                                             as factor,
         coalesce({{ factors | join(', ') }}, 'All policies')            as level,
         count(*)                                                        as claim_amounts,
-        avg(claim_amount)                                               as mean_severity,
+        avg(amount_exact)                                         as mean_severity,
         median(claim_amount)                                            as median_severity,
-        coalesce(sum(claim_amount) filter (where claim_amount >= {{ var('pricing_large_claim') }}), 0)
-            / nullif(sum(claim_amount), 0)                              as large_claim_share
+        (coalesce(sum(amount_exact) filter (where claim_amount >= {{ var('pricing_large_claim') }}), 0)
+            / nullif(sum(amount_exact), 0))::double              as large_claim_share
     from claims
     group by {{ grouping_sets }}
 ),

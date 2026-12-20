@@ -2629,7 +2629,7 @@
       "exposure_reported": 358499.445463,
       "claims_reported": 36102,
       "claim_amounts": 26639,
-      "claim_amount_total": 60697930.679998,
+      "claim_amount_total": 60697930.68,
       "policies_exposure_capped": 1224,
       "policies_claim_count_capped": 9,
       "max_claim_count_reported": 16,
