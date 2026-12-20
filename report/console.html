@@ -47,7 +47,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
     <nav aria-label="Casebook queries">[[chapter_list]]</nav>
   </details>
   <div class="bench">
-    <h2 class="query-title" id="query-title">[[first_title]]</h2>
+    <h2 class="query-title" id="query-title" tabindex="-1">[[first_title]]</h2>
     <p class="query-meta" id="query-meta">[[first_meta]]</p>
     <p class="query-note" id="query-note" hidden></p>
     <label class="sr-only" for="sql">SQL to run</label>

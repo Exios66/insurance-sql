@@ -70,11 +70,14 @@ function same(a, b) {
   let failures = missing.length ? [`the page lacks ${missing.join(", ")}`] : [];
   for (const stem of stems) {
     await page.click(`.ch-list a[data-stem="${stem}"]`, { force: true });
+    const focused = await page.evaluate(() => document.activeElement && document.activeElement.id);
+    if (focused !== "query-title") failures.push(`${stem}: focus went to ${focused || "nothing"}, not the query title`);
     await page.click("#run");
     await page.waitForFunction((s) => (window.casebookConsole && window.casebookConsole.stem === s
       && !document.getElementById("run").disabled) || !document.getElementById("run-error").hidden,
       stem, { timeout: 180000 });
-    const got = await page.evaluate(() => ({ ...window.casebookConsole,
+    // every row, not only the ones the page shows
+    const got = await page.evaluate(() => ({ ...window.casebookConsole, rows: window.casebookConsole.allRows(),
       error: document.getElementById("run-error").textContent, status: document.getElementById("status").textContent }));
     const want = expected[stem];
     const problems = [];
@@ -82,16 +85,27 @@ function same(a, b) {
     else if (!want) problems.push("no expected result");
     else {
       if (JSON.stringify(got.columns) !== JSON.stringify(want.columns)) problems.push("columns differ");
-      if (got.numRows !== want.rows.length) problems.push(`${got.numRows} rows, expected ${want.rows.length}`);
-      got.rows.forEach((row, i) => row.forEach((v, j) => {
-        if (problems.length < 5 && !same(v, want.rows[i][j])) {
-          problems.push(`row ${i + 1} ${want.columns[j]}: ${v} in the browser, ${want.rows[i][j]} outside`);
-        }
-      }));
+      if (got.numRows !== want.rows.length || got.rows.length !== want.rows.length) {
+        problems.push(`${got.numRows} rows, expected ${want.rows.length}`);
+      } else {
+        got.rows.forEach((row, i) => row.forEach((v, j) => {
+          if (problems.length < 5 && !same(v, want.rows[i][j])) {
+            problems.push(`row ${i + 1} ${want.columns[j]}: ${v} in the browser, ${want.rows[i][j]} outside`);
+          }
+        }));
+      }
     }
     console.log(`${problems.length ? "FAIL" : "ok  "} ${stem}: ${problems.length ? problems.join("; ") : got.status}`);
     if (problems.length) failures.push(stem);
   }
+  // a section anchor scrolls the page and leaves the open query and its result alone
+  const last = stems[stems.length - 1];
+  await page.evaluate(() => { location.hash = "tables"; });
+  await page.waitForFunction(() => location.hash === "#tables");
+  await page.waitForTimeout(100);
+  const after = await page.evaluate(() => ({ stem: document.getElementById("sql").dataset.stem,
+    shown: !document.getElementById("result").hidden }));
+  if (after.stem !== last || !after.shown) failures.push(`#tables replaced the open query with ${after.stem}`);
   if (errors.length) failures.push(...errors.map((e) => `page error: ${e}`));
   await browser.close();
   server.close();

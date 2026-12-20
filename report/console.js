@@ -52,10 +52,15 @@
   links.forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     select(a.dataset.stem);
-    if (!wide.matches) { chapters.open = false; $("query-title").scrollIntoView({ block: "start" }); }
-    editor.focus({ preventScroll: true });
+    const title = $("query-title");
+    if (!wide.matches) { chapters.open = false; title.scrollIntoView({ block: "start" }); }
+    title.focus({ preventScroll: true });   // the new title and its tables are read first, then the SQL
   }));
-  window.addEventListener("hashchange", () => select(location.hash.slice(1), true));
+  // section anchors (#tables, #main, …) only scroll; a query stem in the hash opens that query
+  window.addEventListener("hashchange", () => {
+    const h = location.hash.slice(1);
+    if (byStem.has(h)) select(h, true);
+  });
   function layout() { chapters.open = wide.matches; }
   wide.addEventListener("change", () => { layout(); fit(); });
 
@@ -204,7 +209,8 @@
       : `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
     result.hidden = false;
     // what the last run returned, for scripts/check_console.cjs
-    window.casebookConsole = { stem, columns: fields.map((f) => f.name), rows, numRows: n };
+    window.casebookConsole = { stem, columns: fields.map((f) => f.name), rows, numRows: n,
+      allRows: () => table.toArray().map((r) => fields.map((f, i) => plain(r[f.name], kinds[i]))) };
   }
 
   layout();

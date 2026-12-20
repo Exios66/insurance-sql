@@ -456,6 +456,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 .ch-n { color: var(--green); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
 .bench { min-width: 0; }
 h2.query-title { margin: 0 0 6px; padding: 0; border: 0; font-size: clamp(24px, 2.8vw, 30px); scroll-margin-top: 72px; }
+h2.query-title:focus:not(:focus-visible) { outline: none; }
 .query-meta { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
 .query-note { margin: 0 0 6px; font-size: 14.5px; color: var(--up-text); }
 .query-note[hidden] { display: none; }
@@ -529,7 +530,7 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
     <nav aria-label="Casebook queries"><div class="ch-group"><p class="ch-case">Reserving backtest<span>Real Schedule P filings</span></p><ul class="ch-list"><li><a href="#01_which_data_can_we_trust" data-stem="01_which_data_can_we_trust"><span class="ch-n">1</span><span class="ch-q">Which data can we trust?</span></a></li><li><a href="#07_chain_ladder_and_mack" data-stem="07_chain_ladder_and_mack"><span class="ch-n">7</span><span class="ch-q">What do we still owe on past accidents?</span></a></li><li><a href="#08_did_the_intervals_hold" data-stem="08_did_the_intervals_hold"><span class="ch-n">8</span><span class="ch-q">Did the reserve intervals mean what they said?</span></a></li><li><a href="#09_bornhuetter_ferguson_and_cape_cod" data-stem="09_bornhuetter_ferguson_and_cape_cod"><span class="ch-n">9</span><span class="ch-q">Does a premium-anchored method give a different reserve?</span></a></li></ul></div><div class="ch-group"><p class="ch-case">Motor pricing<span>Real French motor policies</span></p><ul class="ch-list"><li><a href="#03_frequency_and_severity_by_factor" data-stem="03_frequency_and_severity_by_factor"><span class="ch-n">3</span><span class="ch-q">What are claim frequency and severity by rating factor, with subtotals?</span></a></li><li><a href="#04_credibility_for_small_regions" data-stem="04_credibility_for_small_regions"><span class="ch-n">4</span><span class="ch-q">How much should a small region trust its own experience?</span></a></li><li><a href="#05_gini_of_a_rating_plan" data-stem="05_gini_of_a_rating_plan"><span class="ch-n">5</span><span class="ch-q">How well does a rating plan rank risk?</span></a></li><li><a href="#06_minimum_bias_relativities" data-stem="06_minimum_bias_relativities"><span class="ch-n">6</span><span class="ch-q">Multiplicative relativities without a GLM library.</span></a></li></ul></div><div class="ch-group"><p class="ch-case">SQL patterns<span><em class="synth">Synthetic</em> claims ledger</span></p><ul class="ch-list"><li><a href="#02_exposure_by_calendar_year" data-stem="02_exposure_by_calendar_year"><span class="ch-n">2</span><span class="ch-q">How much exposure did the policies earn in each calendar year?</span></a></li><li><a href="#10_as_of_joins" data-stem="10_as_of_joins"><span class="ch-n">10</span><span class="ch-q">What did we believe about each claim on a given date?</span></a></li><li><a href="#11_gaps_and_islands" data-stem="11_gaps_and_islands"><span class="ch-n">11</span><span class="ch-q">When do claims reopen, and for how long?</span></a></li><li><a href="#12_benford_first_digits" data-stem="12_benford_first_digits"><span class="ch-n">12</span><span class="ch-q">Do the claim amounts&#x27; first digits follow Benford&#x27;s law?</span></a></li><li><a href="#12_robust_z_by_adjuster" data-stem="12_robust_z_by_adjuster"><span class="ch-n">12</span><span class="ch-q">Does any adjuster&#x27;s typical payment stand out from the others?</span></a></li></ul></div></nav>
   </details>
   <div class="bench">
-    <h2 class="query-title" id="query-title">Chapter 1. Which data can we trust?</h2>
+    <h2 class="query-title" id="query-title" tabindex="-1">Chapter 1. Which data can we trust?</h2>
     <p class="query-meta" id="query-meta">Reads <code>cas_cells</code>. The chapter is told in <a href="index.html#data">the reserving case</a>; the file is <a href="https://github.com/Exios66/insurance-sql/blob/main/casebook/01_which_data_can_we_trust.sql"><code>casebook/01_which_data_can_we_trust.sql</code></a>.</p>
     <p class="query-note" id="query-note" hidden></p>
     <label class="sr-only" for="sql">SQL to run</label>
@@ -1484,10 +1485,15 @@ create view cas_cells as select * from 'cas_cells.parquet';
   links.forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault();
     select(a.dataset.stem);
-    if (!wide.matches) { chapters.open = false; $("query-title").scrollIntoView({ block: "start" }); }
-    editor.focus({ preventScroll: true });
+    const title = $("query-title");
+    if (!wide.matches) { chapters.open = false; title.scrollIntoView({ block: "start" }); }
+    title.focus({ preventScroll: true });   // the new title and its tables are read first, then the SQL
   }));
-  window.addEventListener("hashchange", () => select(location.hash.slice(1), true));
+  // section anchors (#tables, #main, …) only scroll; a query stem in the hash opens that query
+  window.addEventListener("hashchange", () => {
+    const h = location.hash.slice(1);
+    if (byStem.has(h)) select(h, true);
+  });
   function layout() { chapters.open = wide.matches; }
   wide.addEventListener("change", () => { layout(); fit(); });
 
@@ -1636,7 +1642,8 @@ create view cas_cells as select * from 'cas_cells.parquet';
       : `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"}`;
     result.hidden = false;
     // what the last run returned, for scripts/check_console.cjs
-    window.casebookConsole = { stem, columns: fields.map((f) => f.name), rows, numRows: n };
+    window.casebookConsole = { stem, columns: fields.map((f) => f.name), rows, numRows: n,
+      allRows: () => table.toArray().map((r) => fields.map((f, i) => plain(r[f.name], kinds[i]))) };
   }
 
   layout();
