@@ -1354,7 +1354,7 @@ gammas <span class="tok-k">as</span> (
 <tr><td>Carried by the insurer</td><td class="num">+21.8%</td><td class="num">83%</td><td class="num">+2.3%</td></tr>
 </tbody></table></div>
 <p class="chart-note">Median error is (estimate − outcome) / estimate, so a positive number means the estimate ran over. 3 books carried a reserve of zero or less and are left out of that median. The outcome is paid at the tenth year less paid to date for every row.</p>
-<details class="sql"><summary>The dbt model: point estimates by line, with UNPIVOT and GROUPING SETS</summary>
+<details class="sql"><summary>The dbt model: point estimates by line, with GROUPING SETS</summary>
 <p class="sql-note">Each method's estimate becomes a row, and one GROUP BY gives every line and the total.</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/reserving/mart_benchmark__point_estimates.sql"><code>mart_benchmark__point_estimates.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Each method&#x27;s point estimate on the scored books, against the paid outcome (paid at</span>

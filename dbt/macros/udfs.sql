@@ -64,9 +64,9 @@ create or replace macro rng_uniform(h, k) as
 create schema if not exists {{ target.schema }};
 set search_path = {{ target.schema }};
 
--- exp(-x * x) is capped below at exp(-708): Postgres raises an error where exp would
--- fall below the smallest normal double, and past that point 1 - (...) rounds to
--- exactly 1 on both engines, so the result is the same double.
+-- exp(-x * x) is capped below at exp(-708): Postgres raises an error where exp, or its
+-- product with the polynomial, rounds to 0 (below about exp(-745)), and past exp(-708)
+-- 1 - (...) rounds to exactly 1 on both engines, so the result is the same double.
 create or replace function erf_approx(x double precision) returns double precision
 language sql immutable parallel safe as $$
     select sign(x) * (1 - (

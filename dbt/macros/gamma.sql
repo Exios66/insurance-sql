@@ -57,10 +57,13 @@
         case
             when s.shape = 0 then 0.0
             when s.shape >= 1 then a.gamma_boosted
-            -- U^(1/shape) for a shape near 0 can fall below the smallest normal double.
-            -- It is written as 0 there: Postgres raises an error where exp() would
-            -- return a subnormal, and DuckDB already returned 0 or a subnormal.
-            when {{ ln_u0 }} / s.shape < -708 then 0.0
+            -- U^(1/shape) for a shape near 0 can be too small for a double. Postgres
+            -- raises an error where exp() or a product rounds to exactly 0 (below about
+            -- exp(-745)), while DuckDB returns 0. Where the factor or the product falls
+            -- below exp(-744), a few multiples of the smallest subnormal, it is written as 0.
+            when a.gamma_boosted > 0
+             and ({{ ln_u0 }} / s.shape < -744
+                  or ln(a.gamma_boosted) + {{ ln_u0 }} / s.shape < -744) then 0.0
             else a.gamma_boosted * exp({{ ln_u0 }} / s.shape)
         end as gamma_unit
     from {{ shapes }} as s
