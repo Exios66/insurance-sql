@@ -80,3 +80,20 @@ def test_an_answer_left_uncompared_is_refused_unless_the_query_was_stopped():
     c["plan"]["same_as_main_build"] = False  # stopped, and the tuned answer is wrong too
     with pytest.raises(AssertionError, match="main Postgres build"):
         build_report.render_performance(perf)
+
+
+def test_a_hash_call_is_counted_once_however_deep_its_node():
+    import performance_study
+    plan = {"Node Type": "Hash Join", "Output": ["a"], "Plans": [
+        {"Node Type": "Subquery Scan", "Output": ["b"], "Plans": [
+            {"Node Type": "Seq Scan", "Output": ["md5(concat_ws('|', x))"]}]}]}
+    assert performance_study.hash_calls(list(performance_study.walk_pg(plan))) == 1
+
+
+def test_a_slower_duckdb_build_is_called_slower():
+    perf = copy.deepcopy(PERF)
+    c = next(c for c in perf["cases"] if (c["id"], c["engine"]) == ("repeated_hash", "DuckDB"))
+    c["after"]["seconds"] = 2 * c["before"]["seconds"]
+    sentences = build_report.performance_sentences(perf, {(c["id"], c["engine"]): c for c in perf["cases"]})
+    assert "made it slower there" in sentences["duck_hash_sentence"]
+    assert "slower" in sentences["duck_note"] and "about the same" not in sentences["duck_hash_sentence"]

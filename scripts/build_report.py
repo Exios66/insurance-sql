@@ -1250,9 +1250,11 @@ def performance_sentences(perf: dict, cases: dict) -> dict:
     hp = cases["repeated_hash", "Postgres"]
     pg_gain, duck_gain = hp["before"]["seconds"] / hp["after"]["seconds"], hb / ha
     check(duck_gain < pg_gain, "the keyword gained DuckDB less than Postgres")
+    duck_way = ("a smaller gain than on Postgres" if duck_gain > 1.1 else
+                "so the keyword made it slower there" if duck_gain < 0.9 else "about the same")
     duck_hash = (f"there the build took {seconds(hb)} seconds without the keyword and {seconds(ha)} with it, "
-                 f"{'a smaller gain than on Postgres' if duck_gain > 1.1 else 'about the same'}. DuckDB's plan does "
-                 "not list the expressions it computes, so the study can time it but not count its hash calls.")
+                 f"{duck_way}. DuckDB's plan does not list the expressions it computes, so the study can time it "
+                 "but not count its hash calls.")
     check(pb > 1.25 * pa, "pre-aggregation made the Postgres query faster")
     if close(db, da):
         pre = (f"On Postgres that took the query from {seconds(pb)} seconds to {seconds(pa)}. On DuckDB it made "
@@ -1265,7 +1267,8 @@ def performance_sentences(perf: dict, cases: dict) -> dict:
         pre = (f"On Postgres that took the query from {seconds(pb)} seconds to {seconds(pa)}. On DuckDB it was slower, "
                f"{seconds(da)} seconds against {seconds(db)}: there the extra aggregation cost more than the join it saved.")
     duck_note = ("its staging model has always been a view, and the keyword that fixed the sampler on Postgres "
-                 + ("changed its time much less." if duck_gain > 1.1 else "made little difference to its time."))
+                 + ("changed its time much less." if duck_gain > 1.1 else
+                    "made it slower there." if duck_gain < 0.9 else "made little difference to its time."))
     return {"duck_hash_sentence": duck_hash, "preagg_sentence": pre, "duck_note": duck_note}
 
 

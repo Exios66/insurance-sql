@@ -14,10 +14,10 @@ results/performance.json, which the report reads (docs/performance.html).
                       sampler's hash CTE inlined, then materialized
 
 Timings depend on the machine, so they live here rather than in results.json and are
-not checked by `make all`; the file says which machine and versions made them. The
-Postgres cases need the server `make postgres` uses, with its build in place, and
-build into a schema of their own (loss_ledger_perf). Without one, `--duckdb-only`
-reruns the DuckDB cases and keeps the Postgres ones already in the file.
+not checked by `make all`; the file says which machine and versions made them, and
+every case is rerun together so that this holds for each. The Postgres cases need the
+server `make postgres` uses, with its build in place, and build into a schema of their
+own (loss_ledger_perf).
 """
 import argparse
 import datetime
@@ -317,14 +317,14 @@ def planner_statistics(conn):
     estimate = pg_plan(conn, before_sql, analyze=False)
     b_root, b_seconds = timed_create(conn, f"{PERF_SCHEMA}.apriori_untuned", before_sql, STATS_TIMEOUT_S)
     b_finished = b_root is not None
-    b_answer = pg_rows(conn, f"select * from {PERF_SCHEMA}.apriori_untuned order by 1, 2") if b_finished else None
+    b_answer = pg_rows(conn, f"select * from {PERF_SCHEMA}.apriori_untuned order by triangle_id, accident_year") if b_finished else None
 
     tuned, _ = dbt(["--select", "+fct_reserve_apriori"], env)
     assert all(s == "success" for s, _, _ in tuned.values()), tuned
     after_sql = compiled("fct_reserve_apriori", "postgres")
     a_root, a_seconds = timed_create(conn, f"{PERF_SCHEMA}.apriori_tuned", after_sql)
-    a_answer = pg_rows(conn, f"select * from {PERF_SCHEMA}.apriori_tuned order by 1, 2")
-    main = pg_rows(conn, "select * from loss_ledger.fct_reserve_apriori order by 1, 2")
+    a_answer = pg_rows(conn, f"select * from {PERF_SCHEMA}.apriori_tuned order by triangle_id, accident_year")
+    main = pg_rows(conn, "select * from loss_ledger.fct_reserve_apriori order by triangle_id, accident_year")
     after_plan = list(walk_pg(a_root))
     main_ok = same_rows(a_answer, main)
 
@@ -352,8 +352,9 @@ def planner_statistics(conn):
 
 
 def hash_calls(nodes):
-    """Calls of the bootstrap's hash in a verbose plan: rng_hash, or md5 where Postgres inlined it."""
-    text = json.dumps(nodes)
+    """Calls of the bootstrap's hash in a verbose plan: rng_hash, or md5 where Postgres inlined
+    it. Each node is counted without its children, which are nodes of their own in the list."""
+    text = json.dumps([{k: v for k, v in n.items() if k != "Plans"} for n in nodes])
     return max(text.count("rng_hash("), text.count("md5("))
 
 
@@ -412,21 +413,12 @@ def repeated_hash_duckdb():
 # ---------- main ----------
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--duckdb-only", action="store_true",
-                        help="rerun the DuckDB cases and keep the Postgres ones already in the file")
-    args = parser.parse_args()
-    cases = [parquet_layout(), pre_aggregation_duckdb(), repeated_hash_duckdb()]
-    postgres_version = None
-    if args.duckdb_only:
-        old = json.loads(OUT.read_text()) if OUT.exists() else {"cases": [], "machine": {}}
-        cases += [c for c in old["cases"] if c["engine"] == "Postgres"]
-        postgres_version = old["machine"].get("postgres")
-    else:
-        main_conn, perf_conn = pg_connect("loss_ledger"), pg_connect(PERF_SCHEMA)
-        postgres_version = pg_rows(main_conn, "show server_version")[0][0]
-        cases += [pre_aggregation_postgres(main_conn), planner_statistics(perf_conn),
-                  repeated_hash_postgres(perf_conn)]
+    # every case runs in one go, so the machine and date recorded are those of every timing
+    argparse.ArgumentParser(description=__doc__.split("\n")[0]).parse_args()
+    main_conn, perf_conn = pg_connect("loss_ledger"), pg_connect(PERF_SCHEMA)
+    postgres_version = pg_rows(main_conn, "show server_version")[0][0]
+    cases = [parquet_layout(), pre_aggregation_duckdb(), repeated_hash_duckdb(),
+             pre_aggregation_postgres(main_conn), planner_statistics(perf_conn), repeated_hash_postgres(perf_conn)]
     out = {
         "made": datetime.date.today().isoformat(),
         "machine": {"cpus": os.cpu_count(), "system": platform.system(), "machine": platform.machine(),
