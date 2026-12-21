@@ -1222,15 +1222,19 @@ years <span class="tok-k">as</span> (
         <span class="tok-k">on</span> a.triangle_id = r.triangle_id <span class="tok-k">and</span> a.latest_lag = r.dev_lag
 ),
 
-apriori_z <span class="tok-k">as</span> (  <span class="tok-c">-- one standard normal per book and draw, shared by every accident year</span>
-    <span class="tok-k">select</span> <span class="tok-k">distinct</span>
-        triangle_id, replicate, draw,
-        sqrt(-<span class="tok-n">2</span> * ln(rng_uniform(h, <span class="tok-n">0</span>))) * cos(<span class="tok-n">2</span> * pi() * rng_uniform(h, <span class="tok-n">1</span>)) <span class="tok-k">as</span> z
-    <span class="tok-k">from</span> (
-        <span class="tok-k">select</span> triangle_id, replicate, draw,
-               rng_hash(<span class="tok-j">{{ var(&#x27;bootstrap_seed&#x27;) }}</span>, <span class="tok-s">&#x27;bf_apriori&#x27;</span>, triangle_id, replicate, draw, <span class="tok-n">0</span>) <span class="tok-k">as</span> h
-        <span class="tok-k">from</span> years
-    )
+<span class="tok-c">-- one standard normal per book and draw, shared by every accident year. The hash is</span>
+<span class="tok-c">-- taken once per draw and materialized: Postgres would otherwise flatten the CTE and</span>
+<span class="tok-c">-- repeat it in both uniforms, for every accident year.</span>
+apriori_h <span class="tok-k">as</span> materialized (
+    <span class="tok-k">select</span> triangle_id, replicate, draw,
+           rng_hash(<span class="tok-j">{{ var(&#x27;bootstrap_seed&#x27;) }}</span>, <span class="tok-s">&#x27;bf_apriori&#x27;</span>, triangle_id, replicate, draw, <span class="tok-n">0</span>) <span class="tok-k">as</span> h
+    <span class="tok-k">from</span> (<span class="tok-k">select</span> <span class="tok-k">distinct</span> triangle_id, replicate, draw <span class="tok-k">from</span> years) <span class="tok-k">as</span> d
+),
+
+apriori_z <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> triangle_id, replicate, draw,
+           sqrt(-<span class="tok-n">2</span> * ln(rng_uniform(h, <span class="tok-n">0</span>))) * cos(<span class="tok-n">2</span> * pi() * rng_uniform(h, <span class="tok-n">1</span>)) <span class="tok-k">as</span> z
+    <span class="tok-k">from</span> apriori_h
 ),
 
 <span class="tok-c">-- Cape Cod&#x27;s loss ratio, re-estimated in each draw from its pseudo-diagonals and factors</span>

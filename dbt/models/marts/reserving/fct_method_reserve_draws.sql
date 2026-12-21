@@ -65,15 +65,19 @@ years as (
         on a.triangle_id = r.triangle_id and a.latest_lag = r.dev_lag
 ),
 
-apriori_z as (  -- one standard normal per book and draw, shared by every accident year
-    select distinct
-        triangle_id, replicate, draw,
-        sqrt(-2 * ln(rng_uniform(h, 0))) * cos(2 * pi() * rng_uniform(h, 1)) as z
-    from (
-        select triangle_id, replicate, draw,
-               rng_hash({{ var('bootstrap_seed') }}, 'bf_apriori', triangle_id, replicate, draw, 0) as h
-        from years
-    )
+-- one standard normal per book and draw, shared by every accident year. The hash is
+-- taken once per draw and materialized: Postgres would otherwise flatten the CTE and
+-- repeat it in both uniforms, for every accident year.
+apriori_h as materialized (
+    select triangle_id, replicate, draw,
+           rng_hash({{ var('bootstrap_seed') }}, 'bf_apriori', triangle_id, replicate, draw, 0) as h
+    from (select distinct triangle_id, replicate, draw from years) as d
+),
+
+apriori_z as (
+    select triangle_id, replicate, draw,
+           sqrt(-2 * ln(rng_uniform(h, 0))) * cos(2 * pi() * rng_uniform(h, 1)) as z
+    from apriori_h
 ),
 
 -- Cape Cod's loss ratio, re-estimated in each draw from its pseudo-diagonals and factors
