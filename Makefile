@@ -6,11 +6,13 @@
 #   make console-check  run every casebook query in Chromium on DuckDB-WASM (needs Node and Playwright)
 #   make postgres  run the staging, quality and reserving models on Postgres 16 and compare
 #                  every table with DuckDB's (needs a server: see README, "Postgres")
+#   make performance  chapter 13: time four fixes before and after on DuckDB and Postgres,
+#                  into results/performance.json (needs make postgres's server and build first)
 
 DBT      := uv run dbt
 DBT_ARGS := --project-dir dbt --profiles-dir dbt
 
-.PHONY: all setup lint data build test results report console-check postgres dbt-docs clean
+.PHONY: all setup lint data build test results report console-check postgres performance dbt-docs clean
 
 # Targets share one DuckDB file, and tests read what build writes: never run them in
 # parallel, even under make -j.
@@ -48,6 +50,9 @@ console-check:
 postgres:
 	uv run python scripts/postgres_build.py
 	LOSS_LEDGER_POSTGRES=1 uv run pytest tests/test_postgres.py
+
+performance:
+	uv run python scripts/performance_study.py
 
 dbt-docs:
 	$(DBT) docs generate $(DBT_ARGS)

@@ -28,9 +28,8 @@
 
     -- materialized: each candidate's hash and normal deviate are computed once. Without
     -- it Postgres flattens these CTEs and repeats the hash in every expression that uses
-    -- z (13 copies in the plan): at 100 draws int_bootstrap__reserve_draws took 86 s
-    -- there instead of 30 s.
-    normals as materialized (
+    -- z; chapter 13 (scripts/performance_study.py) times both ways.
+    normals as {{ 'materialized' if var('materialize_hashes') }} (
         select
             *,
             sqrt(-2 * ln(rng_uniform(h, 0))) * cos(2 * pi() * rng_uniform(h, 1)) as z,

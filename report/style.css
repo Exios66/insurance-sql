@@ -140,7 +140,7 @@ sup { line-height: 0; }
 /* ---------- hero ---------- */
 /* the three cases and the console as tabs of one ledger: the open one is ruled off with the
    double rule that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
+.cases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 16px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -184,6 +184,9 @@ section.hero > p.actions { max-width: none; }
 /* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
 .ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
 .ledger tr.short td { color: var(--up-text); font-weight: 600; }
+/* chapter 13: the gain line, ruled off like the shortfall but in the ledger's green */
+.ledger tbody tr.gain > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.gain td { color: var(--green); font-weight: 600; }
 .statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
 .statement-note b { color: var(--ink); font-weight: 600; }
 @media (max-width: 560px) {
@@ -478,6 +481,15 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
   .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
   .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
 }
+@media (max-width: 700px) {
+  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+}
 @media (max-width: 520px) {
   .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
 }
+
+/* ---------- chapter 13: the timings table ---------- */
+table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.perf-table td { white-space: normal; vertical-align: top; }
+.perf-table td:first-child { min-width: 11em; }
+.perf-table td:last-child { min-width: 13em; }

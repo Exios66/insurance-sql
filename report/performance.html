@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, query performance: why is this query slow, and what fixed it?</title>
+<meta name="description" content="Chapter 13 of the Loss Ledger casebook: four slow queries from the warehouse, on DuckDB and Postgres 16, each timed before and after one fix, with what the query plan showed and a check that both give the same answer.">
+<meta name="author" content="[[author]]">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger, query performance">
+<meta property="og:description" content="Planner statistics, a recomputed hash, pre-aggregation and Parquet layout: four fixes timed before and after on DuckDB and Postgres 16, with the plans that explain them.">
+<meta property="og:url" content="[[pages_url]]performance.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrains-mono-core.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/*__STYLE__*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#timings">The timings</a><a href="#statistics">Statistics</a><a href="#hash">A repeated hash</a><a href="#pre-aggregation">Pre-aggregation</a><a href="#layout">File layout</a><a href="#method">How it's timed</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+[[cases_nav]]
+<h1>Why is this query slow, and what fixed it?</h1>
+<p class="lede">Chapter 13 of the casebook. Four queries from this warehouse that were slow, or could have been: each is timed before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer.</p>
+<p class="byline">By <b>[[author]]</b>. Timed on [[machine]], [[made]].</p>
+<p class="actions">
+  <a class="btn" href="[[repo]]/blob/main/scripts/performance_study.py">Read the study script</a>
+  <a href="#timings">Go to the timings</a>
+  <a href="[[repo]]/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="statement">
+<table class="ledger timings">
+  <caption><b>Two fixes the Postgres run needed</b>, building one model each, in seconds</caption>
+  <thead><tr><td></td><th scope="col">A-priori loss ratios</th><th scope="col">Bootstrap reserve draws</th></tr></thead>
+  <tbody>
+    <tr class="promised"><th scope="row">Before<small>[[stats_before_label]]; [[hash_before_label]]</small></th><td>[[stats_before]]</td><td>[[hash_before]]</td></tr>
+    <tr><th scope="row">After<small>analysed staging tables; the hash computed once</small></th><td>[[stats_after]]</td><td>[[hash_after]]</td></tr>
+    <tr class="gain"><th scope="row">Faster by<small>before divided by after</small></th><td>[[stats_ratio]]</td><td>[[hash_ratio]]</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="statement-note">Both fixes are in the models that <code>make postgres</code> runs; the study turns each off with a dbt variable to time the models as they ran before it. The same SQL text runs on DuckDB, which needed neither: [[duck_note]]</p>
+</section>
+
+<h2 id="timings">Every case, before and after</h2>
+<p>Each row is one query or dbt model, timed as it was and with one change. Quick queries are timed [[repeats]] times after a warm-up run, and the table gives the median. The two models are timed once each, as a rebuild takes seconds to minutes: the a-priori model under <code>EXPLAIN ANALYZE</code>, which also records what each step of the plan did, and the reserve draws by dbt. Every pair gives the same answer: the study compares the two results, row for row, to a relative 10<sup>−9</sup>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Timings before and after each fix">
+<table class="metrics text-cells perf-table">
+  <thead><tr><th scope="col">Case</th><th scope="col">Engine</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Faster by</th><th scope="col">What the plan showed</th></tr></thead>
+  <tbody>[[timings_rows]]</tbody>
+</table>
+</div>
+<p class="chart-note">Seconds of wall time. [[timeout_note]]Timings depend on the machine, so they are kept out of <code>results.json</code> and out of <code>make all</code>'s checks; <code>results/performance.json</code> records the machine and versions with every run.</p>
+
+<h2 id="statistics">A planner that could not see through a cast</h2>
+<p>On DuckDB the CAS staging model is a view: it casts the raw file's text columns to numbers and dates, and the models downstream read through it. Postgres chooses a plan from estimates of how many rows each step returns, and it cannot estimate a filter on a cast of raw text, so it guesses. For the a-priori loss ratios it expected [[stats_est_rows]] accident years of quality books, where there are [[stats_true_rows]].</p>
+<p>On that estimate it put the pooled spread of the a priori, a single median over every book's log deviations, on the inner side of a nested loop whose outer side it expected to return [[stats_outer_est]]. A nested loop runs its inner side once for each outer row. [[stats_outer_act]] came, and the median was computed [[stats_loops]] times, [[stats_ms_per_loop]] ms each: [[stats_repeat_s]] of the [[stats_before]] seconds the query took.</p>
+<p>The fix has two parts, both in <a href="[[repo]]/blob/main/dbt/dbt_project.yml">dbt_project.yml</a>. On Postgres the staging model is a table, so the casts run once and the planner can read the typed columns, and every table is analysed as soon as it is built (<a href="[[repo]]/blob/main/dbt/macros/postgres.sql"><code>macros/postgres.sql</code></a>), so it knows their row counts and value distributions. With them it expected [[stats_est_after]] accident years, [[stats_after_repeat]], and the query took [[stats_after]] seconds.</p>
+[[sql_statistics]]
+
+<h2 id="hash">The same hash, computed again in every expression</h2>
+<p>The bootstrap's gamma sampler draws its random numbers from a hash of the seed, the book, the replicate and the draw (<a href="[[repo]]/blob/main/dbt/macros/gamma.sql"><code>macros/gamma.sql</code></a>). One CTE computes each candidate's hash and its normal deviate; the next ones use the deviate in several expressions. Postgres flattens a CTE into the query that reads it, so with no other instruction it copies the expression into every place that uses it: the plan's expressions called the hash [[hash_calls_before]] times, each copy computed for every candidate. Writing the CTE <code>as materialized</code> makes Postgres compute it once and store the rows: the plan's expressions then call the hash [[hash_calls_after]] times, and building the reserve draws at [[hash_draws]] draws per book took [[hash_after]] seconds instead of [[hash_before]].</p>
+<p>DuckDB accepts the same keyword, and the study times it there too: [[duck_hash_sentence]]</p>
+[[sql_hash]]
+
+<h2 id="pre-aggregation">Aggregate before you join</h2>
+<p>The mean bootstrap development factor by line of business and lag reads [[preagg_table_rows]] draws. Written the obvious way, the query joins every draw to its book's line, then averages: the join produces [[preagg_before_rows]] rows. Averaging each book first, as a sum and a count, and joining those, leaves the join [[preagg_after_rows]] rows to produce, one for each book and lag, and the books' sums and counts give the same average.</p>
+<p>[[preagg_sentence]]</p>
+[[sql_preagg]]
+
+<h2 id="layout">Write the file in the order you read it</h2>
+<p>The console's tables are Parquet files, and Parquet stores each column in row groups, with each group's minimum and maximum. A query that filters on a column can skip every group whose range cannot hold the value, but only if the file is sorted so that the value sits in few groups. The study writes the bootstrap's [[layout_rows]] draw factors twice, [[layout_mb]] MB each: once in draw order, as the bootstrap makes them, and once in book order. Reading one book's [[layout_book_rows]] rows scanned [[layout_before_groups]] of [[layout_groups]] row groups from the first file and [[layout_after_groups]] from the second, and took [[layout_before_ms]] ms instead of [[layout_after_ms]] ms.</p>
+<p>The console's published tables are small enough to read whole, but the same choice decides how much a browser downloads from a larger one: DuckDB-WASM fetches only the row groups a query needs.</p>
+[[sql_layout]]
+
+<h2 id="method">How it's timed</h2>
+<ul>
+  <li><b>Same answer first.</b> Each pair of results is compared row for row, every double to a relative 10<sup>−9</sup>. A fix that changed an answer would not be a fix.</li>
+  <li><b>Medians, after a warm-up.</b> Quick queries run once to warm the caches, then [[repeats]] times; the median is reported and every run is kept in <code>results/performance.json</code>. The a-priori model is timed once each way, as a <code>create table</code> under <code>EXPLAIN ANALYZE</code>; the reserve draws once each way, from dbt's <code>run_results.json</code>.</li>
+  <li><b>Plans, not guesses.</b> Every explanation on this page is read from the engine's own plan: <code>EXPLAIN (ANALYZE, FORMAT JSON)</code> on DuckDB, and <code>EXPLAIN</code>, with <code>ANALYZE</code> where the query finishes, on Postgres. The study records the row groups scanned, the rows each join produced, the join methods and the hash calls.</li>
+  <li><b>A schema of its own.</b> The Postgres cases build into <code>loss_ledger_perf</code>, so the study never touches the build that <code>make postgres</code> compares with DuckDB.</li>
+  <li><b>One machine.</b> [[machine_sentence]] Another machine will give other times; the ratios, and the plans, are what should carry over.</li>
+</ul>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>The study needs the DuckDB warehouse and, for the Postgres cases, the server and build of <code>make postgres</code> (see the README, <a href="[[repo]]#the-same-models-on-postgres">"The same models on Postgres"</a>).</p>
+<pre class="repro"><code>make all            # the DuckDB warehouse
+make postgres       # the Postgres build the study compares with
+make performance    # times every case, writes results/performance.json
+make report         # rebuilds this page from it</code></pre>
+</main>
+<footer>
+  <p class="foot-author"><b>[[author]]</b></p>
+  <p class="foot-links"><a href="[[portfolio_url]]">Portfolio</a><a href="[[portfolio_url]]projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="pricing.html">The pricing case</a><a href="ledger.html">The SQL patterns case</a><a href="console.html">The SQL console</a><a href="[[repo]]">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Engines: DuckDB [[duckdb_version]] and PostgreSQL [[postgres_version]]. Data: the CAS Loss Reserve Database (NAIC Schedule P) and the bootstrap built from it. Every number on this page is generated by <code>scripts/performance_study.py</code>.</p>
+</footer>
+</div>
+<script>/*__DATA__*/</script>
+<script>/*__CHARTS__*/</script>
+</body>
+</html>

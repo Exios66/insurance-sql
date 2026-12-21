@@ -159,7 +159,7 @@ sup { line-height: 0; }
 /* ---------- hero ---------- */
 /* the three cases and the console as tabs of one ledger: the open one is ruled off with the
    double rule that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
+.cases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 16px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -203,6 +203,9 @@ section.hero > p.actions { max-width: none; }
 /* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
 .ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
 .ledger tr.short td { color: var(--up-text); font-weight: 600; }
+/* chapter 13: the gain line, ruled off like the shortfall but in the ledger's green */
+.ledger tbody tr.gain > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.gain td { color: var(--green); font-weight: 600; }
 .statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
 .statement-note b { color: var(--ink); font-weight: 600; }
 @media (max-width: 560px) {
@@ -497,9 +500,18 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
   .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
   .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
 }
+@media (max-width: 700px) {
+  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+}
 @media (max-width: 520px) {
   .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
 }
+
+/* ---------- chapter 13: the timings table ---------- */
+table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.perf-table td { white-space: normal; vertical-align: top; }
+.perf-table td:first-child { min-width: 11em; }
+.perf-table td:last-child { min-width: 13em; }
 </style>
 </head>
 <body>
@@ -516,7 +528,7 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases and the SQL console"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a></nav>
+<nav class="cases" aria-label="The three cases, the SQL console and query performance"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a><a href="performance.html"><b>Query performance</b><span>Chapter 13, timed</span></a></nav>
 <h1>SQL patterns on a synthetic claims ledger</h1>
 <div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real (26,444 French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
 <p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>

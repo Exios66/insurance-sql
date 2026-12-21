@@ -27,6 +27,11 @@ vars:
   # A draw whose refitted factor is undefined (denominator <= 0) is degenerate and is
   # replaced by the next candidate draw; this many candidates are made per kept draw.
   bootstrap_candidate_draws_per_draw: 2
+  # Two performance fixes, on by default. Chapter 13 (scripts/performance_study.py)
+  # turns each off to time the models as they ran before it: Postgres's staging as
+  # tables with statistics, and the gamma sampler's materialized hash CTE.
+  postgres_tuning: true
+  materialize_hashes: true
   # Pricing (M4, French motor). Claim counts above this are data errors and are capped.
   pricing_max_claim_count: 4
   # One policy in this many (by a hash of its id) is held out from every fit.
@@ -72,7 +77,7 @@ models:
       # On Postgres the CAS staging model is a table: through a view's casts over the
       # raw text its planner cannot estimate a filter, and it chose nested loops that
       # ran for minutes. DuckDB plans the view well.
-      +materialized: "{{ 'table' if target.type == 'postgres' else 'view' }}"
+      +materialized: "{{ 'table' if target.type == 'postgres' and var('postgres_tuning', true) else 'view' }}"
       fremtpl:
         +tags: [pricing]
     intermediate:

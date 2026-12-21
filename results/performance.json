@@ -1,0 +1,241 @@
+{
+  "made": "2026-12-21",
+  "machine": {
+    "cpus": 4,
+    "system": "Linux",
+    "machine": "x86_64",
+    "duckdb": "2.0.1",
+    "postgres": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)"
+  },
+  "repeats": 7,
+  "cases": [
+    {
+      "id": "parquet_layout",
+      "engine": "DuckDB",
+      "before": {
+        "label": "written in draw order",
+        "seconds": 0.052156523000121524,
+        "runs": [
+          0.06061305599996558,
+          0.05339565299982496,
+          0.05145314800029155,
+          0.05484885599980771,
+          0.05100419500013231,
+          0.052156523000121524,
+          0.04835138499947789
+        ],
+        "row_groups": 117,
+        "row_groups_scanned": 117,
+        "megabytes": 311
+      },
+      "after": {
+        "label": "written in book order",
+        "seconds": 0.006621077999625413,
+        "runs": [
+          0.009290429000429867,
+          0.0070755149999968125,
+          0.006439470000259462,
+          0.005937176000770705,
+          0.006621077999625413,
+          0.005809870000121009,
+          0.009366667999529454
+        ],
+        "row_groups": 117,
+        "row_groups_scanned": 1,
+        "megabytes": 310
+      },
+      "same_answer": true,
+      "plan": {
+        "table_rows": 14280000,
+        "book": "wkcomp:1066",
+        "book_rows": 40000
+      },
+      "sql": "select replicate, dev_lag, avg(dev_factor) as mean_factor, count(*) as draws from read_parquet('draws.parquet') where triangle_id = 'wkcomp:1066' group by replicate, dev_lag order by replicate, dev_lag"
+    },
+    {
+      "id": "pre_aggregation",
+      "engine": "DuckDB",
+      "before": {
+        "label": "join every draw, then aggregate",
+        "seconds": 0.11726328100030514,
+        "runs": [
+          0.12256063099994208,
+          0.11682134900001984,
+          0.11885172999973292,
+          0.11814896899977612,
+          0.10486859600041498,
+          0.11569258700001228,
+          0.11726328100030514
+        ],
+        "join_rows": 14240000
+      },
+      "after": {
+        "label": "aggregate by book, then join",
+        "seconds": 0.10289850199933426,
+        "runs": [
+          0.10637903299993923,
+          0.10123614500025724,
+          0.0963904360005472,
+          0.09322592399985297,
+          0.11285284799942019,
+          0.11546569400070439,
+          0.10289850199933426
+        ],
+        "join_rows": 3560
+      },
+      "same_answer": true,
+      "plan": {
+        "result_rows": 60
+      },
+      "before_sql": "select b.lob, f.dev_lag, avg(f.dev_factor) as mean_factor\nfrom int_bootstrap__draw_factors as f\ninner join fct_reserve_backtest as b on f.triangle_id = b.triangle_id\ngroup by b.lob, f.dev_lag\norder by b.lob, f.dev_lag",
+      "after_sql": "with per_book as (\n    select triangle_id, dev_lag, sum(dev_factor) as total, count(dev_factor) as n\n    from int_bootstrap__draw_factors\n    group by triangle_id, dev_lag\n)\n\nselect b.lob, p.dev_lag, sum(p.total) / sum(p.n) as mean_factor\nfrom per_book as p\ninner join fct_reserve_backtest as b on p.triangle_id = b.triangle_id\ngroup by b.lob, p.dev_lag\norder by b.lob, p.dev_lag"
+    },
+    {
+      "id": "repeated_hash",
+      "engine": "DuckDB",
+      "before": {
+        "label": "hash CTE inlined",
+        "seconds": 1.2656092643737793,
+        "runs": [
+          1.2656092643737793,
+          1.3446059226989746,
+          1.3434555530548096,
+          1.2610538005828857,
+          1.2221767902374268
+        ]
+      },
+      "after": {
+        "label": "hash CTE materialized",
+        "seconds": 1.386693000793457,
+        "runs": [
+          1.370920181274414,
+          1.3237698078155518,
+          1.386693000793457,
+          1.502253532409668,
+          1.4227120876312256
+        ]
+      },
+      "same_answer": true,
+      "plan": {
+        "draws": 100,
+        "rows": 71400
+      }
+    },
+    {
+      "id": "pre_aggregation",
+      "engine": "Postgres",
+      "before": {
+        "label": "join every draw, then aggregate",
+        "seconds": 1.7442354000004343,
+        "runs": [
+          1.8327973049999855,
+          1.719120266999198,
+          1.7664531660002467,
+          1.707494676999886,
+          1.656114883000555,
+          1.8309448709997014,
+          1.7442354000004343
+        ],
+        "join_rows": 14240000
+      },
+      "after": {
+        "label": "aggregate by book, then join",
+        "seconds": 1.2421589240002504,
+        "runs": [
+          1.3762838020002164,
+          1.284263531999386,
+          1.2302769899997656,
+          1.2421589240002504,
+          1.3944916749996992,
+          1.1501194919992486,
+          1.1631958600000871
+        ],
+        "join_rows": 3560
+      },
+      "same_answer": true,
+      "plan": {
+        "result_rows": 60
+      }
+    },
+    {
+      "id": "planner_statistics",
+      "engine": "Postgres",
+      "before": {
+        "label": "staging views over raw text, no statistics",
+        "seconds": 287.703078,
+        "runs": [
+          287.703078
+        ],
+        "finished": true,
+        "stopped_after": null,
+        "joins": {
+          "Hash Join": 8,
+          "Merge Join": 1,
+          "Nested Loop": 3
+        },
+        "years_estimated": 14,
+        "repeated": {
+          "node": "Aggregate",
+          "loops": 3340,
+          "ms_per_loop": 84.014,
+          "seconds": 280.60676,
+          "outer_estimated": 1,
+          "outer_actual": 3340
+        }
+      },
+      "after": {
+        "label": "staging tables, analysed as built",
+        "seconds": 5.478475,
+        "runs": [
+          5.478475
+        ],
+        "finished": true,
+        "joins": {
+          "Hash Join": 5,
+          "Merge Join": 3,
+          "Nested Loop": 4
+        },
+        "years_estimated": 878,
+        "repeated": {
+          "node": "Aggregate",
+          "loops": 3340,
+          "ms_per_loop": 0.597,
+          "seconds": 1.99398,
+          "outer_estimated": 334,
+          "outer_actual": 334
+        }
+      },
+      "same_answer": true,
+      "plan": {
+        "same_as_main_build": true,
+        "years_actual": 3340,
+        "model_seconds_in_dbt": 4.034
+      }
+    },
+    {
+      "id": "repeated_hash",
+      "engine": "Postgres",
+      "before": {
+        "label": "hash CTE inlined",
+        "seconds": 162.5167374610901,
+        "runs": [
+          162.5167374610901
+        ],
+        "hash_calls_in_plan": 93
+      },
+      "after": {
+        "label": "hash CTE materialized",
+        "seconds": 66.2049925327301,
+        "runs": [
+          66.2049925327301
+        ],
+        "hash_calls_in_plan": 18
+      },
+      "same_answer": true,
+      "plan": {
+        "draws": 100,
+        "rows": 71400
+      }
+    }
+  ]
+}
