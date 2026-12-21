@@ -13,6 +13,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "chainladder>=0.10",
+    "dbt-postgres>=1.9,<2",
     "pandas>=2.2",
     "pytest>=8",
     "statsmodels>=0.14",

@@ -65,8 +65,14 @@ on-run-start:
 
 models:
   loss_ledger:
+    # Postgres plans from table statistics, and a table dbt has just built has none
+    # until autovacuum gets to it. Analyse each one as it is built (macros/postgres.sql).
+    +post-hook: "{{ analyze_on_postgres() }}"
     staging:
-      +materialized: view
+      # On Postgres the CAS staging model is a table: through a view's casts over the
+      # raw text its planner cannot estimate a filter, and it chose nested loops that
+      # ran for minutes. DuckDB plans the view well.
+      +materialized: "{{ 'table' if target.type == 'postgres' else 'view' }}"
       fremtpl:
         +tags: [pricing]
     intermediate:
@@ -88,7 +94,7 @@ seeds:
       +column_types:
         origin_year: integer
         development_year: integer
-        paid_cumulative: double
+        paid_cumulative: double precision
     pricing_factor_levels:
       +tags: [pricing]
       +column_types:

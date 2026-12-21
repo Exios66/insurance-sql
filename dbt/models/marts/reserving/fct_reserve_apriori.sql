@@ -20,8 +20,8 @@ with books as (
 premium as (  -- net earned premium of each accident year, read from its lag-1 cell
     select c.triangle_id, c.accident_year, c.premium_net as premium
     from {{ ref('stg_cas__triangle_cells') }} as c
-    semi join books as b on b.triangle_id = c.triangle_id
-    where c.is_known and c.dev_lag = 1
+    where exists (select 1 from books as b where b.triangle_id = c.triangle_id)
+      and c.is_known and c.dev_lag = 1
 ),
 
 years as (

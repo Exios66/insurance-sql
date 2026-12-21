@@ -24,7 +24,8 @@ select
     n_parameters,
     sum_sq_residuals / (n_residuals - n_parameters)                        as phi,
     -- England & Verrall's bias adjustment, applied to the residuals before resampling
-    sqrt(n_residuals / (n_residuals - n_parameters))                       as residual_scale,
+    -- the cast keeps the division real on Postgres, where integer / integer truncates
+    sqrt(cast(n_residuals as double precision) / (n_residuals - n_parameters)) as residual_scale,
     max_abs_residual,
     has_one_year_per_latest_lag
 from counts

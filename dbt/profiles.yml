@@ -6,3 +6,17 @@ loss_ledger:
       # Relative to the repository root; the Makefile always runs dbt from there.
       path: "{{ env_var('LOSS_LEDGER_DB', 'build/loss_ledger.duckdb') }}"
       threads: 4
+    # Portability check (M6b): `make postgres` runs the staging, quality and reserving
+    # models on Postgres 16 and compares every table with the DuckDB warehouse. The
+    # server is the reader's own (see README); these defaults suit a local one.
+    postgres:
+      type: postgres
+      host: "{{ env_var('LOSS_LEDGER_PG_HOST', 'localhost') }}"
+      port: "{{ env_var('LOSS_LEDGER_PG_PORT', '5432') | as_number }}"
+      user: "{{ env_var('LOSS_LEDGER_PG_USER', 'loss_ledger') }}"
+      password: "{{ env_var('LOSS_LEDGER_PG_PASSWORD', 'loss_ledger') }}"
+      dbname: "{{ env_var('LOSS_LEDGER_PG_DBNAME', 'loss_ledger') }}"
+      schema: loss_ledger
+      # the helper functions (macros/udfs.sql) live in this schema too
+      search_path: loss_ledger
+      threads: 4

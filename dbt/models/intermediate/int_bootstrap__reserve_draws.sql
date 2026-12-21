@@ -25,8 +25,8 @@ with kept as (
 factors as (
     select f.*
     from {{ ref('int_bootstrap__draw_factors') }} as f
-    semi join kept as k
-        on k.triangle_id = f.triangle_id and k.replicate = f.replicate and k.draw = f.draw
+    where exists (select 1 from kept as k
+                  where k.triangle_id = f.triangle_id and k.replicate = f.replicate and k.draw = f.draw)
 ),
 
 -- each pseudo-diagonal carried through the factors of its own and later lags

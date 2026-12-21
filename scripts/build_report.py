@@ -505,7 +505,7 @@ def context(res: dict) -> dict:
             ["marts/reserving/fct_reserve_apriori.sql", "marts/reserving/fct_method_reserve_draws.sql"],
             "09_bornhuetter_ferguson_and_cape_cod"),
         "sql_point": sql_block(
-            "The dbt model: point estimates by line, with UNPIVOT and GROUPING SETS",
+            "The dbt model: point estimates by line, with GROUPING SETS",
             "Each method's estimate becomes a row, and one GROUP BY gives every line and the total.",
             ["marts/reserving/mart_benchmark__point_estimates.sql"]),
         "sql_bootstrap": sql_block(

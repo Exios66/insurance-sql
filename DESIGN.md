@@ -102,8 +102,15 @@ flowchart LR
 
 - **Engine: DuckDB.** Fast on a laptop, reads Parquet and CSV directly, and runs in the browser through DuckDB-WASM, so the published report can let a visitor run the real queries. This echoes Neuron Atlas's live-in-browser approach.
 - **Modelling: dbt (dbt-duckdb).** This is the analytics-engineering standard: `ref()` lineage, schema tests, generated docs, and a lineage graph to show.
-- **Portability: Postgres (planned for M6b, not yet built).** The plan is a `make postgres` target that runs the staging and reserving models on Postgres 16 as well (in Docker). This is real work, not a few shims: the models use DuckDB's `median()`, `create macro`, `arg_max`, `group by all`, `count(*) filter`, and the way `least` skips NULLs, which Mack's sigma rule relies on. Each difference will go behind a dispatched macro in `macros/`, with a write-up of what changed and a test that both engines give the same numbers.
-- **Lint and style: sqlfluff (planned for M6b, not yet built)**, with a committed config and a `make lint` target.
+- **Portability: Postgres (M6b).** `make postgres` runs the staging, quality and reserving models on a Postgres 16 server, through dbt's Postgres adapter, and compares every table they make with the DuckDB warehouse's (`tests/test_postgres.py`). The selector `postgres_portable` (`dbt/selectors.yml`) names them: the core, quality and reserving marts and everything upstream, 36 models, the bootstrap included; pricing and the synthetic ledger are not in it. The models are one SQL text for both engines. What it took:
+  - **Functions Postgres lacks, defined under DuckDB's names.** `postgres__create_udfs` (`macros/udfs.sql`, the dispatch seam DuckDB's macros already used) creates `median`, `quantile_cont`, `product`, `arg_min` and `arg_max` as aggregates, usable as window functions as DuckDB's are; `range(a, b)` as a set-returning function; the normal and lognormal CDFs and the interval score; and the bootstrap's random numbers. DuckDB's `md5_number` reads the digest as a little-endian 128-bit integer, so Postgres reverses the digest's bytes and reads each 42-bit field from a bit string: the uniforms are the same doubles. A test runs one SQL text on both engines at edge inputs (NULLs in a group, a group of NULLs, |z| = 40, text and integer keys) and requires the same answers.
+  - **Syntax only DuckDB has, rewritten for both.** `semi join` became `where exists`; one `unpivot` became a `union all`; `cast(x as double)` became `double precision`, which both engines spell the same; `avg(flag::double)` became `avg(cast(flag as integer))`, as Postgres casts no boolean to a double.
+  - **Sums in another order.** The engines add a sum's terms in their own order, so doubles agree to about 1e-15 rather than bit for bit, and the test allows a relative 1e-9. The bootstrap's reserve draws net two gross sums of increments, and a net amount, or a gross side much smaller than the other, can miss 1e-9 of itself while matching to about 1e-15 of the gross: 20 of 2.7 million draws did, by up to 3e-9. Those columns (positive and negative increments, mean reserve, reserve) are held to 1e-10 of the gross sum instead, 25 times the largest difference seen (4.1e-12); every other double keeps 1e-9.
+  - **Integer division.** DuckDB's `/` always returns a double; Postgres truncates an integer divided by an integer. Two expressions divided counts: the bootstrap's bias adjustment, sqrt(n / (n - p)), which came out as 1 on Postgres, and the ODP model's degenerate share. Both now cast the numerator to `double precision`. The comparison test found them: every bootstrap table differed until they were fixed.
+  - **Underflow.** Postgres 16 raises an error where `exp()` or a product rounds to exactly 0, below about exp(-745); DuckDB returns 0, and both return subnormals above that. The gamma sampler's U^(1/shape), for shapes near 0, is written as 0 where it or the gamma variate it scales falls below exp(-744), a few multiples of the smallest subnormal, and Postgres's `erf_approx` caps its exponent at -708, past which its result is exactly 1 on both engines; neither changes a DuckDB result (`results/` came out byte-identical).
+  - **Planner statistics.** Postgres planned the a-priori model with nested loops that ran for more than ten minutes, because it could not estimate a filter through the staging view's casts over raw text. On Postgres the CAS staging model is a table, and every table is analysed as it is built. Postgres also flattens a CTE into the query that reads it, so a hash computed in one CTE was recomputed in every expression that used it: the gamma sampler's normal deviates and the a-priori draw's hash are `materialized` CTEs, which both engines accept.
+  - **What did not need changing.** `count(*) filter (...)`, `grouping sets`, `any_value` (Postgres 16), `^`, window frames, and `least`/`greatest`, which skip NULLs on both engines, as Mack's sigma rule needs.
+- **Lint and style: sqlfluff (planned for M6c, not yet built)**, with a committed config and a `make lint` target.
 
 ## 5. Data model
 
@@ -174,10 +181,8 @@ Chapter 9 turns the headline into a comparison (M3, built). Bornhuetter–Fergus
 2. **Interactive report on GitHub Pages**: generated static pages, like the Telematics report, with its numbers read from `results.json`. M2 ships the reserving chapters with a quality funnel, a triangle you can switch between books, every book's interval, a PIT histogram and coverage by line. M4 adds the pricing chapters on a page of their own, `docs/pricing.html`, so the separate case stays separate, and M5 the ledger chapters on `docs/ledger.html`, marked synthetic throughout; M6a adds a **DuckDB-WASM SQL console**, `docs/console.html`, preloaded with each chapter's query.
 3. **Portfolio case-study page** `projects/loss-ledger.qmd` in the `resume` repo, following its conventions: project-nav (Case study · Interactive report · Code), At-a-glance stats, a "Terms used on this page" glossary, a synthetic-data caveat for the ledger, a cover SVG and a Mermaid diagram partial.
 4. **Résumé entry** (draft):
-   > **Loss Ledger** — *Insurance data warehouse & reserving backtest · SQL (DuckDB, dbt)*
-   > Built a dbt + DuckDB warehouse over real Schedule P data, with paid chain-ladder and Mack reserving written in pure SQL and verified to the dollar against Mack (1993). Backtested on 332 real insurer books at one valuation date: nominal 95% reserve intervals captured only 76% of realized outcomes (95% CI 71–80%).
-
-   Add Postgres and French motor to this line only once M6b and M4 ship.
+   > **Loss Ledger** — *Insurance data warehouse, reserving backtest & pricing · SQL (DuckDB, Postgres, dbt)*
+   > Built a dbt + DuckDB warehouse over real Schedule P data, with paid chain-ladder and Mack reserving written in pure SQL and verified to the dollar against Mack (1993). Backtested on 332 real insurer books at one valuation date: nominal 95% reserve intervals captured only 76% of realized outcomes (95% CI 71–80%). Priced French motor insurance in SQL as a separate case, and ran the reserving models unchanged on Postgres 16 with the same results.
 
 ### Repository layout
 
@@ -185,11 +190,12 @@ Chapter 9 turns the headline into a comparison (M3, built). Bornhuetter–Fergus
 insurance-sql/
 ├── README.md                  # finding first, then quick start
 ├── DESIGN.md                  # this document
-├── Makefile                   # make data | build | test | report | all
+├── Makefile                   # make data | build | test | report | all | postgres
 ├── data/manifest.csv          # source URLs + SHA-256 pins (raw files git-ignored)
 ├── dbt/
 │   ├── models/{staging,intermediate,marts/{reserving,pricing,claims,quality}}/
-│   ├── macros/                # norm_cdf, lognorm_cdf, dialect shims
+│   ├── macros/                # norm_cdf, lognorm_cdf; on Postgres, DuckDB's functions (udfs.sql)
+│   ├── selectors.yml          # postgres_portable: what `make postgres` builds
 │   └── tests/                 # custom data tests
 ├── casebook/NN_<question>.sql # the 13 showcase queries, each standalone
 ├── tests/                     # pytest golden tests
@@ -209,7 +215,8 @@ Each milestone ends in something shippable, so the project is portfolio-worthy e
 | **M4 Pricing marts** ✅ | freMTPL2 ingest; chapters 3–6; GLM golden test. A separate case on separate data, not mixed into the reserving finding | Relativities match statsmodels within 0.5% |
 | **M5 SQL patterns ledger** ✅ | Small synthetic ledger; SCD2, as-of joins, gaps and islands, screening queries (chapters 2, 10–12). Pattern demonstrations only: no detection scores, kept off the headline page | Each pattern has a dbt unit test on a hand-made fixture |
 | **M6a SQL console** ✅ | Standalone casebook queries for chapters 1–12, their tables as Parquet, a DuckDB-WASM console page | Console runs every casebook query in the browser, with the warehouse's results |
-| **M6b Polish** | Postgres portability run, chapter 13 performance study, sqlfluff clean | Staging and reserving models give the same numbers on Postgres 16 |
+| **M6b Postgres** ✅ | Postgres portability run: the staging, quality and reserving models, bootstrap included, on Postgres 16 from one SQL text | Staging and reserving models give the same numbers on Postgres 16 |
+| **M6c Polish** | Chapter 13 performance study, sqlfluff clean | sqlfluff passes in `make all`; chapter 13's before-and-after timings are in a table |
 
 M1 + M2 alone are a complete, strong portfolio piece. M3 comes next because it tests whether the one real finding holds up under other methods; M4–M6 deepen it. (The adversarial review of M2 reordered these: the method comparison was M5, pricing M3 and the ledger M4.)
 

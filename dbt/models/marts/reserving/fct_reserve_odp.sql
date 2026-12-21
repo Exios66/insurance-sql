@@ -39,7 +39,8 @@ select
     -- degenerate candidates among those used, i.e. draws that had to be replaced;
     -- spare candidates after the last kept draw are never examined
     s.last_candidate - s.n_draws                              as n_degenerate,
-    (s.last_candidate - s.n_draws) / s.last_candidate         as degenerate_share,
+    -- the cast keeps the division real on Postgres, where integer / integer truncates
+    cast(s.last_candidate - s.n_draws as double precision) / s.last_candidate as degenerate_share,
     s.mean_parameter_reserve,
     s.sd_parameter_reserve,
     s.mean_reserve,

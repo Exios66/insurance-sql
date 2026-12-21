@@ -17,30 +17,30 @@ median_premium as (
 )
 
 select 1 as check_order, 'All scored books (headline)' as subset,
-       count(*) as triangles, avg(in_95::double) as coverage_95, avg(in_50::double) as coverage_50
+       count(*) as triangles, avg(cast(in_95 as integer)) as coverage_95, avg(cast(in_50 as integer)) as coverage_50
 from b where is_scored
 
 union all
 select 2, 'Cumulative paid fell at most twice before the valuation date',
-       count(*), avg(in_95::double), avg(in_50::double)
+       count(*), avg(cast(in_95 as integer)), avg(cast(in_50 as integer))
 from b where is_scored and flag_mostly_monotone_paid
 
 union all
 select 3, 'Net earned premium above the median',
-       count(*), avg(in_95::double), avg(in_50::double)
+       count(*), avg(cast(in_95 as integer)), avg(cast(in_50 as integer))
 from b where is_scored and premium_net_total > (select m from median_premium)
 
 union all
 select 4, 'Actual reserve above zero (a lognormal cannot cover zero or less)',
-       count(*), avg(in_95::double), avg(in_50::double)
+       count(*), avg(cast(in_95 as integer)), avg(cast(in_50 as integer))
 from b where is_scored and actual_reserve > 0
 
 union all
 select 5, 'Normal instead of lognormal interval',
-       count(*), avg(in_95_normal::double), avg(in_50_normal::double)
+       count(*), avg(cast(in_95_normal as integer)), avg(cast(in_50_normal as integer))
 from b where is_scored
 
 union all
 select 6, 'Books failing only the premium rule added back',
-       count(*), avg(in_95::double), avg(in_50::double)
+       count(*), avg(cast(in_95 as integer)), avg(cast(in_50 as integer))
 from b
