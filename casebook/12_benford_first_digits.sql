@@ -23,7 +23,7 @@ samples as (
     select 'all amounts' as sample, claim_amount from amounts
     union all
     select 'without recurring amounts', claim_amount from amounts
-    where claim_amount not in (select claim_amount from recurring)
+    where claim_amount not in (select r.claim_amount from recurring as r)
 ),
 
 digits as (
@@ -43,7 +43,7 @@ counted as (
         log10(1 + 1.0 / d.digit)                           as benford_share
     from (select distinct sample from samples) as s
     cross join range(1, 10) as d(digit)
-    left join digits as x on x.sample = s.sample and x.digit = d.digit
+    left join digits as x on s.sample = x.sample and d.digit = x.digit
     group by s.sample, d.digit
 ),
 

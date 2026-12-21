@@ -24,9 +24,9 @@ in_year as (
         p.term_days,
         least(p.end_date, y.year_end) - greatest(p.start_date, y.year_start) as days_in_year
     from years as y
-    join ledger_policies as p
-      on p.start_date < y.year_end
-     and p.end_date > y.year_start
+    inner join ledger_policies as p
+      on y.year_end > p.start_date
+     and y.year_start < p.end_date
 )
 
 select

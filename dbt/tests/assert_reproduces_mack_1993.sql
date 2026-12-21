@@ -12,6 +12,6 @@ union all
 -- and the reference triangle must actually be there
 select *
 from {{ ref('fct_reserve_estimate') }}
-where (select count(*) from {{ ref('fct_reserve_estimate') }}
-       where triangle_id = 'reference:genins') <> 1
+where (select count(*) from {{ ref('fct_reserve_estimate') }} as r
+       where r.triangle_id = 'reference:genins') <> 1
 limit 1

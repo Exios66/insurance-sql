@@ -34,7 +34,7 @@ select
     s.mad,
     round(0.6745 * (p.median_payment - c.centre) / nullif(s.mad, 0), 12) as robust_z
 from per_adjuster as p
-join {{ ref('dim_ledger__adjusters') }} as a using (adjuster_id)
+inner join {{ ref('dim_ledger__adjusters') }} as a using (adjuster_id)
 cross join centre as c
 cross join spread as s
 order by p.adjuster_id

@@ -6,7 +6,7 @@ with square as (
     select
         triangle_id,
         count(*) = {{ var('development_lags') }} * {{ var('development_lags') }}
-            and count(distinct (accident_year, dev_lag)) = count(*)
+            and count(distinct (accident_year, dev_lag)) = count(*)  -- noqa: ST08, LT06
             and count(distinct accident_year) = {{ var('development_lags') }} as rule_complete_square
     from {{ ref('stg_cas__triangle_cells') }}
     group by triangle_id
@@ -15,7 +15,7 @@ with square as (
 r as (
     select q.*, s.rule_complete_square
     from {{ ref('int_quality__triangle_rules') }} as q
-    inner join square as s on s.triangle_id = q.triangle_id
+    inner join square as s on q.triangle_id = s.triangle_id
 )
 
 select 1 as step, 'All books in the database' as rule, count(*) as triangles from r

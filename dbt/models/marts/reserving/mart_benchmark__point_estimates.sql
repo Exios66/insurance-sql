@@ -10,7 +10,7 @@ with scored as (
     select b.triangle_id, b.lob, b.premium_net_total, b.actual_reserve,
            m.cl_reserve, m.bf_reserve, m.cc_reserve, m.carried_reserve
     from {{ ref('fct_reserve_backtest') }} as b
-    inner join {{ ref('fct_reserve_methods') }} as m on m.triangle_id = b.triangle_id
+    inner join {{ ref('fct_reserve_methods') }} as m on b.triangle_id = m.triangle_id
     where b.is_scored
 ),
 
@@ -40,4 +40,4 @@ select
     avg((estimate > actual_reserve)::int)                                      as share_over,
     median((estimate - actual_reserve) / premium_net_total)                    as median_error_pct_of_premium
 from long
-group by grouping sets ((method, lob), (method))
+group by grouping sets ((method, lob), (method))  -- noqa: PRS

@@ -14,7 +14,7 @@ with holdout as (
 holdout_levels as (
     select f.policy_id, f.factor, f.level
     from {{ ref('int_pricing__policy_factors') }} as f
-    join holdout using (policy_id)
+    inner join holdout using (policy_id)
 ),
 
 relativities as (
@@ -31,14 +31,14 @@ minimum_bias as (
         round(any_value(r.base_frequency) * exp(sum(ln(r.relativity) order by l.factor)), 12)
             as predicted_frequency
     from holdout_levels as l
-    join relativities as r using (factor, level)
+    inner join relativities as r using (factor, level)
     group by l.policy_id
 ),
 
 one_way as (
     select l.policy_id, 'one_way:' || l.factor as plan, r.frequency as predicted_frequency
     from holdout_levels as l
-    join relativities as r using (factor, level)
+    inner join relativities as r using (factor, level)
 ),
 
 flat as (
@@ -57,4 +57,4 @@ plans as (
 
 select p.plan, p.policy_id, h.exposure, h.claim_count, p.predicted_frequency
 from plans as p
-join holdout as h using (policy_id)
+inner join holdout as h using (policy_id)

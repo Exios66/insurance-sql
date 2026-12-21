@@ -55,7 +55,7 @@ scored as (
         (e.reserve - (o.actual_ultimate - e.paid_to_date)) / e.reserve  as error_pct_of_reserve,
         lognorm_cdf(o.actual_ultimate - e.paid_to_date, e.reserve, e.mack_se) as pit
     from reserve_estimate as e
-    join outcomes as o using (triangle_id)
+    inner join outcomes as o using (triangle_id)
     where o.rule_positive_premium
       and o.has_complete_outcome
       and e.reserve > 0
@@ -73,5 +73,5 @@ select
     median(error_pct_of_reserve)                                    as median_error_pct_of_reserve,
     median(mack_cv)                                                 as median_mack_cv
 from scored
-group by rollup (lob)
+group by rollup(lob)
 order by grouping(lob), lob

@@ -1,8 +1,10 @@
 """Build the published report, docs/index.html (the reserving case), docs/pricing.html
-(the pricing case), docs/ledger.html (SQL patterns on a synthetic ledger) and
-docs/console.html (the SQL console), from the pipeline's outputs.
+(the pricing case), docs/ledger.html (SQL patterns on a synthetic ledger),
+docs/console.html (the SQL console) and docs/performance.html (chapter 13, query
+performance), from the pipeline's outputs.
 
-Inputs: results/results.json, results/backtest_by_triangle.csv, the dbt model files
+Inputs: results/results.json, results/backtest_by_triangle.csv, results/performance.json
+(made by `make performance`, as its timings depend on the machine), the dbt model files
 (shown verbatim, before dbt fills in ref() and var()), the casebook queries in casebook/
 and the tables they read in docs/data/. Output: one HTML page with its CSS,
 data and chart code inlined, the web fonts it loads (copied from report/fonts/ to docs/fonts/),
@@ -134,7 +136,8 @@ CASES = [
     ("pricing.html", "Motor pricing", "Real French motor policies"),
     ("ledger.html", "SQL patterns", '<em class="synth">Synthetic</em> claims ledger'),
 ]
-TABS = CASES + [("console.html", "SQL console", "Runs in your browser")]
+TABS = CASES + [("console.html", "SQL console", "Runs in your browser"),
+                ("performance.html", "Query performance", "Chapter 13, timed")]
 
 
 CURRENT_PAGE = ' aria-current="page"'
@@ -146,7 +149,7 @@ def cases_nav(current: str) -> str:
     tabs = "".join(
         f'<a href="{href}"{CURRENT_PAGE if href == current else ""}><b>{name}</b><span>{data}</span></a>'
         for href, name, data in TABS)
-    return f'<nav class="cases" aria-label="The three cases and the SQL console">{tabs}</nav>'
+    return f'<nav class="cases" aria-label="The three cases, the SQL console and query performance">{tabs}</nav>'
 
 
 # ---------- context ----------
@@ -1063,6 +1066,232 @@ def console_payload() -> dict:
     }
 
 
+# ---------- chapter 13, query performance (performance.html) ----------
+PERFORMANCE = RESULTS / "performance.json"
+PERFORMANCE_OUT = ROOT / "docs" / "performance.html"
+# the order of the timings table, and the section each row is told in
+PERF_ORDER = [("planner_statistics", "Postgres", "statistics", "A-priori loss ratios, staging statistics"),
+              ("repeated_hash", "Postgres", "hash", "Bootstrap reserve draws, the hash CTE"),
+              ("repeated_hash", "DuckDB", "hash", "Bootstrap reserve draws, the hash CTE"),
+              ("pre_aggregation", "Postgres", "pre-aggregation", "Mean draw factor by line, pre-aggregated"),
+              ("pre_aggregation", "DuckDB", "pre-aggregation", "Mean draw factor by line, pre-aggregated"),
+              ("parquet_layout", "DuckDB", "layout", "One book from Parquet, file sorted by book")]
+
+
+def seconds(v: float) -> str:
+    return f"{v:.3f}" if v < 1 else f"{v:.1f}" if v < 100 else thousands(v)
+
+
+def ratio(before: float, after: float) -> str:
+    r = before / after
+    if r < 1:
+        return f"slower ({r:.1f}×)"
+    return f"{r:.1f}×" if r < 10 else f"{r:.0f}×"
+
+
+def code_block(title: str, note: str, code: str) -> str:
+    return (f'<details class="sql"><summary>{title}</summary>\n<p class="sql-note">{note}</p>\n'
+            f'<pre class="code"><code>{highlight(code.rstrip())}</code></pre>\n</details>')
+
+
+def performance_context(perf: dict | None = None) -> dict:
+    perf = perf or json.loads(PERFORMANCE.read_text())
+    cases = {(c["id"], c["engine"]): c for c in perf["cases"]}
+    if set(cases) != {(i, e) for i, e, _, _ in PERF_ORDER}:
+        raise ValueError(f"{PERFORMANCE.name} holds other cases than the page tells: {sorted(cases)}")
+    stats, hash_pg, hash_dk = cases["planner_statistics", "Postgres"], cases["repeated_hash", "Postgres"], cases["repeated_hash", "DuckDB"]
+    pre_pg, pre_dk, layout = cases["pre_aggregation", "Postgres"], cases["pre_aggregation", "DuckDB"], cases["parquet_layout", "DuckDB"]
+    sb, sa = stats["before"], stats["after"]
+    finished = sb["finished"]
+    timeout = sb.get("stopped_after")
+    b_stats = sb["seconds"] if finished else timeout
+
+    # narrative guards: the page's sentences must stay true
+    for c in perf["cases"]:
+        # None means not compared, allowed only where the slow side was stopped before it finished
+        check(c["same_answer"] is True or (c["same_answer"] is None and c["before"].get("finished") is False),
+              f"{c['id']} on {c['engine']} gives the same answer both ways")
+    check(stats["plan"]["same_as_main_build"], "the tuned a-priori model matches the main Postgres build")
+    check(sb["years_estimated"] < stats["plan"]["years_actual"] / 10, "untuned, Postgres guessed far too few rows")
+    rep_b, rep_a = sb["repeated"], sa["repeated"]
+    if finished:
+        check(rep_b["node"] == "Aggregate" and rep_b["loops"] == stats["plan"]["years_actual"],
+              "the repeated step is the pooled median, run once per accident year")
+        check(rep_b["outer_estimated"] <= 10 < 1000 < rep_b["outer_actual"],
+              "the nested loop expected a handful of outer rows and got thousands")
+        check(rep_b["seconds"] > 0.8 * sb["seconds"], "the repeated median is most of the time")
+    check(rep_a is None or rep_a["seconds"] < 0.5 * sa["seconds"], "tuned, no repeated step dominates")
+    check(b_stats / sa["seconds"] > 10, "statistics made the a-priori model more than ten times faster")
+    check(hash_pg["before"]["hash_calls_in_plan"] > hash_pg["after"]["hash_calls_in_plan"],
+          "materializing the CTE cut the hash calls in Postgres's plan")
+    check(hash_pg["before"]["seconds"] > 1.5 * hash_pg["after"]["seconds"], "the materialized CTE was faster on Postgres")
+    check(pre_pg["after"]["join_rows"] < pre_pg["before"]["join_rows"] / 100, "pre-aggregation sent far fewer rows through the join")
+    check(layout["after"]["row_groups_scanned"] == 1 and layout["before"]["row_groups_scanned"] == layout["before"]["row_groups"],
+          "the book-ordered file is read in one row group, the draw-ordered one in all of them")
+    check(layout["before"]["seconds"] > 3 * layout["after"]["seconds"], "the sorted file was read several times faster")
+
+    rows = []
+    for cid, engine, anchor, name in PERF_ORDER:
+        c = cases[cid, engine]
+        b, a = c["before"], c["after"]
+        if cid == "planner_statistics":
+            before_s = seconds(b["seconds"]) if finished else f"over {thousands(timeout)}"
+            faster = ratio(b_stats, a["seconds"]) if finished else f"over {ratio(timeout, a['seconds'])}"
+            plan = (f"{thousands(b['years_estimated'])} accident years expected, {thousands(c['plan']['years_actual'])} "
+                    f"came; one median recomputed {thousands(b['repeated']['loops'])} times" if finished else
+                    f"{thousands(b['years_estimated'])} accident years expected, {thousands(c['plan']['years_actual'])} came")
+        else:
+            before_s, faster = seconds(b["seconds"]), ratio(b["seconds"], a["seconds"])
+            if cid == "repeated_hash" and engine == "Postgres":
+                plan = f"the hash called {b['hash_calls_in_plan']} times in the plan, then {a['hash_calls_in_plan']}"
+            elif cid == "repeated_hash":
+                plan = "DuckDB's plan does not list its expressions"
+            elif cid == "pre_aggregation":
+                plan = f"{thousands(b['join_rows'])} rows out of the join, then {thousands(a['join_rows'])}"
+            else:
+                plan = f"{b['row_groups_scanned']} of {b['row_groups']} row groups read, then {a['row_groups_scanned']}"
+        rows.append(f'<tr><td><a href="#{anchor}">{name}</a></td><td>{engine}</td><td class="num">{before_s}</td>'
+                    f'<td class="num">{seconds(a["seconds"])}</td><td class="num">{faster}</td><td>{plan}</td></tr>')
+
+    m = perf["machine"]
+    machine = f"{m['cpus']} CPU cores ({m['system']}, {m['machine']})"
+    return {
+        "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
+        "cases_nav": cases_nav("performance.html"),
+        "machine": machine, "made": perf["made"], "repeats": perf["repeats"],
+        "duckdb_version": m["duckdb"], "postgres_version": m["postgres"],
+        "machine_sentence": f"Every time here was taken on one machine, {machine}, on {perf['made']}, "
+                            f"with DuckDB {m['duckdb']} and PostgreSQL {m['postgres']} on the same host.",
+        "timings_rows": "".join(rows),
+        "timeout_note": ("" if finished else
+                         f"The a-priori model without statistics was stopped after {thousands(timeout)} seconds, "
+                         "so its row gives a lower bound. "),
+        # the statement
+        "stats_before": f"&gt;{thousands(timeout)}" if not finished else seconds(sb["seconds"]),
+        "stats_after": seconds(sa["seconds"]),
+        "stats_ratio": (f"&gt;{ratio(timeout, sa['seconds'])}" if not finished else ratio(sb["seconds"], sa["seconds"])),
+        "stats_before_label": "staging views, no statistics",
+        "hash_before_label": "the hash recomputed",
+        "hash_before": seconds(hash_pg["before"]["seconds"]), "hash_after": seconds(hash_pg["after"]["seconds"]),
+        "hash_ratio": ratio(hash_pg["before"]["seconds"], hash_pg["after"]["seconds"]),
+        # statistics
+        "stats_est_rows": thousands(sb["years_estimated"]), "stats_true_rows": thousands(stats["plan"]["years_actual"]),
+        "stats_est_after": thousands(sa["years_estimated"]),
+        "stats_mechanism": statistics_mechanism(sb, rep_b, finished, timeout),
+        "same_answer_scope": "" if finished else " wherever both finished",
+        "same_answer_stopped": "" if finished else (
+            " The a-priori model without statistics was stopped at the time limit, so it has no answer to compare; "
+            "its version with statistics is compared with the main Postgres build instead."),
+        "same_answer_sentence": (
+            "Every pair gives the same answer: the study compares the two results, row for row, to a relative "
+            "10<sup>−9</sup>." if finished else
+            "Every pair that finished gives the same answer: the study compares the two results, row for row, to a "
+            "relative 10<sup>−9</sup>. The a-priori model without statistics was stopped, so only its result with "
+            "them is compared, with the main Postgres build's."),
+        "stats_after_repeat": ("and no step of the plan ran more than once" if rep_a is None else
+                               f"the costliest step a nested loop repeated ran {thousands(rep_a['loops'])} times at "
+                               f"{rep_a['ms_per_loop']:.1f} ms, {seconds(rep_a['seconds'])} seconds in all"),
+        # hash
+        "hash_calls_before": hash_pg["before"]["hash_calls_in_plan"], "hash_calls_after": hash_pg["after"]["hash_calls_in_plan"],
+        "hash_draws": hash_pg["plan"]["draws"],
+        # pre-aggregation
+        "preagg_table_rows": thousands(layout["plan"]["table_rows"]),
+        "preagg_before_rows": thousands(pre_pg["before"]["join_rows"]), "preagg_after_rows": thousands(pre_pg["after"]["join_rows"]),
+        # layout
+        "layout_rows": thousands(layout["plan"]["table_rows"]), "layout_mb": layout["before"]["megabytes"],
+        "layout_book_rows": thousands(layout["plan"]["book_rows"]), "layout_groups": layout["before"]["row_groups"],
+        "layout_before_groups": layout["before"]["row_groups_scanned"], "layout_after_groups": layout["after"]["row_groups_scanned"],
+        "layout_before_ms": f"{1000 * layout['before']['seconds']:.0f}", "layout_after_ms": f"{1000 * layout['after']['seconds']:.0f}",
+        **performance_sentences(perf, cases),
+        "sql_statistics": code_block(
+            "The fix, in dbt_project.yml and macros/postgres.sql",
+            "Staging is a table on Postgres, and every table is analysed once built; "
+            "<code>postgres_tuning: false</code> turns both off for the study.",
+            "-- dbt_project.yml, models: staging:\n"
+            + re.search(r"\+materialized: .*postgres_tuning.*", (ROOT / "dbt" / "dbt_project.yml").read_text()).group(0)
+            + "\n\n"
+            + "-- macros/postgres.sql, run after every model (+post-hook)\n"
+            + macro_source("postgres.sql", "analyze_on_postgres")),
+        "sql_hash": code_block(
+            "The CTE, in macros/gamma.sql",
+            "<code>materialize_hashes: false</code> drops the keyword for the study.",
+            re.search(r"    -- materialized:.*?from candidates\n    \),", (MACROS / "gamma.sql").read_text(), re.S).group(0)),
+        "sql_preagg": code_block("Both queries", "Join first, then aggregate; and aggregate first, then join. "
+                                 "Both run unchanged on DuckDB and Postgres.",
+                                 "-- before\n" + pre_dk["before_sql"] + "\n\n-- after\n" + pre_dk["after_sql"]),
+        "sql_layout": code_block("The two files and the query", "Each file holds every row; only the order differs.",
+                                 "copy (select * from int_bootstrap__draw_factors\n"
+                                 "      order by replicate, draw, triangle_id, dev_lag) to 'draws_by_draw.parquet';\n"
+                                 "copy (select * from int_bootstrap__draw_factors\n"
+                                 "      order by triangle_id, replicate, draw, dev_lag) to 'draws_by_book.parquet';\n\n"
+                                 + layout_queries(layout["sql"])),
+    }
+
+
+def layout_queries(sql: str) -> str:
+    """The layout query as it runs on each file the two copy statements write: the study
+    records it once, against a placeholder name."""
+    if sql.count("draws.parquet") != 1:
+        raise ValueError("the layout query no longer reads the placeholder file draws.parquet")
+    sql = (sql.replace(" from ", "\nfrom ").replace(" where ", "\nwhere ")
+           .replace(" group by ", "\ngroup by ").replace(" order by ", "\norder by "))
+    return "\n\n".join(f"-- {side}\n" + sql.replace("draws.parquet", f"draws_by_{order}.parquet") + ";"
+                         for side, order in (("before", "draw"), ("after", "book")))
+
+
+def statistics_mechanism(before: dict, rep: dict | None, finished: bool, timeout: float | None) -> str:
+    """What the untuned plan did: from EXPLAIN ANALYZE when the query finished, from the
+    estimated plan alone when it was stopped."""
+    if not finished:
+        joins = ", ".join(f"{n} {k.lower()}{'s' if n != 1 else ''}" for k, n in before["joins"].items())
+        return (f"The query was stopped after {thousands(timeout)} seconds, before <code>EXPLAIN ANALYZE</code> "
+                f"could report what each step did. Its plan, from <code>EXPLAIN</code> alone, has {joins}.")
+    rows = lambda n: f"{thousands(n)} row" + ("" if n == 1 else "s")  # noqa: E731
+    return ("On that estimate it put the pooled spread of the a priori, a single median over every book's log "
+            "deviations, on the inner side of a nested loop whose outer side it expected to return "
+            f"{rows(rep['outer_estimated'])}. A nested loop runs its inner side once for each outer row. "
+            f"{rows(rep['outer_actual'])} came, and the median was computed {thousands(rep['loops'])} times, "
+            f"{rep['ms_per_loop']:.0f} ms each: {seconds(rep['seconds'])} of the {seconds(before['seconds'])} "
+            "seconds the query took.")
+
+
+def performance_sentences(perf: dict, cases: dict) -> dict:
+    """The sentences whose claim depends on which way a timing came out."""
+    hb, ha = cases["repeated_hash", "DuckDB"]["before"]["seconds"], cases["repeated_hash", "DuckDB"]["after"]["seconds"]
+    pb, pa = cases["pre_aggregation", "Postgres"]["before"]["seconds"], cases["pre_aggregation", "Postgres"]["after"]["seconds"]
+    db, da = cases["pre_aggregation", "DuckDB"]["before"]["seconds"], cases["pre_aggregation", "DuckDB"]["after"]["seconds"]
+    close = lambda b, a: max(b, a) / min(b, a) < 1.25  # noqa: E731
+    hp = cases["repeated_hash", "Postgres"]
+    pg_gain, duck_gain = hp["before"]["seconds"] / hp["after"]["seconds"], hb / ha
+    check(duck_gain < pg_gain, "the keyword gained DuckDB less than Postgres")
+    duck_way = ("a smaller gain than on Postgres" if duck_gain > 1.1 else
+                "so the keyword made it slower there" if duck_gain < 0.9 else "about the same")
+    duck_hash = (f"there the build took {seconds(hb)} seconds without the keyword and {seconds(ha)} with it, "
+                 f"{duck_way}. DuckDB's plan does not list the expressions it computes, so the study can time it "
+                 "but not count its hash calls.")
+    check(pb > 1.25 * pa, "pre-aggregation made the Postgres query faster")
+    if close(db, da):
+        pre = (f"On Postgres that took the query from {seconds(pb)} seconds to {seconds(pa)}. On DuckDB it made "
+               f"little difference, {seconds(db)} seconds and {seconds(da)}: there, joining every draw cost about "
+               "what the aggregation that replaces the join costs. The rewrite pays where a join is expensive.")
+    elif db > da:
+        pre = (f"On Postgres that took the query from {seconds(pb)} seconds to {seconds(pa)}, and on DuckDB from "
+               f"{seconds(db)} to {seconds(da)}.")
+    else:
+        pre = (f"On Postgres that took the query from {seconds(pb)} seconds to {seconds(pa)}. On DuckDB it was slower, "
+               f"{seconds(da)} seconds against {seconds(db)}: there the extra aggregation cost more than the join it saved.")
+    duck_note = ("its staging model has always been a view, and the keyword that fixed the sampler on Postgres "
+                 + ("changed its time much less." if duck_gain > 1.1 else
+                    "made it slower there." if duck_gain < 0.9 else "made little difference to its time."))
+    return {"duck_hash_sentence": duck_hash, "preagg_sentence": pre, "duck_note": duck_note}
+
+
+def render_performance(perf: dict | None = None) -> str:
+    """Chapter 13, query performance, docs/performance.html: from results/performance.json,
+    or from `perf` where a test passes one."""
+    return assemble("performance.html", performance_context(perf), {})
+
+
 def fill(template: str, ctx: dict) -> str:
     for k, v in ctx.items():
         template = template.replace("[[" + k + "]]", str(v))
@@ -1110,18 +1339,20 @@ def render_console() -> str:
 def main() -> int:
     # build every page before writing any, so a failed check leaves the old set whole
     page, pricing, ledger, console = render(), render_pricing(), render_ledger(), render_console()
+    performance = render_performance()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
     PRICING_OUT.write_text(pricing)
     LEDGER_OUT.write_text(ledger)
     CONSOLE_OUT.write_text(console)
+    PERFORMANCE_OUT.write_text(performance)
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
     shutil.copytree(FONTS, fonts)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB), {PRICING_OUT.relative_to(ROOT)}, "
-          f"{LEDGER_OUT.relative_to(ROOT)} and {CONSOLE_OUT.relative_to(ROOT)}")
+          f"{LEDGER_OUT.relative_to(ROOT)}, {CONSOLE_OUT.relative_to(ROOT)} and {PERFORMANCE_OUT.relative_to(ROOT)}")
     return 0
 
 

@@ -1,0 +1,1461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loss Ledger, query performance: why is this query slow, and what fixed it?</title>
+<meta name="description" content="Chapter 13 of the Loss Ledger casebook: four slow queries from the warehouse, on DuckDB and Postgres 16, each timed before and after one fix, with what the query plan showed and a check that both give the same answer.">
+<meta name="author" content="Jack J. Burleson">
+<meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Loss Ledger, query performance">
+<meta property="og:description" content="Planner statistics, a recomputed hash, pre-aggregation and Parquet layout: four fixes timed before and after on DuckDB and Postgres 16, with the plans that explain them.">
+<meta property="og:url" content="https://exios66.github.io/insurance-sql/performance.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/jetbrains-mono-core.woff2" as="font" type="font/woff2" crossorigin>
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
+<style>/* Loss Ledger report. The look is an actuary's ledger: ruled paper, blue-black register ink,
+   bottle-green binding, and red ink kept for one meaning, a shortfall or a miss. Type is shared
+   with the portfolio (Newsreader for reading, Inter for figures and controls, JetBrains Mono for
+   SQL), self-hosted in docs/fonts/. Every chart colour is a token below; charts.js names none. */
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: normal; font-display: swap;
+  src: url("fonts/newsreader-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2215; }
+@font-face { font-family: "Newsreader"; font-weight: 400 600; font-style: italic; font-display: swap;
+  src: url("fonts/newsreader-italic.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400 700; font-style: normal; font-display: swap;
+  src: url("fonts/inter-latin-wght.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-core.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0, U+00A9, U+00B7, U+00D7, U+00E9, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2212; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-style: normal; font-display: swap;
+  src: url("fonts/jetbrains-mono-ext.woff2") format("woff2");
+  unicode-range: U+00A1-00A8, U+00AA-00B6, U+00B8-00D6, U+00D8-00E8, U+00EA-00FF, U+0102, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0300-0301, U+0303-0304, U+0308-0309, U+0323, U+201A, U+201E, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2215; }
+
+:root {
+  color-scheme: light;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* paper and ink */
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  /* data: blue-black ink for "inside", red ink for "missed", green for a third series */
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
+}
+/* the same ledger at night: green cloth, pale ink */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+    --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+    --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+    --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+    --up: #f08a7e; --down: #8db1ee;
+    --up-text: #f4a196; --down-text: #a9c4f2;
+    --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+    --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+    --accent-wash: rgba(134, 195, 168, 0.1);
+    --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0f1a16; --surface: #15231e; --ink: #e3eae4; --ink2: #a8b7ae;
+  --rule: #34493f; --grid: #22342d; --axis: #4a6156; --border: #2c4038;
+  --green: #86c3a8; --red-rule: rgba(240, 138, 126, 0.4);
+  --s1: #8db1ee; --s2: #f08a7e; --s3: #6fbf9e;
+  --up: #f08a7e; --down: #8db1ee;
+  --up-text: #f4a196; --down-text: #a9c4f2;
+  --ord1: #1d3d73; --ord2: #2f5ba8; --ord3: #4f79bf; --ord4: #7c9dd3; --ord5: #b3c8ee;
+  --seq-lo: #1e3e33; --seq-hi: #b5dcc6;
+  --accent-wash: rgba(134, 195, 168, 0.1);
+  --link: #8ccbb0; --cta: #86c3a8; --cta-ink: #0f1a16; --tip-shadow: rgba(0, 0, 0, 0.5);
+}
+
+/* ---------- page ---------- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 18px/1.65 var(--serif); font-optical-sizing: auto;
+  font-kerning: normal; text-rendering: optimizeLegibility;
+}
+/* one column: prose holds a ~70-character measure, figures and tables take the full width */
+.wrap { max-width: 800px; margin: 0 auto; padding: 56px 20px 96px; }
+main > p, main > ul, main > h3, section.hero > p, .glance-list { max-width: 36em; }
+::selection { background: color-mix(in srgb, var(--s1) 26%, transparent); }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.skip { position: absolute; left: -9999px; top: 8px; z-index: 40; background: var(--surface);
+  color: var(--ink); padding: 8px 14px; border: 1px solid var(--border); font: 600 15px var(--sans); }
+.skip:focus { left: 12px; }
+
+/* ---------- top bar: name, sections, theme ---------- */
+header.bar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--rule);
+  background: color-mix(in srgb, var(--page) 90%, transparent);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-family: var(--sans); }
+.bar-in { max-width: 1080px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 20px; }
+.brand { display: inline-flex; align-items: center; gap: 9px; flex: none; color: var(--ink);
+  font: 600 19px/1 var(--serif); text-decoration: none; }
+/* the mark is a loss triangle: known cells form a staircase */
+.brand-mark { width: 18px; height: 18px; flex: none; color: var(--green); }
+.toc { display: flex; gap: 18px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.toc::-webkit-scrollbar { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped */
+.toc { padding: 4px; margin: -4px 0; }
+.toc a:focus-visible { outline-offset: 1px; }
+.toc a { color: var(--ink2); font-size: 14px; text-decoration: none; white-space: nowrap;
+  padding: 6px 0; border-bottom: 2px solid transparent; }
+.toc a:hover { color: var(--ink); }
+.toc a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--green); }
+#theme-toggle { font: 500 14px var(--sans); color: var(--ink); background: transparent;
+  border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer;
+  flex: none; margin-left: auto; min-height: 36px; }
+#theme-toggle:hover { border-color: var(--green); }
+@media (max-width: 860px) {
+  header.bar { position: static; }
+  .bar-in { flex-wrap: wrap; row-gap: 2px; }
+  .toc { order: 3; flex-basis: 100%; }
+}
+
+/* ---------- type ---------- */
+h1, h2, h3 { font-family: var(--serif); font-weight: 600; color: var(--ink); text-wrap: balance; }
+h1 { font-size: clamp(38px, 6.6vw, 62px); line-height: 1.04; letter-spacing: -.018em;
+  margin: 0 0 24px; max-width: 13em; }
+h2 { position: relative; font-size: clamp(27px, 3.4vw, 33px); line-height: 1.18; letter-spacing: -.01em;
+  margin: 80px 0 16px; padding-top: 18px; border-top: 1px solid var(--rule); scroll-margin-top: 72px; }
+/* section numbers: the argument runs in order, so its steps are numbered, in the margin where there is room */
+h2 .num { color: var(--green); font-variant-numeric: lining-nums tabular-nums; margin-right: .5em; }
+@media (min-width: 1000px) {
+  h2 .num { position: absolute; right: calc(100% + 22px); top: 18px; margin: 0; }
+}
+h3 { font-size: 22px; line-height: 1.3; margin: 40px 0 8px; }
+p, li { color: var(--ink); }
+p { margin: 0 0 1em; }
+ul { padding-left: 1.2em; }
+li { margin: .4em 0; }
+li::marker { color: var(--green); }
+.lede { max-width: 32em; font-size: 21px; line-height: 1.55; color: var(--ink2); text-wrap: pretty; margin-bottom: 20px; }
+a { color: var(--link); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-thickness: 2px; }
+code { font-family: var(--mono); font-size: .8em; background: var(--accent-wash); padding: 1px 5px; border-radius: 3px; }
+sup { line-height: 0; }
+.muted { color: var(--ink2); }
+
+/* ---------- hero ---------- */
+/* the three cases and the console as tabs of one ledger: the open one is ruled off with the
+   double rule that closes a total, and the synthetic one says so in red ink */
+.cases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 16px;
+  border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
+.cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
+  border-bottom: 4px double transparent; margin-bottom: -1px; }
+.cases a:hover b { color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.cases a:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.cases b { display: block; font: 600 18px/1.25 var(--serif); color: var(--ink2); }
+.cases span { display: block; font-size: 13px; line-height: 1.35; margin-top: 2px; }
+.cases a[aria-current="page"] { border-bottom-color: var(--ink); }
+.cases a[aria-current="page"] b { color: var(--ink); }
+.cases .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+@media (max-width: 520px) { .cases { gap: 0 12px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
+.byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
+.byline b { color: var(--ink); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
+  font: 500 15px var(--sans); }
+section.hero > p.actions { max-width: none; }
+.btn { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 18px;
+  border-radius: 4px; background: var(--cta); color: var(--cta-ink); font-weight: 600; text-decoration: none; }
+.btn:hover { background: color-mix(in srgb, var(--cta) 86%, var(--ink)); }
+
+/* the statement: promised against delivered, set as a ledger page. This is the page's one loud element. */
+.statement { margin: 44px 0 14px; padding: 6px 0 4px; background: var(--surface);
+  border: 1px solid var(--rule); border-top: 3px solid var(--green); }
+.ledger { width: 100%; border-collapse: collapse; margin: 0; font-family: var(--serif);
+  font-variant-numeric: lining-nums tabular-nums; }
+.ledger caption { caption-side: top; text-align: left; padding: 12px 20px 10px; font: 15px/1.45 var(--sans);
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.ledger caption b { color: var(--ink); font-weight: 600; }
+.ledger th, .ledger td { padding: 10px 20px; border: 0; white-space: normal; vertical-align: baseline; }
+.ledger thead th { font: 600 14px/1.3 var(--sans); color: var(--ink2); text-align: right; padding-top: 14px; padding-bottom: 4px; }
+.ledger tbody th { font: 500 17px/1.3 var(--sans); color: var(--ink); text-align: left; }
+.ledger tbody th small { display: block; font-size: 13.5px; font-weight: 400; color: var(--ink2); margin-top: 3px; }
+/* money columns sit behind a double red rule, as on accounting paper */
+.ledger td, .ledger thead th:not(:first-child) { text-align: right; width: 30%; }
+/* each row sits on a ruled line, as on ledger paper */
+.ledger tbody tr > * { border-bottom: 1px solid var(--grid); }
+.ledger tr > :nth-child(2) { border-left: 4px double var(--red-rule); }
+.ledger td { font-size: clamp(36px, 7vw, 60px); line-height: 1; font-weight: 500; letter-spacing: -.01em; }
+.ledger tr.promised td { color: var(--ink2); font-weight: 400; }
+.ledger td small { display: block; font: 400 13.5px/1.4 var(--sans); color: var(--ink2); letter-spacing: 0; margin-top: 6px; }
+/* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
+.ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.short td { color: var(--up-text); font-weight: 600; }
+/* chapter 13: the gain line, ruled off like the shortfall but in the ledger's green */
+.ledger tbody tr.gain > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.gain td { color: var(--green); font-weight: 600; }
+.statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
+.statement-note b { color: var(--ink); font-weight: 600; }
+@media (max-width: 560px) {
+  .ledger th, .ledger td { padding-left: 12px; padding-right: 12px; }
+  .ledger caption { padding-left: 12px; padding-right: 12px; }
+  .ledger tbody th { font-size: 15px; }
+  .ledger td, .ledger thead th:not(:first-child) { width: 33%; }
+}
+
+/* ---------- in 30 seconds: what was built, and the skills it shows ---------- */
+.glance { margin: 48px 0 0; font-family: var(--sans); }
+h2.glance-h { margin: 0 0 12px; font-size: 22px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.glance-grid { display: grid; grid-template-columns: minmax(0, 1fr) 13em; gap: 32px; }
+.glance-list { margin: 0; padding-left: 1.1em; }
+.glance-list li { margin: 8px 0; font-size: 15.5px; line-height: 1.55; }
+.chips { list-style: none; margin: 8px 0 0; padding: 0 0 0 18px; border-left: 1px solid var(--rule);
+  font-size: 14px; line-height: 1.45; color: var(--ink2); }
+.chips li { color: var(--ink2); margin: 0 0 5px; }
+.chips-h { font: 600 14px var(--sans); color: var(--ink); margin: 0 0 6px; }
+.callout { background: var(--surface); border: 1px solid var(--rule); border-left: 3px solid var(--green);
+  padding: 14px 20px; margin: 24px 0; font: 15.5px/1.6 var(--sans); }
+.callout p { margin: 4px 0; max-width: none; }
+
+/* ---------- figures: exhibits on the ledger, sans-set for reading numbers ---------- */
+figure { margin: 32px 0; background: var(--surface); border: 1px solid var(--rule);
+  padding: 18px 20px 14px; font-family: var(--sans); }
+figure.feature { border-top: 3px solid var(--green); scroll-margin-top: 72px; }
+figcaption { margin: 0 0 12px; line-height: 1.5; }
+figcaption b { display: block; font: 600 20px/1.3 var(--serif); margin-bottom: 4px; }
+figcaption span { display: block; max-width: 46em; color: var(--ink2); font-size: 14px; }
+.panel-title { color: var(--ink2); font-size: 13px; font-weight: 600; margin: 18px 0 4px; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-family: var(--sans); }
+.multiples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.multiples.two { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.multiples.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 720px) {
+  body { font-size: 17px; }
+  .multiples, .multiples.two { grid-template-columns: 1fr; }
+  .multiples.four { grid-template-columns: repeat(2, 1fr); }
+  .glance-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .chips { padding-left: 0; border-left: 0; columns: 2; column-gap: 20px; }
+  .wrap { padding: 32px 16px 72px; }
+  .lede { font-size: 19px; }
+  figure { padding: 14px 12px 10px; margin-left: -4px; margin-right: -4px; }
+  h2 { margin-top: 64px; }
+}
+.grid { stroke: var(--grid); stroke-width: 1; }
+.axis { stroke: var(--axis); stroke-width: 1; }
+.ref { stroke: var(--axis); stroke-width: 1.25; fill: none; }
+.tick { fill: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tick.small { font-size: 11px; }
+.axis-label { fill: var(--ink2); font-size: 12.5px; }
+.direct { fill: var(--ink); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line.s1, .whisker.s1 { stroke: var(--s1); } .line.s2, .whisker.s2 { stroke: var(--s2); }
+.line.s3 { stroke: var(--s3); } .line.ink { stroke: var(--ink); stroke-width: 1.5; }
+.dot { stroke: var(--surface); stroke-width: 2; }
+.dot.s1 { fill: var(--s1); } .dot.s2 { fill: var(--s2); } .dot.ink { fill: var(--ink); }
+.bar.s1 { fill: var(--s1); } .bar.s2 { fill: var(--s2); }
+.bar.up { fill: var(--up); } .bar.down { fill: var(--down); }
+.bar.ord1 { fill: var(--ord1); } .bar.ord2 { fill: var(--ord2); } .bar.ord3 { fill: var(--ord3); }
+.bar.ord4 { fill: var(--ord4); } .bar.ord5 { fill: var(--ord5); }
+.whisker { stroke: var(--ink2); stroke-width: 1.25; }
+.diamond { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.ring { fill: none; stroke-width: 2.5; } .ring.s2 { stroke: var(--s2); }
+.connector { stroke: var(--axis); stroke-width: 1; }
+.swarm { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
+.crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
+.hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
+.hit:focus-visible { stroke: var(--green); stroke-width: 2; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.key { display: inline-block; flex: none; }
+.key.line { width: 18px; height: 2px; }
+.key.box { width: 11px; height: 11px; border-radius: 2px; }
+.key.dot { width: 9px; height: 9px; border-radius: 50%; }
+.key.ring { width: 11px; height: 11px; border-radius: 50%; border: 2.5px solid var(--s2); }
+.key.diamond { width: 9px; height: 9px; transform: rotate(45deg); background: var(--ink); }
+.key.s1 { background: var(--s1); } .key.s2 { background: var(--s2); } .key.s3 { background: var(--s3); }
+.key.ink { background: var(--ink); } .key.up { background: var(--up); } .key.down { background: var(--down); }
+.key.ord3 { background: var(--ord3); }
+.key.ring.s2 { background: transparent; }
+.scale-legend { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink2); justify-content: flex-end; }
+.scale-legend .ramp { width: 120px; height: 8px; background: linear-gradient(90deg, var(--seq-lo), var(--seq-hi)); }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; }
+.controls button, .controls select { font: 500 13.5px var(--sans); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--rule); border-radius: 4px;
+  padding: 6px 12px; min-height: 34px; cursor: pointer; max-width: 100%; }
+.controls button:hover, .controls select:hover { border-color: var(--green); }
+.controls button[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--green);
+  box-shadow: inset 0 -2px 0 var(--green); font-weight: 600; }
+.controls label { font-size: 13.5px; color: var(--ink2); display: flex; gap: 8px; align-items: center; }
+.ctl-label { font-size: 13.5px; font-weight: 600; color: var(--ink2); margin: 0 4px 0 8px; }
+.ctl-label:first-child { margin-left: 0; }
+.chart-note { font: 14px/1.55 var(--sans); color: var(--ink2); margin: 6px 0; }
+p.chart-note + p, p.chart-note + ul { margin-top: 24px; }
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; margin: 12px 0; }
+.stat { border-top: 1px solid var(--rule); padding: 10px 12px 6px 0; }
+.stat-v { font: 500 22px/1.25 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.stat-k { font-size: 12.5px; line-height: 1.45; color: var(--ink2); margin-top: 2px; }
+
+.tooltip { position: fixed; display: none; z-index: 10; pointer-events: none; max-width: 300px;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-top: 2px solid var(--green);
+  padding: 8px 10px; font: 13px/1.45 var(--sans); box-shadow: 0 8px 24px var(--tip-shadow); }
+.tooltip .key { margin-right: 6px; vertical-align: middle; }
+
+/* ---------- tables ---------- */
+details.table-view { margin-top: 6px; font-size: 13.5px; }
+details.table-view summary { cursor: pointer; color: var(--ink2); }
+.table-scroll { overflow-x: auto; margin: 20px 0; }
+details.table-view .table-scroll { margin: 4px 0; }
+.table-scroll:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0; font: 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+thead th { color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--ink); vertical-align: bottom; }
+table.metrics td:not(:first-child), table.metrics th:not(:first-child) { text-align: right; }
+table.metrics td.num, table.metrics th.num { text-align: right; }
+table.metrics tr.total td { font-weight: 600; border-top: 1px solid var(--ink); }
+.wrap-cells td, .wrap-cells th { white-space: normal; }
+table.metrics.wrap-cells td, table.metrics.wrap-cells th, table.metrics.text-cells td, table.metrics.text-cells th { text-align: left; }
+.wrap-cells td:first-child { font-weight: 600; min-width: 11em; }
+td .cell-ci { display: block; white-space: nowrap; font-size: 12.5px; color: var(--ink2); }
+
+footer { margin-top: 80px; padding-top: 22px; border-top: 3px double var(--rule); font: 14px/1.6 var(--sans); color: var(--ink2); }
+footer p { max-width: 52em; }
+.foot-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.foot-author b { color: var(--ink); }
+
+/* ---------- glossary, reproduce-it ---------- */
+h2.appendix { font-size: 24px; }
+.glossary { display: grid; grid-template-columns: minmax(150px, 12em) minmax(0, 1fr); gap: 12px 24px;
+  margin: 16px 0; font-size: 17px; }
+.glossary dt { font-weight: 600; }
+.glossary dd { margin: 0; color: var(--ink); }
+@media (max-width: 560px) {
+  .glossary { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .glossary dd { margin-bottom: 12px; }
+}
+pre.repro { margin: 12px 0; padding: 14px 18px; overflow-x: auto; border: 1px solid var(--rule);
+  border-left: 3px solid var(--green); background: var(--surface); font: 13.5px/1.7 var(--mono); }
+pre.repro code { background: none; padding: 0; font-size: inherit; }
+.table-title { font: 600 15px/1.45 var(--sans); color: var(--ink); margin: 24px 0 0; }
+.table-title + .table-scroll { margin-top: 8px; }
+.scroll-hint { margin: 8px 0 -8px; font: 13px var(--sans); color: var(--ink2); }
+.scroll-hint[hidden] { display: none; }
+.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---------- the dbt models behind each step: collapsible, highlighted at build time ---------- */
+details.more, details.sql { margin: 18px 0; border: 1px solid var(--rule); background: var(--surface); font-family: var(--sans); }
+details.more > summary, details.sql > summary { cursor: pointer; padding: 11px 16px; font-size: 15px; font-weight: 600; }
+details.more > summary:hover, details.sql > summary:hover { color: var(--link); }
+details.more[open] > summary, details.sql[open] > summary { border-bottom: 1px solid var(--rule); }
+details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px; line-height: 1.6; }
+details.sql > summary code { font-weight: 400; }
+details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
+pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
+pre.code code { background: none; padding: 0; font-size: inherit; }
+.tok-c { color: var(--ink2); }
+.tok-k { color: var(--down-text); }
+.tok-s { color: var(--up-text); }
+.tok-n { color: var(--ink); }
+.tok-j { color: var(--link); background: var(--accent-wash); border-radius: 2px; }
+
+/* ---------- triangle heatmap ---------- */
+.cell { stroke: var(--surface); stroke-width: 2; }
+.cell.seq { fill: color-mix(in oklab, var(--seq-hi) calc(var(--v) * 100%), var(--seq-lo)); }
+.hatch-line { stroke: var(--surface); stroke-width: 1.5; opacity: .75; }
+.key.hatch { width: 14px; height: 11px;
+  background: repeating-linear-gradient(45deg, color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)) 0 2px, var(--surface) 2px 4px); }
+.key.seq { width: 14px; height: 11px; background: color-mix(in oklab, var(--seq-hi) 70%, var(--seq-lo)); }
+
+/* intervals: inside = ink dot, outside = red ring (shape and colour, never colour alone) */
+.interval { stroke: var(--axis); stroke-width: 1; }
+.interval.miss { stroke: color-mix(in srgb, var(--s2) 55%, var(--axis)); }
+.dot.in { fill: var(--s1); stroke: none; }
+.ring.out { fill: var(--surface); stroke: var(--s2); stroke-width: 1.75; }
+.edge { fill: var(--ink2); }
+.band-sep { stroke: var(--grid); stroke-width: 1; }
+.band-label { fill: var(--ink); font-size: 12.5px; font-weight: 600; }
+.band-sub { fill: var(--ink2); font-size: 11.5px; }
+.refline { stroke: var(--ink); stroke-width: 1.25; }
+.ref-label { fill: var(--ink2); font-size: 12px; }
+.bar.s1-soft { fill: color-mix(in srgb, var(--s1) 35%, var(--surface)); }
+/* the synthetic ledger: a closed status version is hatched, an open one filled */
+.band-closed { fill: url(#closed-hatch); stroke: var(--axis); stroke-width: 1; }
+.hatch-stroke { stroke: var(--axis); stroke-width: 1; }
+.band-on { fill: var(--surface); font-size: 12px; font-weight: 600; }
+.band-off { fill: var(--ink2); font-size: 12px; }
+.asof-line { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; }
+.flagline { stroke: var(--s2); stroke-width: 1.25; stroke-dasharray: 4 3; }
+.key.hatch-closed { width: 14px; height: 11px; border: 1px solid var(--axis);
+  background: repeating-linear-gradient(45deg, var(--axis) 0 1px, var(--surface) 1px 4px); }
+.synthetic { border-left-color: var(--s2); background: color-mix(in srgb, var(--s2) 7%, var(--surface)); }
+.dot.total { fill: var(--ink); }
+
+/* verdict strip under the triangle */
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 16px; margin: 12px 0 4px; }
+.verdict .stat-v.miss { color: var(--up-text); }
+.verdict .stat-v.hit-ok { color: var(--down-text); }
+
+@media print {
+  /* paper is white whatever the screen theme, so print always uses the light ink */
+  :root, :root[data-theme="dark"], :root:where(:not([data-theme="light"])) {
+    color-scheme: light;
+  --page: #e6ede7; --surface: #fafbf8; --ink: #17202e; --ink2: #47525d;
+  --rule: #b7c9bc; --grid: #dbe4dd; --axis: #98ab9e; --border: #c6d5ca;
+  --green: #2c5b4b; --red-rule: rgba(180, 35, 24, 0.34);
+  --s1: #2f5ba8; --s2: #c23a2c; --s3: #3b7a63;
+  --up: #c23a2c; --down: #2f5ba8;
+  --up-text: #a8261b; --down-text: #244c8c;
+  --ord1: #a9bfe3; --ord2: #7c9dd3; --ord3: #4f79bf; --ord4: #2f5ba8; --ord5: #1d3d73;
+  --seq-lo: #d4e5d8; --seq-hi: #1f4a3c;
+  --accent-wash: rgba(44, 91, 75, 0.08);
+  --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
+  }
+  header.bar, .skip, .actions, .cases, #theme-toggle { display: none !important; }
+  body { background: #fff; }
+  figure, .statement, .glance { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
+
+/* ---------- the SQL console: a chapter index beside a working sheet ---------- */
+.wrap.wide { max-width: 1080px; }
+.console-page .hero > p, .console-page main > p, .console-page main > ul { max-width: 40em; }
+.console { display: grid; grid-template-columns: 15.5em minmax(0, 1fr); gap: 0 36px; margin: 40px 0 0;
+  font-family: var(--sans); scroll-margin-top: 72px; }
+.chapters > summary { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped, as in the top bar */
+.chapters nav { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto;
+  padding: 4px 6px 8px 4px; margin: -4px -6px 0 -4px; }
+.ch-list a:focus-visible { outline-offset: 1px; }
+.ch-group + .ch-group { margin-top: 18px; }
+.ch-case { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+  font: 600 15px/1.3 var(--serif); color: var(--ink); }
+.ch-case span { display: block; font: 400 12.5px/1.4 var(--sans); color: var(--ink2); margin-top: 1px; }
+.ch-case .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-list li { margin: 0; }
+.ch-list a { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); padding: 5px 8px 5px 6px;
+  border-left: 3px solid transparent; color: var(--ink2); text-decoration: none; font-size: 14px; line-height: 1.4; }
+.ch-list a:hover { color: var(--ink); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] { color: var(--ink); border-left-color: var(--green); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] .ch-q { font-weight: 600; }
+.ch-n { color: var(--green); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
+.bench { min-width: 0; }
+h2.query-title { margin: 0 0 6px; padding: 0; border: 0; font-size: clamp(24px, 2.8vw, 30px); scroll-margin-top: 72px; }
+h2.query-title:focus:not(:focus-visible) { outline: none; }
+.query-meta { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
+.query-note { margin: 0 0 6px; font-size: 14.5px; color: var(--up-text); }
+.query-note[hidden] { display: none; }
+/* the sheet: SQL in register ink on the ledger's surface, bound by the green rule */
+textarea.editor { display: block; width: 100%; box-sizing: border-box; margin: 14px 0 0; padding: 14px 16px;
+  font: 13px/1.6 var(--mono); tab-size: 4; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0;
+  resize: vertical; white-space: pre; overflow: auto; }
+textarea.editor:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 14px 0 0; }
+.run-bar .btn { border: 0; font: 600 15px var(--sans); cursor: pointer; }
+.run-bar .btn:disabled { cursor: progress; opacity: .7; }
+button.quiet { min-height: 44px; padding: 8px 4px; border: 0; background: none; cursor: pointer;
+  font: 500 15px var(--sans); color: var(--link); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; }
+button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: default; opacity: .6; }
+.kbd-hint { font-size: 13.5px; color: var(--ink2); }
+.status { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink2); max-width: 46em; }
+.run-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--up);
+  background: var(--surface); font: 13px/1.55 var(--mono); color: var(--up-text); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.run-error[hidden], .result[hidden] { display: none; }
+.result { margin: 16px 0 0; }
+.result-scroll { margin: 0; max-height: 34em; overflow: auto; border: 1px solid var(--rule); background: var(--surface); }
+.result-table { margin: 0; font-size: 13.5px; }
+.result-table caption { caption-side: top; text-align: left; padding: 8px 10px; font-weight: 600;
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.result-table thead th { position: sticky; top: 0; background: var(--surface); font-family: var(--mono);
+  font-size: 12.5px; font-weight: 400; color: var(--ink); }
+.result-table th.num, .result-table td.num { text-align: right; }
+.result-table td.null { color: var(--ink2); font-style: italic; }
+.run-link { font-weight: 600; }
+.tables-list td:first-child { white-space: nowrap; }
+.tables-list td:nth-child(2) { white-space: normal; min-width: 16em; color: var(--ink2); }
+.tables-list td.num, .tables-list th.num { text-align: right; }
+@media (max-width: 999px) {
+  .console { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chapters { margin: 0 0 22px; border: 1px solid var(--rule); background: var(--surface); }
+  .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
+  .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
+  .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
+}
+@media (max-width: 700px) {
+  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+}
+@media (max-width: 520px) {
+  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
+}
+
+/* ---------- chapter 13: the timings table ---------- */
+table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.perf-table td { white-space: normal; vertical-align: top; }
+.perf-table td:first-child { min-width: 11em; }
+.perf-table td:last-child { min-width: 13em; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <div class="bar-in">
+    <a class="brand" href="index.html"><svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true"><path d="M0 0h18v4.5h-4.5V9H9v4.5H4.5V18H0z" fill="currentColor"/></svg>Loss Ledger</a>
+    <nav class="toc" aria-label="Sections">
+      <a href="#timings">The timings</a><a href="#statistics">Statistics</a><a href="#hash">A repeated hash</a><a href="#pre-aggregation">Pre-aggregation</a><a href="#layout">File layout</a><a href="#method">How it's timed</a>
+    </nav>
+    <button id="theme-toggle" type="button">Dark mode</button>
+  </div>
+</header>
+<div class="wrap" id="top">
+<main id="main">
+<section class="hero">
+<nav class="cases" aria-label="The three cases, the SQL console and query performance"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a><a href="performance.html" aria-current="page"><b>Query performance</b><span>Chapter 13, timed</span></a></nav>
+<h1>Why is this query slow, and what fixed it?</h1>
+<p class="lede">Chapter 13 of the casebook. Four queries from this warehouse that were slow, or could have been: each is timed before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer.</p>
+<p class="byline">By <b>Jack J. Burleson</b>. Timed on 4 CPU cores (Linux, x86_64), 2026-12-21.</p>
+<p class="actions">
+  <a class="btn" href="https://github.com/Exios66/insurance-sql/blob/main/scripts/performance_study.py">Read the study script</a>
+  <a href="#timings">Go to the timings</a>
+  <a href="https://github.com/Exios66/insurance-sql/blob/main/DESIGN.md">Design doc</a>
+</p>
+
+<div class="statement">
+<table class="ledger timings">
+  <caption><b>Two fixes the Postgres run needed</b>, building one model each, in seconds</caption>
+  <thead><tr><td></td><th scope="col">A-priori loss ratios</th><th scope="col">Bootstrap reserve draws</th></tr></thead>
+  <tbody>
+    <tr class="promised"><th scope="row">Before<small>staging views, no statistics; the hash recomputed</small></th><td>316</td><td>198</td></tr>
+    <tr><th scope="row">After<small>analysed staging tables; the hash computed once</small></th><td>6.1</td><td>71.4</td></tr>
+    <tr class="gain"><th scope="row">Faster by<small>before divided by after</small></th><td>52×</td><td>2.8×</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="statement-note">Both fixes are in the models that <code>make postgres</code> runs; the study turns each off with a dbt variable to time the models as they ran before it. The same SQL text runs on DuckDB, which needed neither: its staging model has always been a view, and the keyword that fixed the sampler on Postgres changed its time much less.</p>
+</section>
+
+<h2 id="timings">Every case, before and after</h2>
+<p>Each row is one query or dbt model, timed as it was and with one change. Quick queries are timed 7 times after a warm-up run, and the table gives the median. The two models are timed once each, as a rebuild takes seconds to minutes: the a-priori model under <code>EXPLAIN ANALYZE</code>, which also records what each step of the plan did, and the reserve draws by dbt. Every pair gives the same answer: the study compares the two results, row for row, to a relative 10<sup>−9</sup>.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Timings before and after each fix">
+<table class="metrics text-cells perf-table">
+  <thead><tr><th scope="col">Case</th><th scope="col">Engine</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Faster by</th><th scope="col">What the plan showed</th></tr></thead>
+  <tbody><tr><td><a href="#statistics">A-priori loss ratios, staging statistics</a></td><td>Postgres</td><td class="num">316</td><td class="num">6.1</td><td class="num">52×</td><td>14 accident years expected, 3,340 came; one median recomputed 3,340 times</td></tr><tr><td><a href="#hash">Bootstrap reserve draws, the hash CTE</a></td><td>Postgres</td><td class="num">198</td><td class="num">71.4</td><td class="num">2.8×</td><td>the hash called 16 times in the plan, then 7</td></tr><tr><td><a href="#hash">Bootstrap reserve draws, the hash CTE</a></td><td>DuckDB</td><td class="num">1.4</td><td class="num">1.2</td><td class="num">1.2×</td><td>DuckDB's plan does not list its expressions</td></tr><tr><td><a href="#pre-aggregation">Mean draw factor by line, pre-aggregated</a></td><td>Postgres</td><td class="num">2.4</td><td class="num">1.5</td><td class="num">1.5×</td><td>14,240,000 rows out of the join, then 3,560</td></tr><tr><td><a href="#pre-aggregation">Mean draw factor by line, pre-aggregated</a></td><td>DuckDB</td><td class="num">0.137</td><td class="num">0.092</td><td class="num">1.5×</td><td>14,240,000 rows out of the join, then 3,560</td></tr><tr><td><a href="#layout">One book from Parquet, file sorted by book</a></td><td>DuckDB</td><td class="num">0.041</td><td class="num">0.008</td><td class="num">5.3×</td><td>117 of 117 row groups read, then 1</td></tr></tbody>
+</table>
+</div>
+<p class="chart-note">Seconds of wall time. Timings depend on the machine, so they are kept out of <code>results.json</code> and out of <code>make all</code>'s checks; <code>results/performance.json</code> records the machine and versions with every run.</p>
+
+<h2 id="statistics">A planner that could not see through a cast</h2>
+<p>On DuckDB the CAS staging model is a view: it casts the raw file's text columns to numbers and dates, and the models downstream read through it. Postgres chooses a plan from estimates of how many rows each step returns, and it cannot estimate a filter on a cast of raw text, so it guesses. For the a-priori loss ratios it expected 14 accident years of quality books, where there are 3,340.</p>
+<p>On that estimate it put the pooled spread of the a priori, a single median over every book's log deviations, on the inner side of a nested loop whose outer side it expected to return 1 row. A nested loop runs its inner side once for each outer row. 3,340 rows came, and the median was computed 3,340 times, 92 ms each: 307 of the 316 seconds the query took.</p>
+<p>The fix has two parts, both in <a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/dbt_project.yml">dbt_project.yml</a>. On Postgres the staging model is a table, so the casts run once and the planner can read the typed columns, and every table is analysed as soon as it is built (<a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/postgres.sql"><code>macros/postgres.sql</code></a>), so it knows their row counts and value distributions. With them it expected 870 accident years, the costliest step a nested loop repeated ran 3,340 times at 0.7 ms, 2.3 seconds in all, and the query took 6.1 seconds.</p>
+<details class="sql"><summary>The fix, in dbt_project.yml and macros/postgres.sql</summary>
+<p class="sql-note">Staging is a table on Postgres, and every table is analysed once built; <code>postgres_tuning: false</code> turns both off for the study.</p>
+<pre class="code"><code><span class="tok-c">-- dbt_project.yml, models: staging:</span>
++materialized: &quot;<span class="tok-j">{{ &#x27;table&#x27; if target.type == &#x27;postgres&#x27; and var(&#x27;postgres_tuning&#x27;, true) else &#x27;view&#x27; }}</span>&quot;
+
+<span class="tok-c">-- macros/postgres.sql, run after every model (+post-hook)</span>
+<span class="tok-j">{% macro analyze_on_postgres() %}</span>
+  <span class="tok-j">{%- if target.type == &#x27;postgres&#x27; and var(&#x27;postgres_tuning&#x27;)
+        and config.get(&#x27;materialized&#x27;) in (&#x27;table&#x27;, &#x27;incremental&#x27;) -%}</span>
+    analyze <span class="tok-j">{{ this }}</span>
+  <span class="tok-j">{%- endif -%}</span>
+<span class="tok-j">{% endmacro %}</span></code></pre>
+</details>
+
+<h2 id="hash">The same hash, computed again in every expression</h2>
+<p>The bootstrap's gamma sampler draws its random numbers from a hash of the seed, the book, the replicate and the draw (<a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/gamma.sql"><code>macros/gamma.sql</code></a>). One CTE computes each candidate's hash and its normal deviate; the next ones use the deviate in several expressions. Postgres flattens a CTE into the query that reads it, so with no other instruction it copies the expression into every place that uses it: the plan's expressions called the hash 16 times, each copy computed for every candidate. Writing the CTE <code>as materialized</code> makes Postgres compute it once and store the rows: the plan's expressions then call the hash 7 times, and building the reserve draws at 100 draws per book took 71.4 seconds instead of 198.</p>
+<p>DuckDB accepts the same keyword, and the study times it there too: there the build took 1.4 seconds without the keyword and 1.2 with it, a smaller gain than on Postgres. DuckDB's plan does not list the expressions it computes, so the study can time it but not count its hash calls.</p>
+<details class="sql"><summary>The CTE, in macros/gamma.sql</summary>
+<p class="sql-note"><code>materialize_hashes: false</code> drops the keyword for the study.</p>
+<pre class="code"><code>    <span class="tok-c">-- materialized: each candidate&#x27;s hash and normal deviate are computed once. Without</span>
+    <span class="tok-c">-- it Postgres flattens these CTEs and repeats the hash in every expression that uses</span>
+    <span class="tok-c">-- z; chapter 13 (scripts/performance_study.py) times both ways.</span>
+    normals <span class="tok-k">as</span> <span class="tok-j">{{ &#x27;materialized&#x27; if var(&#x27;materialize_hashes&#x27;) }}</span> (
+        <span class="tok-k">select</span>
+            *,
+            sqrt(-<span class="tok-n">2</span> * ln(rng_uniform(h, <span class="tok-n">0</span>))) * cos(<span class="tok-n">2</span> * pi() * rng_uniform(h, <span class="tok-n">1</span>)) <span class="tok-k">as</span> z,
+            ln(rng_uniform(h, <span class="tok-n">2</span>))                                                <span class="tok-k">as</span> ln_u
+        <span class="tok-k">from</span> candidates
+    ),</code></pre>
+</details>
+
+<h2 id="pre-aggregation">Aggregate before you join</h2>
+<p>The mean bootstrap development factor by line of business and lag reads 14,280,000 draws. Written the obvious way, the query joins every draw to its book's line, then averages: the join produces 14,240,000 rows. Averaging each book first, as a sum and a count, and joining those, leaves the join 3,560 rows to produce, one for each book and lag, and the books' sums and counts give the same average.</p>
+<p>On Postgres that took the query from 2.4 seconds to 1.5, and on DuckDB from 0.137 to 0.092.</p>
+<details class="sql"><summary>Both queries</summary>
+<p class="sql-note">Join first, then aggregate; and aggregate first, then join. Both run unchanged on DuckDB and Postgres.</p>
+<pre class="code"><code><span class="tok-c">-- before</span>
+<span class="tok-k">select</span> b.lob, f.dev_lag, avg(f.dev_factor) <span class="tok-k">as</span> mean_factor
+<span class="tok-k">from</span> int_bootstrap__draw_factors <span class="tok-k">as</span> f
+<span class="tok-k">inner</span> <span class="tok-k">join</span> fct_reserve_backtest <span class="tok-k">as</span> b <span class="tok-k">on</span> f.triangle_id = b.triangle_id
+<span class="tok-k">group</span> <span class="tok-k">by</span> b.lob, f.dev_lag
+<span class="tok-k">order</span> <span class="tok-k">by</span> b.lob, f.dev_lag
+
+<span class="tok-c">-- after</span>
+<span class="tok-k">with</span> per_book <span class="tok-k">as</span> (
+    <span class="tok-k">select</span> triangle_id, dev_lag, sum(dev_factor) <span class="tok-k">as</span> total, count(dev_factor) <span class="tok-k">as</span> n
+    <span class="tok-k">from</span> int_bootstrap__draw_factors
+    <span class="tok-k">group</span> <span class="tok-k">by</span> triangle_id, dev_lag
+)
+
+<span class="tok-k">select</span> b.lob, p.dev_lag, sum(p.total) / sum(p.n) <span class="tok-k">as</span> mean_factor
+<span class="tok-k">from</span> per_book <span class="tok-k">as</span> p
+<span class="tok-k">inner</span> <span class="tok-k">join</span> fct_reserve_backtest <span class="tok-k">as</span> b <span class="tok-k">on</span> p.triangle_id = b.triangle_id
+<span class="tok-k">group</span> <span class="tok-k">by</span> b.lob, p.dev_lag
+<span class="tok-k">order</span> <span class="tok-k">by</span> b.lob, p.dev_lag</code></pre>
+</details>
+
+<h2 id="layout">Write the file in the order you read it</h2>
+<p>The console's tables are Parquet files, and Parquet stores each column in row groups, with each group's minimum and maximum. A query that filters on a column can skip every group whose range cannot hold the value, but only if the file is sorted so that the value sits in few groups. The study writes the bootstrap's 14,280,000 draw factors twice, 311 MB each: once in draw order, as the bootstrap makes them, and once in book order. Reading one book's 40,000 rows scanned 117 of 117 row groups from the first file and 1 from the second, and took 41 ms instead of 8 ms.</p>
+<p>The console's published tables are small enough to read whole, but the same choice decides how much a browser downloads from a larger one: DuckDB-WASM fetches only the row groups a query needs.</p>
+<details class="sql"><summary>The two files and the query</summary>
+<p class="sql-note">Each file holds every row; only the order differs.</p>
+<pre class="code"><code>copy (<span class="tok-k">select</span> * <span class="tok-k">from</span> int_bootstrap__draw_factors
+      <span class="tok-k">order</span> <span class="tok-k">by</span> replicate, draw, triangle_id, dev_lag) to <span class="tok-s">&#x27;draws_by_draw.parquet&#x27;</span>;
+copy (<span class="tok-k">select</span> * <span class="tok-k">from</span> int_bootstrap__draw_factors
+      <span class="tok-k">order</span> <span class="tok-k">by</span> triangle_id, replicate, draw, dev_lag) to <span class="tok-s">&#x27;draws_by_book.parquet&#x27;</span>;
+
+<span class="tok-c">-- before</span>
+<span class="tok-k">select</span> replicate, dev_lag, avg(dev_factor) <span class="tok-k">as</span> mean_factor, count(*) <span class="tok-k">as</span> draws
+<span class="tok-k">from</span> read_parquet(<span class="tok-s">&#x27;draws_by_draw.parquet&#x27;</span>)
+<span class="tok-k">where</span> triangle_id = <span class="tok-s">&#x27;wkcomp:1066&#x27;</span>
+<span class="tok-k">group</span> <span class="tok-k">by</span> replicate, dev_lag
+<span class="tok-k">order</span> <span class="tok-k">by</span> replicate, dev_lag;
+
+<span class="tok-c">-- after</span>
+<span class="tok-k">select</span> replicate, dev_lag, avg(dev_factor) <span class="tok-k">as</span> mean_factor, count(*) <span class="tok-k">as</span> draws
+<span class="tok-k">from</span> read_parquet(<span class="tok-s">&#x27;draws_by_book.parquet&#x27;</span>)
+<span class="tok-k">where</span> triangle_id = <span class="tok-s">&#x27;wkcomp:1066&#x27;</span>
+<span class="tok-k">group</span> <span class="tok-k">by</span> replicate, dev_lag
+<span class="tok-k">order</span> <span class="tok-k">by</span> replicate, dev_lag;</code></pre>
+</details>
+
+<h2 id="method">How it's timed</h2>
+<ul>
+  <li><b>Same answer first.</b> Each pair of results is compared row for row, every double to a relative 10<sup>−9</sup>. A fix that changed an answer would not be a fix.</li>
+  <li><b>Medians, after a warm-up.</b> Quick queries run once to warm the caches, then 7 times; the median is reported and every run is kept in <code>results/performance.json</code>. The a-priori model is timed once each way, as a <code>create table</code> under <code>EXPLAIN ANALYZE</code>; the reserve draws once each way, from dbt's <code>run_results.json</code>.</li>
+  <li><b>Plans, not guesses.</b> Every explanation on this page is read from the engine's own plan: <code>EXPLAIN (ANALYZE, FORMAT JSON)</code> on DuckDB, and <code>EXPLAIN</code>, with <code>ANALYZE</code> where the query finishes, on Postgres. The study records the row groups scanned, the rows each join produced, the join methods and the hash calls.</li>
+  <li><b>A schema of its own.</b> The Postgres cases build into <code>loss_ledger_perf</code>, so the study never touches the build that <code>make postgres</code> compares with DuckDB.</li>
+  <li><b>One machine.</b> Every time here was taken on one machine, 4 CPU cores (Linux, x86_64), on 2026-12-21, with DuckDB 2.0.1 and PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1) on the same host. Another machine will give other times; the ratios, and the plans, are what should carry over.</li>
+</ul>
+
+<h2 id="reproduce" class="appendix">Reproduce it</h2>
+<p>The study needs the DuckDB warehouse and, for the Postgres cases, the server and build of <code>make postgres</code> (see the README, <a href="https://github.com/Exios66/insurance-sql#the-same-models-on-postgres">"The same models on Postgres"</a>).</p>
+<pre class="repro"><code>make all            # the DuckDB warehouse
+make postgres       # the Postgres build the study compares with
+make performance    # times every case, writes results/performance.json
+make report         # rebuilds this page from it</code></pre>
+</main>
+<footer>
+  <p class="foot-author"><b>Jack J. Burleson</b></p>
+  <p class="foot-links"><a href="https://exios66.github.io/resume/">Portfolio</a><a href="https://exios66.github.io/resume/projects/loss-ledger.html">This project on the portfolio</a><a href="index.html">The reserving case</a><a href="pricing.html">The pricing case</a><a href="ledger.html">The SQL patterns case</a><a href="console.html">The SQL console</a><a href="https://github.com/Exios66/insurance-sql">Code and reproducible pipeline</a><a href="#top">Back to top</a></p>
+  <p>Engines: DuckDB 2.0.1 and PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Data: the CAS Loss Reserve Database (NAIC Schedule P) and the bootstrap built from it. Every number on this page is generated by <code>scripts/performance_study.py</code>.</p>
+</footer>
+</div>
+<script>window.CASE_DATA = {};</script>
+<script>/* Loss Ledger report charts: vanilla SVG, theme tokens from CSS custom properties.
+   Helpers (frame, scales, tooltip, table view, nav, theme toggle) are shared with the
+   Telematics Risk Model report. Every chart has a hover layer and a table view. */
+(function () {
+  "use strict";
+  const D = window.CASE_DATA;
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
+  const pct = (v, d = 0) => (v == null ? "–" : (100 * v).toFixed(d) + "%");
+
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function text(parent, x, y, s, cls, anchor) {
+    const t = el("text", { x, y, class: cls || "tick", "text-anchor": anchor || "start" }, parent);
+    t.textContent = s;
+    return t;
+  }
+  function linear(d0, d1, r0, r1) {
+    const f = (v) => r0 + ((v - d0) / (d1 - d0)) * (r1 - r0);
+    f.inv = (p) => d0 + ((p - r0) / (r1 - r0)) * (d1 - d0);
+    return f;
+  }
+  function logScale(d0, d1, r0, r1) {
+    const a = Math.log(d0), b = Math.log(d1);
+    const f = (v) => r0 + ((Math.log(Math.max(v, d0 * 1e-3)) - a) / (b - a)) * (r1 - r0);
+    return f;
+  }
+  function niceTicks(lo, hi, n) {
+    const step = Math.pow(10, Math.floor(Math.log10((hi - lo) / n)));
+    const err = ((hi - lo) / n) / step;
+    const m = err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+    const s = m * step, out = [];
+    for (let v = Math.ceil(lo / s) * s; v <= hi + 1e-9; v += s) out.push(+v.toFixed(10));
+    return out;
+  }
+  function logTicks(lo, hi) {
+    const out = [], mults = Math.log10(hi / lo) > 2.2 ? [1] : Math.log10(hi / lo) > 1.2 ? [1, 3] : [1, 2, 5];
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++)
+      for (const m of mults) { const v = m * Math.pow(10, e); if (v >= lo * 0.999 && v <= hi * 1.001) out.push(v); }
+    return out;
+  }
+  const narrowHost = (host) => host.getBoundingClientRect().width < 560;
+  const short = (v) => (v >= 1 ? +v.toFixed(2) + "" : +v.toPrecision(2) + "");
+
+  /* ---------- frame: svg with plot area, gridlines and axes ---------- */
+  function frame(host, opts) {
+    const W0 = opts.width || 720, H0 = opts.height || 360;
+    const W = Math.max(260, Math.round(host.getBoundingClientRect().width) || W0);
+    const H = opts.fixedH || W >= W0 ? H0 : Math.round(Math.max(opts.minH || 220, H0 * Math.min(1, (W / W0) * 1.35)));
+    const m = Object.assign({ t: 12, r: 16, b: 44, l: 56 }, opts.margin || {});
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+                            "aria-label": opts.aria || "" }, host);
+    const g = el("g", {}, svg);
+    const px = [m.l, W - m.r], py = [H - m.b, m.t];
+    const x = opts.xlog ? logScale(opts.x[0], opts.x[1], px[0], px[1]) : linear(opts.x[0], opts.x[1], px[0], px[1]);
+    const y = opts.ylog ? logScale(opts.y[0], opts.y[1], py[0], py[1]) : linear(opts.y[0], opts.y[1], py[0], py[1]);
+    const grid = el("g", {}, g);
+    const yt = opts.yticks || (opts.ylog ? logTicks(opts.y[0], opts.y[1]) : niceTicks(opts.y[0], opts.y[1], 5));
+    for (const v of yt) {
+      el("line", { x1: px[0], x2: px[1], y1: y(v), y2: y(v), class: "grid" }, grid);
+      text(grid, px[0] - 8, y(v) + 4, opts.yfmt ? opts.yfmt(v) : short(v), "tick", "end");
+    }
+    if (opts.xticks) for (const [v, s] of opts.xticks) text(grid, x(v), py[0] + 18, s, "tick", "middle");
+    el("line", { x1: px[0], x2: px[1], y1: py[0], y2: py[0], class: "axis" }, grid);
+    if (opts.xlabel) text(g, (px[0] + px[1]) / 2, H - 6, opts.xlabel, "axis-label", "middle");
+    if (opts.ylabel) {
+      const t = text(g, 0, 0, opts.ylabel, "axis-label", "middle");
+      t.setAttribute("transform", `translate(12 ${(py[0] + py[1]) / 2}) rotate(-90)`);
+    }
+    return { svg, g, x, y, px, py, W, H };
+  }
+
+  /* ---------- tooltip ---------- */
+  const tip = document.createElement("div");
+  tip.className = "tooltip";
+  tip.setAttribute("role", "status");
+  document.body.appendChild(tip);
+  function showTip(evt, html) {
+    tip.innerHTML = html;
+    tip.style.display = "block";
+    const r = tip.getBoundingClientRect();
+    let x = evt.clientX + 14, y = evt.clientY + 14;
+    if (x + r.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - r.width - 14);
+    if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  }
+  function hideTip() { tip.style.display = "none"; }
+  function hoverTarget(parent, attrs, html) {
+    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
+    t.removeAttribute("tag");
+    t.addEventListener("mousemove", (e) => showTip(e, html()));
+    t.addEventListener("mouseleave", hideTip);
+    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
+      showTip({ clientX: b.right, clientY: b.top }, html()); });
+    t.addEventListener("blur", hideTip);
+    return t;
+  }
+
+  /* ---------- table view ---------- */
+  function table(host, head, rows, caption) {
+    const det = document.createElement("details");
+    det.className = "table-view";
+    det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
+    const tbl = document.createElement("table");
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+      rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
+    /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
+    const box = document.createElement("div");
+    box.className = "table-scroll";
+    box.tabIndex = 0;
+    box.setAttribute("role", "region");
+    const title = host.closest("figure")?.querySelector("figcaption b")?.textContent;
+    box.setAttribute("aria-label", [title || "Chart", caption || "data table"].join(": "));
+    box.appendChild(tbl);
+    det.appendChild(box);
+    host.appendChild(det);
+  }
+  function legend(host, items) {
+    const div = document.createElement("div");
+    div.className = "legend";
+    div.innerHTML = items.map(([cls, s, kind]) =>
+      `<span><i class="key ${kind || "line"} ${cls}"></i>${s}</span>`).join("");
+    host.appendChild(div);
+  }
+  function line(g, pts, cls) {
+    return el("path", { d: "M" + pts.map((p) => p.join(",")).join("L"), class: "line " + cls }, g);
+  }
+  function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
+  function crosshair(f, xs, fn, label) {
+    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
+       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
+       readers hear the same text as the tooltip. */
+    const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
+    v.style.display = "none";
+    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
+      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
+    let cur = 0;
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "");
+    function place(i) {
+      cur = i;
+      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(fn(i)));
+    }
+    function atPoint(i) {
+      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+      const s = pt.matrixTransform(f.svg.getScreenCTM());
+      return { clientX: s.x, clientY: s.y };
+    }
+    r.addEventListener("mousemove", (e) => {
+      const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
+      let best = 0;
+      xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
+      place(best);
+      showTip(e, fn(best));
+    });
+    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur)); });
+    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = xs.length - 1;
+      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
+      let i;
+      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
+      else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      place(i);
+      showTip(atPoint(i), fn(i));
+    });
+  }
+
+
+  function roundedTop(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+  }
+
+  /* ================= Shared formatting ================= */
+
+  const thou = (v) => Math.round(v).toLocaleString("en-US");
+  const SHORT = { comauto: "Commercial auto", medmal: "Medical malpractice", othliab: "Other liability",
+    ppauto: "Private passenger auto", prodliab: "Product liability", wkcomp: "Workers' comp", all: "All lines" };
+  function roundedRight(x, y, w, h, r) {
+    r = Math.min(r, w, h / 2);
+    return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+  }
+  function stat(parent, value, label, cls) {
+    const d = document.createElement("div"); d.className = "stat";
+    d.innerHTML = `<div class="stat-v ${cls || ""}">${value}</div><div class="stat-k">${label}</div>`;
+    parent.appendChild(d);
+  }
+
+  /* ================= Funnel: books left after each quality rule ================= */
+  /* rules after the first read as continuations ("and positive ..."): show them as "+ positive ..." */
+  const ruleLabel = (rule) => rule.startsWith("and ") ? "+ " + rule.slice(4) : rule;
+  function funnel(host) {
+    const rows = D.funnel, max = rows[0].triangles;
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    const rowH = 50, padR = 96, H = rows.length * rowH + 8;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Books remaining after each data-quality rule" }, host);
+    const x = linear(0, max, 0, W - padR);
+    rows.forEach((r, i) => {
+      const y = i * rowH + 4, prev = i ? rows[i - 1].triangles : null;
+      text(svg, 0, y + 14, ruleLabel(r.rule), "tick");
+      el("path", { d: roundedRight(0, y + 22, Math.max(2, x(r.triangles)), 16, 4), class: "bar s1" }, svg);
+      const t = text(svg, x(r.triangles) + 8, y + 35, String(r.triangles), "direct");
+      if (prev != null) {
+        const s = el("tspan", { class: "tick", dx: 6 }, t);
+        s.textContent = `−${prev - r.triangles}`;
+      }
+      hoverTarget(svg, { x: 0, y, width: W, height: rowH - 4 }, () =>
+        `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
+        (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
+    });
+    table(host, ["Step", "Rule", "Books remaining", "Removed"],
+      rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
+  }
+
+  /* ================= Triangle: one book, known vs future, projection vs actual ================= */
+  function triangle(host) {
+    const books = D.examples, VY = D.valuationYear;
+    let current = 0;
+    const ctl = document.createElement("div"); ctl.className = "controls";
+    ctl.innerHTML = `<span class="ctl-label">Book</span>` + books.map((b, i) =>
+      `<button type="button" data-i="${i}" aria-pressed="${i === 0}">${b.company_name}</button>`).join("");
+    host.appendChild(ctl);
+    legend(host, [["seq", `Known at the end of ${VY}`, "seq"], ["", "In the future (hatched)", "hatch"]]);
+    const area = document.createElement("div"); host.appendChild(area);
+    const scale = document.createElement("div"); scale.className = "scale-legend";
+    scale.innerHTML = `Share of the accident year's final paid <span>0%</span><span class="ramp"></span><span>100%</span>`;
+    host.appendChild(scale);
+    const verdict = document.createElement("div"); verdict.className = "verdict"; host.appendChild(verdict);
+    const tableHost = document.createElement("div"); host.appendChild(tableHost);
+    const live = document.createElement("p"); live.className = "sr-only"; live.setAttribute("aria-live", "polite");
+    host.appendChild(live);
+
+    function draw() {
+      const b = books[current];
+      area.innerHTML = ""; verdict.innerHTML = ""; tableHost.innerHTML = "";
+      const W = Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
+      const narrow = W < 560, left = narrow ? 40 : 52, top = 22;
+      const cs = Math.min(44, Math.floor((W - left - 4) / 10)), H = top + cs * 10 + 6;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Paid-loss triangle for ${b.company_name}, known and future cells` }, area);
+      const uid = "hatch" + current;
+      const defs = el("defs", {}, svg);
+      const pat = el("pattern", { id: uid, width: 6, height: 6, patternUnits: "userSpaceOnUse",
+        patternTransform: "rotate(45)" }, defs);
+      el("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "hatch-line" }, pat);
+      const years = [...new Set(b.cells.map((c) => c.accident_year))].sort();
+      const final = {};
+      b.cells.forEach((c) => { if (c.dev_lag === 10) final[c.accident_year] = c.actual_paid; });
+      for (let k = 1; k <= 10; k++)
+        text(svg, left + (k - 0.5) * cs, 14, narrow ? String(k) : (k === 1 ? "Yr 1" : String(k)), "tick small", "middle");
+      years.forEach((ay, r) => text(svg, left - 6, top + (r + 0.5) * cs + 4, narrow ? "’" + String(ay).slice(2) : ay, "tick small", "end"));
+      b.cells.forEach((c) => {
+        const r = years.indexOf(c.accident_year), x = left + (c.dev_lag - 1) * cs, y = top + r * cs;
+        const v = Math.max(0, Math.min(1, c.actual_paid / final[c.accident_year]));
+        const rect = el("rect", { x, y, width: cs, height: cs, rx: 3, class: "cell seq" }, svg);
+        rect.style.setProperty("--v", v.toFixed(3));
+        if (!c.is_known) el("rect", { x: x + 1, y: y + 1, width: cs - 2, height: cs - 2, rx: 3, fill: `url(#${uid})` }, svg);
+        hoverTarget(svg, { x, y, width: cs, height: cs }, () => {
+          const head = `<b>Accident year ${c.accident_year}, development year ${c.dev_lag}</b><br>`;
+          if (c.is_known) return head + `Known: ${thou(c.actual_paid)} paid to date`;
+          const diff = c.projected_paid / c.actual_paid - 1;
+          return head + `Chain-ladder projection: ${thou(c.projected_paid)}<br>Actually paid: ${thou(c.actual_paid)}` +
+            `<br>Projection ${diff >= 0 ? "high" : "low"} by ${Math.abs(100 * diff).toFixed(1)}%`;
+        });
+      });
+      /* the valuation diagonal: a staircase between known and future cells */
+      let d = `M${left + 10 * cs},${top}`;
+      years.forEach((ay, r) => {
+        const known = Math.min(10, VY - ay + 1), xk = left + known * cs;
+        d += `H${xk}V${top + (r + 1) * cs}`;
+      });
+      el("path", { d, class: "refline", fill: "none" }, svg);
+
+      const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
+      const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
+      stat(verdict, thou(b.estimated_reserve), `Estimated reserve, ${VY} ($000)`);
+      stat(verdict, `${thou(b.reserve_p02_5)}–${thou(b.reserve_p97_5)}`, "95% interval (Mack, lognormal)");
+      stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
+      stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
+        inside ? "hit-ok" : "miss");
+      table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
+        b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),
+          f.realized_factor == null ? "–" : f.realized_factor.toFixed(4),
+          f.realized_factor == null ? "–" : (f.realized_factor - f.dev_factor >= 0 ? "+" : "−") +
+            Math.abs(f.realized_factor - f.dev_factor).toFixed(4)]),
+        `${b.company_name}, development factors estimated in ${VY} and realized afterwards`);
+      live.textContent = `Showing ${b.company_name}. Actual outcome ${where.toLowerCase()} the 95% interval.`;
+    }
+    ctl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button"); if (!btn) return;
+      current = +btn.dataset.i;
+      ctl.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === btn)));
+      draw();
+    });
+    draw();
+  }
+
+  /* ================= Intervals: every book, sorted by interval width ================= */
+  function intervals(host) {
+    const books = D.books.map((b) => ({ id: b[0], name: b[1], lob: b[2], est: b[3], act: b[4], lo: b[5], hi: b[6],
+      cv: b[7], pit: b[8], rank: b[9] })).sort((a, b) => a.rank - b.rank); /* the warehouse's order */
+    const n = books.length, Y0 = 0.1, Y1 = 10;
+    const clamp = (v) => Math.max(Y0, Math.min(Y1, v));
+    legend(host, [["in", "Actual, inside its 95% interval", "dot"], ["out", "Actual, outside", "ring"],
+      ["", "95% interval", "line"]]);
+    host.querySelector(".legend .key.dot.in").style.background = "var(--s1)";
+    host.querySelector(".legend .key.line").style.background = "var(--axis)";
+    const f = frame(host, { width: 760, height: 400, minH: 300, x: [-2, n + 1], y: [Y0, Y1], ylog: true,
+      yticks: [0.1, 0.2, 0.5, 1, 2, 5, 10], yfmt: (v) => v + "×", margin: { t: 44, l: 52, b: 34 },
+      ylabel: "Actual ÷ estimate", xlabel: host.getBoundingClientRect().width < 560 ? "Books: narrowest interval → widest" : "Books, from the narrowest interval to the widest",
+      aria: "Actual reserve against the 95% interval for every book, sorted by interval width" });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(1), y2: f.y(1), class: "refline" }, f.g);
+    const narrow = f.W < 560;
+    /* quarters by interval width, labelled with their coverage; each band holds the books
+       the warehouse put in it (ntile(4) sizes, not n / 4), so its label matches its books */
+    let start = 0;
+    D.width.forEach((w, i) => {
+      const a = start, b = start + w.triangles - 1, xm = (f.x(a) + f.x(b)) / 2;
+      start += w.triangles;
+      if (i) el("line", { x1: f.x(a - 0.5), x2: f.x(a - 0.5), y1: f.py[1] - 40, y2: f.py[0], class: "band-sep" }, f.g);
+      text(f.g, xm, f.py[1] - 26, narrow ? pct(w.coverage_95) : `${pct(w.coverage_95)} inside`, "band-label", "middle");
+      text(f.g, xm, f.py[1] - 11, narrow ? (i === 3 ? "widest" : `CV ≤${pct(w.max_mack_cv)}`) : (i === 0 ? "narrowest quarter" : i === 3 ? "widest quarter" : `quarter ${i + 1}`), "band-sub", "middle");
+    });
+    const ints = el("g", {}, f.g), marks = el("g", {}, f.g);
+    let off = 0;
+    books.forEach((b, i) => {
+      const x = f.x(i), inside = b.pit >= 0.025 && b.pit <= 0.975;
+      el("line", { x1: x, x2: x, y1: f.y(clamp(b.lo / b.est)), y2: f.y(clamp(b.hi / b.est)),
+        class: "interval" + (inside ? "" : " miss") }, ints);
+      const r = b.act / b.est, rc = clamp(r);
+      if (r !== rc || r <= 0) off++;
+      if (r !== rc || r <= 0) {
+        const y = f.y(rc), s = rc === Y1 ? -1 : 1;
+        el("path", { d: `M${x - 3.5},${y}L${x + 3.5},${y}L${x},${y - 6 * s}Z`, class: "edge" }, marks);
+      } else if (inside) el("circle", { cx: x, cy: f.y(r), r: narrow ? 1.6 : 2.2, class: "dot in" }, marks);
+      else el("circle", { cx: x, cy: f.y(r), r: narrow ? 2.2 : 3, class: "ring out" }, marks);
+    });
+    text(f.g, f.px[1], f.y(1) - 6, "estimate", "ref-label halo", "end");
+    crosshair(f, books.map((_, i) => i), (i) => {
+      const b = books[i], inside = b.pit >= 0.025 && b.pit <= 0.975;
+      return `<b>${b.name}</b><br>${SHORT[b.lob]}<br>Estimate ${thou(b.est)} · interval ${thou(b.lo)}–${thou(b.hi)}` +
+        `<br>Actual ${thou(b.act)} · ${inside ? "inside" : (b.pit < 0.025 ? "below" : "above")} · PIT ${b.pit.toFixed(2)}` +
+        `<br>Coefficient of variation ${(100 * b.cv).toFixed(1)}%`;
+    }, "Books, from the narrowest interval to the widest. Use the arrow keys to step through them.");
+    const note = document.createElement("p"); note.className = "chart-note";
+    note.textContent = `${off} books whose actual reserve was outside 0.1× to 10× the estimate (including zero or negative, when recoveries exceeded payments) are drawn as triangles at the edge.`;
+    host.appendChild(note);
+    table(host, ["Quarter by interval width", "Books", "CV range", "In 95% interval", "In 50% interval", "Above", "Below"],
+      D.width.map((w) => [w.width_quartile, w.triangles, `${pct(w.min_mack_cv, 1)}–${pct(w.max_mack_cv, 1)}`,
+        pct(w.coverage_95), pct(w.coverage_50), pct(w.share_above_95), pct(w.share_below_95)]),
+      "coverage by quarter of interval width; per-book results are in results/backtest_by_triangle.csv");
+  }
+
+  /* ================= PIT histogram ================= */
+  function pit(host) {
+    // data-source names another histogram in CASE_DATA (the reported-incurred scoreboard)
+    const rows = D[host.dataset.source || "pit"], total = rows.reduce((s, r) => s + r.triangles, 0), expect = total / rows.length;
+    const ymax = Math.max(...rows.map((r) => r.triangles)) * 1.12;
+    const f = frame(host, { width: 720, height: 300, minH: 240, x: [-0.5, 9.5], y: [0, ymax],
+      xticks: Array.from({ length: 11 }, (_, i) => [i - 0.5, f2(i / 10)]), margin: { b: 44, l: 48, r: 20 },
+      ylabel: "Books", xlabel: "Where the actual landed in the predicted distribution (PIT)",
+      aria: "Histogram of PIT values in ten bins against a flat calibrated reference" });
+    function f2(v) { return v.toFixed(1); }
+    const bw = (f.x(1) - f.x(0)) - 4;
+    rows.forEach((r, i) => {
+      const x0 = f.x(i) - bw / 2, y0 = f.y(r.triangles);
+      el("path", { d: roundedTop(x0, y0, bw, f.py[0] - y0, 4), class: "bar s1" }, f.g);
+      hoverTarget(f.g, { x: x0 - 2, y: f.py[1], width: bw + 4, height: f.py[0] - f.py[1] }, () =>
+        `<b>PIT ${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}</b><br>${r.triangles} books` +
+        `<br>${Math.round(expect)} expected if calibrated`);
+    });
+    el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
+    text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    table(host, ["PIT range", "Books", "Expected if calibrated"],
+      rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
+  }
+
+  /* ================= Coverage by line: two dot-plot panels ================= */
+  function coverage(host) {
+    const lines = D.byLob.filter((r) => r.lob !== "all").sort((a, b) => b.coverage_95 - a.coverage_95);
+    const rows = [...lines, D.byLob.find((r) => r.lob === "all")];
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 30, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by line of business` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH, total = r.lob === "all";
+        if (total) el("line", { x1: 0, x2: W, y1: y - rowH / 2, y2: y - rowH / 2, class: "axis" }, svg);
+        const t = text(svg, labelW - 10, y + 4, `${SHORT[r.lob]} (${r.triangles})`, total ? "direct" : "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: total ? 6 : 4.5, class: "dot " + (total ? "total" : "s1") }, svg);
+        if (total) text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.lobNames[r.lob]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
+      });
+    });
+    table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
+      rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), signedPct(r.median_error_pct_of_reserve)]));
+  }
+
+  /* ================= Coverage by method: two dot-plot panels ================= */
+  function methods(host) {
+    // data-methods lists the methods to show, in order; every method if absent
+    const pick = host.dataset.methods ? host.dataset.methods.split(",") : null;
+    const rows = pick ? pick.map((m) => D.methods.find((r) => r.method === m)) : D.methods;
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    [["coverage_95", 0.95, "95% intervals"], ["coverage_50", 0.5, "50% intervals"]].forEach(([key, nominal, title]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = Math.min(196, Math.round(W * 0.52)), rowH = 34, top = 8, H = top + rows.length * rowH + 30;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Share of outcomes inside ${title} by method` }, cell);
+      const x = linear(0, 1, labelW, W - 14), y0 = top + rows.length * rowH;
+      [0, 0.25, 0.5, 0.75, 1].forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+        text(svg, x(v), y0 + 16, pct(v), "tick small", "middle");
+      });
+      el("line", { x1: x(nominal), x2: x(nominal), y1: top - 4, y2: y0, class: "refline" }, svg);
+      text(svg, x(nominal) - 4, H - 2, `promised ${pct(nominal)}`, "ref-label", "end");
+      rows.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 10, y + 4, D.methodNames[r.method], "tick", "end");
+        el("line", { x1: x(r[key]), x2: x(nominal), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r[key]), cy: y, r: 5, class: "dot s1" }, svg);
+        text(svg, x(r[key]) - 10, y + 4, pct(r[key]), "direct halo", "end");
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.methodNames[r.method]}</b><br>${pct(r[key])} of outcomes inside the ${title.replace(" intervals", "")} interval` +
+          `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
+          `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
+      });
+    });
+    table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
+      rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
+        pct(r.share_below_95), r.mean_interval_score_95.toFixed(3)]));
+  }
+
+  /* ================= Pricing (the French motor case, pricing.html) ================= */
+
+  /* Relativities: one small panel per factor. Ring = one-way (the level's own frequency
+     against the base level's); dot = minimum-bias, with every other factor held fixed.
+     Log scale, so 0.5 and 2 sit equally far from 1. */
+  function relativities(host) {
+    const rows = D.relativities, factors = D.factorOrder;
+    const lo = Math.min(...rows.map((r) => Math.min(r.relativity, r.one_way_relativity))) * 0.85;
+    const hi = Math.max(...rows.map((r) => Math.max(r.relativity, r.one_way_relativity))) * 1.15;
+    legend(host, [["s2", "One factor at a time (one-way)", "ring"], ["s1", "All seven together (minimum bias)", "dot"]]);
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    const ticks = [0.5, 1, 2, 4].filter((v) => v >= lo && v <= hi);
+    for (const factor of factors) {
+      const levels = rows.filter((r) => r.factor === factor).sort((a, b) => a.level_order - b.level_order);
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = D.factorLabels[factor]; cell.appendChild(pt);
+      const W = Math.max(260, Math.round(cell.getBoundingClientRect().width) || 360);
+      const labelW = 64, rowH = 24, top = 6, H = top + levels.length * rowH + 24;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+        "aria-label": `Claim-frequency relativities by ${D.factorLabels[factor]}, one-way and minimum-bias` }, cell);
+      const x = logScale(lo, hi, labelW, W - 12), y0 = top + levels.length * rowH;
+      ticks.forEach((v) => {
+        el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: v === 1 ? "refline" : "grid" }, svg);
+        text(svg, x(v), y0 + 16, "×" + v, "tick small", "middle");
+      });
+      levels.forEach((r, i) => {
+        const y = top + (i + 0.5) * rowH;
+        text(svg, labelW - 8, y + 4, r.level + (r.is_base ? " *" : ""), "tick", "end");
+        el("line", { x1: x(r.one_way_relativity), x2: x(r.relativity), y1: y, y2: y, class: "connector" }, svg);
+        el("circle", { cx: x(r.relativity), cy: y, r: 4.5, class: "dot s1" }, svg);
+        el("circle", { cx: x(r.one_way_relativity), cy: y, r: 4.5, class: "ring s2" }, svg);
+        hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+          `<b>${D.factorLabels[factor]}: ${r.level}</b>${r.is_base ? " (base level)" : ""}` +
+          `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
+          `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
+      });
+    }
+    table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
+      factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
+        .map((r) => [D.factorLabels[f], r.level + (r.is_base ? " (base)" : ""), thou(r.exposure), thou(r.claims),
+          fmt(r.one_way_relativity, 3), fmt(r.relativity, 3)])),
+      "relativities to each factor's base level, the level with the most exposure (starred in the chart)");
+  }
+
+  /* Credibility: each region's own training frequency (ring) pulled towards the
+     collective frequency (line) by 1 - Z; the dot is the credibility estimate. */
+  function credibility(host) {
+    const C = D.credibility, rows = C.regions_by_exposure;
+    const freqs = rows.flatMap((r) => [r.own_frequency, r.credibility_frequency]);
+    const lo = Math.min(...freqs) * 0.92, hi = Math.max(...freqs) * 1.06;
+    legend(host, [["s2", "Region's own frequency", "ring"], ["s1", "Credibility estimate", "dot"], ["ink", "Collective frequency", "line"]]);
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    /* on a narrow screen the label drops the exposure, which the table view and tooltip keep */
+    const narrow = W < 480;
+    const labelW = narrow ? 96 : Math.min(190, Math.round(W * 0.36)), rowH = 24, top = 8, H = top + rows.length * rowH + 42;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Each region's claim frequency, its own against the credibility estimate, smallest region first" }, host);
+    const x = linear(lo, hi, labelW, W - 16), y0 = top + rows.length * rowH;
+    niceTicks(lo, hi, narrowHost(host) ? 3 : 5).forEach((v) => {
+      el("line", { x1: x(v), x2: x(v), y1: top, y2: y0, class: "grid" }, svg);
+      text(svg, x(v), y0 + 16, v.toFixed(2), "tick small", "middle");
+    });
+    el("line", { x1: x(C.collective_frequency), x2: x(C.collective_frequency), y1: top - 4, y2: y0, class: "refline" }, svg);
+    rows.forEach((r, i) => {
+      const y = top + (i + 0.5) * rowH;
+      text(svg, labelW - 10, y + 4, narrow ? `${r.region} · Z ${fmt(r.credibility, 2)}`
+        : `${r.region} · ${thou(r.exposure)} · Z ${fmt(r.credibility, 2)}`, "tick", "end");
+      el("line", { x1: x(r.own_frequency), x2: x(r.credibility_frequency), y1: y, y2: y, class: "connector" }, svg);
+      el("circle", { cx: x(r.credibility_frequency), cy: y, r: 4.5, class: "dot s1" }, svg);
+      el("circle", { cx: x(r.own_frequency), cy: y, r: 4.5, class: "ring s2" }, svg);
+      hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+        `<b>Region ${r.region}</b><br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training` +
+        `<br>Own ${fmt(r.own_frequency, 4)} · credibility ${fmt(r.credibility_frequency, 4)}` +
+        `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
+    });
+    text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
+      rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
+        fmt(r.credibility_frequency, 4)]),
+      `smallest region first; collective frequency ${fmt(C.collective_frequency, 4)}`);
+  }
+
+  /* Lorenz: cumulative share of claims against cumulative share of exposure, cheapest
+     predicted risk first. The diagonal is a plan that cannot rank at all. */
+  function lorenz(host) {
+    const plans = D.lorenzPlans;
+    const f = frame(host, { width: 560, height: 420, minH: 300, fixedH: false, x: [0, 1], y: [0, 1],
+      xticks: [0, 0.25, 0.5, 0.75, 1].map((v) => [v, pct(v)]), yfmt: (v) => pct(v), margin: { l: 52, b: 46, r: 20 },
+      xlabel: narrowHost(host) ? "Share of car-years, cheapest first" : "Share of hold-out car-years, lowest predicted frequency first",
+      ylabel: "Share of hold-out claims",
+      aria: "Ordered Lorenz curves of the rating plans on the hold-out sample, with the diagonal of a plan that cannot rank" });
+    el("line", { x1: f.x(0), y1: f.y(0), x2: f.x(1), y2: f.y(1), class: "refline" }, f.g);
+    const angle = Math.atan2(f.y(0) - f.y(1), f.x(1) - f.x(0)) * 180 / Math.PI;
+    const lx = f.x(0.36), ly = f.y(0.36) - 8;
+    text(f.g, lx, ly, "no ranking (Gini 0)", "ref-label halo", "middle").setAttribute("transform", `rotate(${-angle} ${lx} ${ly})`);
+    plans.forEach((p) => line(f.g, D.lorenz[p.plan].map(([a, b]) => [f.x(a), f.y(b)]), p.cls));
+    legend(host, plans.map((p) => [p.cls, `${p.label} (Gini ${fmt(p.gini, 3)})`, "line"]));
+    const xs = D.lorenz[plans[0].plan].map(([a]) => a);
+    /* the curve is straight between its points (ties are grouped), so read it by interpolating */
+    const at = (pts, xv) => {
+      const j = pts.findIndex((q) => q[0] >= xv - 1e-12);
+      if (j < 0) return pts[pts.length - 1][1];
+      if (j === 0) return pts[0][1];
+      const [a, b] = [pts[j - 1], pts[j]];
+      return b[0] - a[0] < 1e-12 ? b[1] : a[1] + (b[1] - a[1]) * (xv - a[0]) / (b[0] - a[0]);
+    };
+    crosshair(f, xs, (i) => `<b>Cheapest ${pct(xs[i])} of car-years</b>` +
+      plans.map((p) => `<br>${p.label}: ${pct(at(D.lorenz[p.plan], xs[i]), 1)} of claims`).join(""),
+      "Lorenz curves: use arrow keys to move along the share of car-years");
+    table(host, ["Share of car-years", ...plans.map((p) => p.label + ": share of claims")],
+      [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1].map((v) =>
+        [pct(v), ...plans.map((p) => pct(at(D.lorenz[p.plan], v), 1))]),
+      "each curve read at every tenth of car-years");
+  }
+
+  /* ================= The SQL patterns ledger (SYNTHETIC, ledger.html) ================= */
+
+  const day = (iso) => Date.parse(iso + "T00:00:00Z") / 864e5;
+  const dateLabel = (iso, withYear) => new Date(iso + "T00:00:00Z").toLocaleDateString("en-GB",
+    Object.assign({ day: "numeric", month: "short", timeZone: "UTC" }, withYear ? { year: "numeric" } : {}));
+  const eur = (v) => Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const millions = (v) => (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + "m";
+
+  /* As of each quarter end: claims open, and the case reserve they hold. Two measures,
+     so two panels, each with its own axis and a crosshair over the quarter ends. */
+  function asof(host) {
+    const rows = D.asOf, xs = rows.map((_, i) => i);
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    const yearTicks = rows.map((r, i) => [i, r.valuation_date]).filter(([, d]) => d.endsWith("-12-31"))
+      .map(([i, d]) => [i, "Dec \u2019" + d.slice(2, 4)]);
+    [["claims_open", "Claims open", (v) => thou(v), "Claims open at the quarter end"],
+     ["case_reserve", "Case reserve held, euros", millions, "Case reserve held at the quarter end"]].forEach(([key, title, yfmt, aria]) => {
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = title; cell.appendChild(pt);
+      const ymax = Math.max(...rows.map((r) => r[key])) * 1.1;
+      const f = frame(cell, { width: 420, height: 240, minH: 200, fixedH: true, x: [-0.5, rows.length - 0.5], y: [0, ymax],
+        xticks: yearTicks, yfmt, margin: { l: 52, b: 30, r: 12 }, aria: aria + ", every quarter from 2005 to 2009" });
+      line(f.g, rows.map((r, i) => [f.x(i), f.y(r[key])]), "s1");
+      crosshair(f, xs, (i) => `<b>${dateLabel(rows[i].valuation_date, true)}</b><br>${thou(rows[i].claims_reported)} claims reported` +
+        `<br>${thou(rows[i].claims_open)} open<br>Case reserve ${eur(rows[i].case_reserve)}<br>Paid to date ${eur(rows[i].paid_to_date)}`,
+        aria + ": use arrow keys to move between quarter ends");
+    });
+    table(host, ["Quarter end", "Claims reported", "Open", "Paid to date", "Case reserve", "Incurred"],
+      rows.map((r) => [r.valuation_date, thou(r.claims_reported), thou(r.claims_open), eur(r.paid_to_date),
+        eur(r.case_reserve), eur(r.incurred)]), "every quarter end, euros");
+  }
+
+  /* One claim's life: its status versions as a band (open filled, closed hatched), paid
+     to date and the case reserve as step lines, and the quarter ends at which the as-of
+     join reads it. */
+  function timeline(host) {
+    const E = D.example, v = E.versions, t = E.transactions, a = E.asOf;
+    const start = day(E.claim.report_date) - 7, end = Math.max(day(a[a.length - 1].valuation_date), day(E.claim.closed_date)) + 10;
+    const balances = [];
+    let paid = 0, reserve = 0;
+    t.forEach((r) => { if (r.transaction_type === "payment") paid += r.amount; else reserve += r.amount;
+      const last = balances[balances.length - 1];
+      if (last && last.d === r.transaction_date) { last.paid = paid; last.reserve = reserve; }
+      else balances.push({ d: r.transaction_date, paid, reserve }); });
+    const ymax = Math.max(...balances.map((b) => Math.max(b.paid, b.reserve))) * 1.12;
+    legend(host, [["s1", "Paid to date", "line"], ["s2", "Case reserve", "line"], ["s1", "Open", "box"], ["", "Closed", "hatch-closed"]]);
+    const narrow = narrowHost(host);
+    const f = frame(host, { width: 720, height: 330, minH: 280, x: [start, end], y: [0, ymax],
+      margin: { t: 54, l: 56, b: 34, r: 16 }, yfmt: (y) => thou(y),
+      aria: `Claim ${E.claim.claim_id}: status versions, paid to date and case reserve, with the quarter ends read by the as-of join` });
+    /* the status band, above the plot; a closed version is hatched */
+    const pat = el("pattern", { id: "closed-hatch", patternUnits: "userSpaceOnUse", width: 5, height: 5,
+      patternTransform: "rotate(45)" }, el("defs", {}, f.svg));
+    el("line", { x1: 0, y1: 0, x2: 0, y2: 5, class: "hatch-stroke" }, pat);
+    const bandY = 8, bandH = 22, gap = 2;
+    v.forEach((r) => {
+      const x0 = f.x(day(r.valid_from)) + gap / 2, x1 = f.x(r.valid_to ? day(r.valid_to) : end) - gap / 2;
+      if (r.status === "open") el("path", { d: roundedTop(x0, bandY, x1 - x0, bandH, 4), class: "bar s1" }, f.g);
+      else el("rect", { x: x0, y: bandY, width: x1 - x0, height: bandH, class: "band-closed" }, f.g);
+      const label = r.status === "open" ? `Adjuster ${r.adjuster_id}` : "closed";
+      if (x1 - x0 > (narrow ? 48 : 70)) text(f.g, (x0 + x1) / 2, bandY + 15, label, r.status === "open" ? "band-on" : "band-off", "middle");
+      hoverTarget(f.g, { x: x0, y: bandY, width: Math.max(4, x1 - x0), height: bandH }, () =>
+        `<b>Version ${r.version}: ${r.status}</b><br>${r.change_reason}, adjuster ${r.adjuster_id}` +
+        `<br>Valid from ${dateLabel(r.valid_from, true)}${r.valid_to ? " to " + dateLabel(r.valid_to, true) : ", still current"}`);
+    });
+    /* months along the bottom */
+    for (let m = new Date(Math.ceil(start) * 864e5); m.getTime() / 864e5 <= end; m.setUTCMonth(m.getUTCMonth() + 1)) {
+      if (m.getUTCDate() !== 1) { m.setUTCDate(1); continue; }
+      const xd = m.getTime() / 864e5;
+      if (narrow && m.getUTCMonth() % 2) continue;
+      text(f.g, f.x(xd), f.py[0] + 18, m.toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" }), "tick small", "middle");
+    }
+    const steps = (key) => {
+      const pts = [[f.x(start), f.y(0)]];
+      balances.forEach((b) => { const x = f.x(day(b.d)); pts.push([x, pts[pts.length - 1][1]], [x, f.y(b[key])]); });
+      pts.push([f.x(end), pts[pts.length - 1][1]]);
+      return pts;
+    };
+    line(f.g, steps("reserve"), "s2");
+    line(f.g, steps("paid"), "s1");
+    /* the quarter ends: what the as-of join returns there */
+    a.forEach((r) => {
+      const x = f.x(day(r.valuation_date));
+      text(f.g, x, bandY + bandH + 16, dateLabel(r.valuation_date), "ref-label", "middle");
+      el("line", { x1: x, x2: x, y1: bandY + bandH + 22, y2: f.py[0], class: "asof-line" }, f.g);
+      hoverTarget(f.g, { x: x - 8, y: bandY + bandH + 4, width: 16, height: f.py[0] - bandY - bandH - 4 }, () =>
+        `<b>As of ${dateLabel(r.valuation_date, true)}</b><br>${r.status}, adjuster ${r.adjuster_id} (version ${r.version})` +
+        `<br>Paid to date ${eur(r.paid_to_date)}<br>Case reserve ${eur(r.case_reserve)}`);
+    });
+    table(host, ["As of", "Status", "Adjuster", "Version", "Paid to date", "Case reserve", "Incurred"],
+      a.map((r) => [r.valuation_date, r.status, r.adjuster_id, r.version, eur(r.paid_to_date), eur(r.case_reserve), eur(r.incurred)]),
+      "what the as-of join returns at each quarter end, euros");
+    table(host, ["Date", "Type", "Amount", "Adjuster"],
+      t.map((r) => [r.transaction_date, r.transaction_type, eur(r.amount), r.adjuster_id]), "every transaction, euros");
+  }
+
+  /* Benford: observed share of each first digit (bars) against Benford's law (dots),
+     one panel per sample, on one shared scale. */
+  function benford(host) {
+    const B = D.benford, samples = D.benfordSamples;
+    const ymax = Math.max(...samples.flatMap((s) => B[s.key].digits.map((d) => Math.max(d.observed_share, d.benford_share)))) * 1.1;
+    legend(host, [["s1", "Observed share", "box"], ["ink", "Benford's law", "dot"]]);
+    const wrap = document.createElement("div"); wrap.className = "multiples two"; host.appendChild(wrap);
+    samples.forEach((s) => {
+      const rows = B[s.key].digits;
+      const cell = document.createElement("div"); wrap.appendChild(cell);
+      const pt = document.createElement("p"); pt.className = "panel-title"; pt.textContent = s.label; cell.appendChild(pt);
+      const f = frame(cell, { width: 420, height: 250, minH: 210, fixedH: true, x: [0.5, 9.5], y: [0, ymax],
+        xticks: rows.map((r) => [r.digit, String(r.digit)]), yfmt: (y) => pct(y), margin: { l: 44, b: 40, r: 8 },
+        xlabel: "First digit", aria: `First digits of ${s.label.toLowerCase()} against Benford's law` });
+      const bw = (f.x(1) - f.x(0)) - 2;
+      rows.forEach((r) => {
+        const x0 = f.x(r.digit) - bw / 2, y0 = f.y(r.observed_share);
+        if (r.observed > 0) el("path", { d: roundedTop(x0, y0, bw, f.py[0] - y0, 4), class: "bar s1" }, f.g);
+        dot(f.g, f.x(r.digit), f.y(r.benford_share), "ink", 4);
+        hoverTarget(f.g, { x: x0, y: f.py[1], width: bw, height: f.py[0] - f.py[1] }, () =>
+          `<b>First digit ${r.digit}</b><br>${thou(r.observed)} amounts, ${pct(r.observed_share, 1)}` +
+          `<br>Benford's law: ${pct(r.benford_share, 1)} (${thou(r.expected)} expected)`);
+      });
+    });
+    table(host, ["Sample", "Digit", "Amounts", "Observed share", "Benford share", "Expected"],
+      samples.flatMap((s) => B[s.key].digits.map((r) => [s.short, r.digit, thou(r.observed), pct(r.observed_share, 1),
+        pct(r.benford_share, 1), thou(r.expected)])));
+  }
+
+  /* Adjusters: each one's median payment as a robust z-score. The usual flag is 3.5. */
+  function adjusters(host) {
+    const rows = D.adjusters, flag = 3.5;
+    const lim = Math.max(flag + 0.5, ...rows.map((r) => Math.abs(r.robust_z) + 0.3));
+    const W = Math.max(280, Math.round(host.getBoundingClientRect().width) || 720);
+    const narrow = W < 480, labelW = narrow ? 92 : 168, rowH = 24, top = 8, H = top + rows.length * rowH + 40;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
+      "aria-label": "Each adjuster's median payment as a robust z-score, with the flag at 3.5 either side" }, host);
+    const x = linear(-lim, lim, labelW, W - 16), y0 = top + rows.length * rowH;
+    [-3, -2, -1, 0, 1, 2, 3].filter((t) => Math.abs(t) <= lim).forEach((t) => {
+      el("line", { x1: x(t), x2: x(t), y1: top, y2: y0, class: t === 0 ? "refline" : "grid" }, svg);
+      text(svg, x(t), y0 + 16, t > 0 ? "+" + t : String(t).replace("-", "−"), "tick small", "middle");
+    });
+    [-flag, flag].forEach((t) => el("line", { x1: x(t), x2: x(t), y1: top - 4, y2: y0, class: "flagline" }, svg));
+    text(svg, x(flag) - 6, top + 10, "flag at 3.5", "ref-label halo", "end");
+    rows.forEach((r, i) => {
+      const y = top + (i + 0.5) * rowH;
+      text(svg, labelW - 10, y + 4, narrow ? r.adjuster_name.replace("Adjuster ", "Adj. ")
+        : `${r.adjuster_name} · ${thou(r.payments)}`, "tick", "end");
+      el("line", { x1: x(0), x2: x(r.robust_z), y1: y, y2: y, class: "connector" }, svg);
+      dot(svg, x(r.robust_z), y, "s1", 4.5);
+      hoverTarget(svg, { x: 0, y: y - rowH / 2, width: W, height: rowH }, () =>
+        `<b>${r.adjuster_name}</b><br>${thou(r.payments)} payments, median ${eur(r.median_payment)}` +
+        `<br>Robust z ${fmt(r.robust_z, 2)}`);
+    });
+    text(svg, W - 16, H - 2, "robust z-score of the median payment", "tick small", "end");
+    table(host, ["Adjuster", "Payments", "Median payment", "Robust z"],
+      rows.map((r) => [r.adjuster_name, thou(r.payments), eur(r.median_payment), fmt(r.robust_z, 3)]),
+      `median of medians ${eur(rows[0].median_of_medians)}, MAD ${eur(rows[0].mad)}`);
+  }
+
+  function signedPct(v) {
+    return ((v >= 0 ? "+" : "−") + Math.abs(100 * v).toFixed(1) + "%");
+  }
+
+  const charts = { funnel, triangle, intervals, pit, coverage, methods, relativities, credibility, lorenz,
+    asof, timeline, benford, adjusters };
+  const hosts = [...document.querySelectorAll("[data-chart]")];
+  const widths = new Map();
+  function render(host) { host.innerHTML = ""; widths.set(host, host.clientWidth); charts[host.dataset.chart](host); }
+  hosts.forEach(render);
+  let pending;
+  window.addEventListener("resize", () => { clearTimeout(pending); pending = setTimeout(() => hosts.forEach((h) => {
+    if (Math.abs(h.clientWidth - widths.get(h)) > 24) render(h); }), 150); });
+
+  /* section nav: mark the section being read */
+  const links = [...document.querySelectorAll(".toc a[href^='#']")];
+  const sections = links.map((a) => document.getElementById(a.getAttribute("href").slice(1))).filter(Boolean);
+  if (sections.length) {
+    /* the current section is the last whose heading has passed the top third of the viewport */
+    let ticking = false;
+    function markCurrent() {
+      ticking = false;
+      let cur = null;
+      for (const s of sections) if (s.getBoundingClientRect().top < window.innerHeight / 3) cur = s.id;
+      links.forEach((a) => { if (a.getAttribute("href") === "#" + cur) a.setAttribute("aria-current", "true");
+        else a.removeAttribute("aria-current"); });
+    }
+    window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(markCurrent); } },
+      { passive: true });
+    markCurrent();
+  }
+
+  /* a scroll hint above a wide table, shown only while the table overflows its box */
+  document.querySelectorAll(".scroll-hint").forEach((hint) => {
+    const box = hint.nextElementSibling;
+    const fit = () => { hint.hidden = box.scrollWidth <= box.clientWidth + 1; };
+    fit();
+    window.addEventListener("resize", fit, { passive: true });
+  });
+
+  /* theme toggle: stamps data-theme on <html>, remembered per viewer (applied early in <head>) */
+  const btn = document.getElementById("theme-toggle");
+  const root = document.documentElement;
+  if (!btn) return; /* embedded copies let the host set the theme */
+  function current() { return root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
+  function sync() { btn.textContent = current() === "dark" ? "Light mode" : "Dark mode"; }
+  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* ignore */ } sync(); });
+  sync();
+})();
+</script>
+</body>
+</html>

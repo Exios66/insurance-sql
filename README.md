@@ -89,14 +89,20 @@ make postgres
 
 The port is bound to this machine only, as the password is in this README. `LOSS_LEDGER_PG_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_DBNAME` point it at another server; give it a database of its own, as it drops and rebuilds the schemas `cas` and `loss_ledger` (it refuses to drop either if it did not create it). Run one build at a time per database. On a 4-core machine with Postgres 16.15 the build and comparison took 33 minutes, 32 of them in the three bootstrap models that write 17 million rows.
 
+## Why is this query slow?
+
+**[Read chapter 13 →](https://exios66.github.io/insurance-sql/performance.html)**
+
+Chapter 13 takes four queries from this warehouse that were slow, or could have been, and times each before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer. Two of the fixes are ones the Postgres run needed: staging as analysed tables, without which a nested loop recomputed one median for every accident year, and a `materialized` CTE, without which Postgres computed the bootstrap's hash again in every expression that used it. The other two are an aggregate-then-join rewrite, on both engines, and a Parquet file written in the order it is read, so that DuckDB's row-group statistics skip all but one group. `make performance` reruns the study into [`results/performance.json`](results/performance.json), with the machine and versions; it needs the Postgres server and build above, and as its timings depend on the machine it is not part of `make all`.
+
 ## Quick start
 
 ```bash
 uv sync      # Python 3.13, dbt-duckdb, test dependencies
-make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
+make all     # lint the SQL, fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing), `docs/ledger.html` (SQL patterns, synthetic) and `docs/console.html` (the SQL console), from the exported results. `make results` exports the results and the console's tables. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
+`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing), `docs/ledger.html` (SQL patterns, synthetic), `docs/console.html` (the SQL console) and `docs/performance.html` (query performance), from the exported results. `make lint` runs sqlfluff over the dbt models, their tests and the casebook, with the rules in [`.sqlfluff`](.sqlfluff), which also names each rule left off and why. `make results` exports the results and the console's tables. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -154,6 +160,8 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
 | `test_casebook.py` | Every casebook query reproduces its mart from the published Parquet files alone, and every published file matches the warehouse |
 | `test_postgres.py` (`make postgres`) | The staging, quality and reserving models, bootstrap included, give the same tables on Postgres 16 as on DuckDB, and the functions Postgres is given agree with DuckDB's at edge inputs |
+| `test_performance.py` | Chapter 13's committed timings hold every case the page tells, each pair of queries gave the same answer, and the fixes it times are on by default |
+| `make lint` (sqlfluff) | Every model, dbt test and casebook query follows one style: lower-case keywords, explicit join types and sort directions, qualified columns, no implicit joins |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
@@ -181,10 +189,11 @@ The pricing case, and the claim amounts and exposures of the synthetic ledger, u
 ├── dbt/                 models (staging → intermediate → marts), seeds, macros, tests
 ├── tests/               golden tests against chainladder, SciPy and Mack (1993)
 ├── casebook/            one standalone query per chapter, run by the SQL console
-├── scripts/             data fetch with hash check; results and console-data export; browser check; Postgres build
+├── scripts/             data fetch with hash check; results and console-data export; browser check; Postgres build; performance study
 ├── data/manifest.csv    raw data source and SHA-256 pin (data/raw/ is git-ignored)
-├── results/             exported headline numbers and per-book estimates
+├── results/             exported headline numbers and per-book estimates; chapter 13's timings
 ├── report/              template, styles and charts for the published report
+├── .sqlfluff            the SQL lint rules (make lint), and the ones left off with their reasons
 ├── docs/                the built report and the console's Parquet tables (served by GitHub Pages; generated, do not edit)
 ├── prototype/           the original feasibility prototype, kept for provenance
 └── DESIGN.md            full project design and roadmap

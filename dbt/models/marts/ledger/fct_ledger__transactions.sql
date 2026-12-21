@@ -9,7 +9,7 @@ with payments as (
     select p.*, c.report_date, c.first_reserve_cents, c.is_reopened, c.close_after,
            c.reopen_gap_days, c.policy_id, c.claim_seq
     from {{ ref('int_ledger__payments') }} as p
-    join {{ ref('int_ledger__claims') }} as c using (claim_id)
+    inner join {{ ref('int_ledger__claims') }} as c using (claim_id)
 ),
 
 -- the reserve held just before each payment: the first reserve, the reserve set at a
@@ -50,8 +50,8 @@ movements as (
     from (
         select l.*, e.event_date as reopen_date
         from reserve_levels as l
-        join {{ ref('int_ledger__status_events') }} as e
-          on e.claim_id = l.claim_id and e.change_reason = 'reopened'
+        inner join {{ ref('int_ledger__status_events') }} as e
+          on l.claim_id = e.claim_id and e.change_reason = 'reopened'
         where l.is_reopened and l.payment_no = l.close_after + 1
     ) as r
 )
@@ -66,4 +66,4 @@ select
     s.adjuster_id
 from movements as m
 asof join {{ ref('dim_ledger__claim_status_scd2') }} as s
-  on s.claim_id = m.claim_id and m.transaction_date >= s.valid_from
+  on m.claim_id = s.claim_id and m.transaction_date >= s.valid_from

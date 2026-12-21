@@ -31,4 +31,4 @@ select
     t.*,
     c.carried_reserve
 from totals as t
-left join {{ ref('fct_carried_reserve') }} as c on c.triangle_id = t.triangle_id
+left join {{ ref('fct_carried_reserve') }} as c on t.triangle_id = c.triangle_id

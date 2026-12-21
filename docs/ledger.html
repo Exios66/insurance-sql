@@ -159,7 +159,7 @@ sup { line-height: 0; }
 /* ---------- hero ---------- */
 /* the three cases and the console as tabs of one ledger: the open one is ruled off with the
    double rule that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
+.cases { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 16px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -203,6 +203,9 @@ section.hero > p.actions { max-width: none; }
 /* the total line: a double rule above, the shortfall in red ink and accounting parentheses */
 .ledger tbody tr.short > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
 .ledger tr.short td { color: var(--up-text); font-weight: 600; }
+/* chapter 13: the gain line, ruled off like the shortfall but in the ledger's green */
+.ledger tbody tr.gain > * { border-bottom: 0; border-top: 4px double var(--ink); padding-top: 14px; padding-bottom: 16px; }
+.ledger tr.gain td { color: var(--green); font-weight: 600; }
 .statement-note { font: 15px/1.55 var(--sans); color: var(--ink2); margin: 0 0 8px; max-width: 46em; }
 .statement-note b { color: var(--ink); font-weight: 600; }
 @media (max-width: 560px) {
@@ -497,9 +500,18 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
   .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
   .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
 }
+@media (max-width: 700px) {
+  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+}
 @media (max-width: 520px) {
   .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
 }
+
+/* ---------- chapter 13: the timings table ---------- */
+table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.perf-table td { white-space: normal; vertical-align: top; }
+.perf-table td:first-child { min-width: 11em; }
+.perf-table td:last-child { min-width: 13em; }
 </style>
 </head>
 <body>
@@ -516,7 +528,7 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases and the SQL console"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a></nav>
+<nav class="cases" aria-label="The three cases, the SQL console and query performance"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a><a href="performance.html"><b>Query performance</b><span>Chapter 13, timed</span></a></nav>
 <h1>SQL patterns on a synthetic claims ledger</h1>
 <div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real (26,444 French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
 <p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>
@@ -580,9 +592,9 @@ in_year <span class="tok-k">as</span> (
         p.term_days,
         least(p.end_date, y.year_end) - greatest(p.start_date, y.year_start) <span class="tok-k">as</span> days_in_year
     <span class="tok-k">from</span> years <span class="tok-k">as</span> y
-    <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__policies&#x27;) }}</span> <span class="tok-k">as</span> p
-      <span class="tok-k">on</span> p.start_date &lt; y.year_end
-     <span class="tok-k">and</span> p.end_date &gt; y.year_start
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__policies&#x27;) }}</span> <span class="tok-k">as</span> p
+      <span class="tok-k">on</span> y.year_end &gt; p.start_date
+     <span class="tok-k">and</span> y.year_start &lt; p.end_date
 )
 
 <span class="tok-k">select</span>
@@ -641,7 +653,7 @@ in_year <span class="tok-k">as</span> (
 <span class="tok-k">with</span> claim_dates <span class="tok-k">as</span> (
     <span class="tok-k">select</span> c.claim_id, v.valuation_date
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;fct_ledger__claims&#x27;) }}</span> <span class="tok-k">as</span> c
-    <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__valuation_dates&#x27;) }}</span> <span class="tok-k">as</span> v
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__valuation_dates&#x27;) }}</span> <span class="tok-k">as</span> v
       <span class="tok-k">on</span> c.report_date &lt;= v.valuation_date
 )
 
@@ -656,9 +668,9 @@ in_year <span class="tok-k">as</span> (
     coalesce(b.paid_to_date, <span class="tok-n">0</span>) + coalesce(b.case_reserve, <span class="tok-n">0</span>) <span class="tok-k">as</span> incurred
 <span class="tok-k">from</span> claim_dates <span class="tok-k">as</span> d
 asof <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__claim_status_scd2&#x27;) }}</span> <span class="tok-k">as</span> s
-  <span class="tok-k">on</span> s.claim_id = d.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= s.valid_from
+  <span class="tok-k">on</span> d.claim_id = s.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= s.valid_from
 asof <span class="tok-k">left</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__daily_balances&#x27;) }}</span> <span class="tok-k">as</span> b
-  <span class="tok-k">on</span> b.claim_id = d.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= b.balance_date</code></pre>
+  <span class="tok-k">on</span> d.claim_id = b.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= b.balance_date</code></pre>
 </details>
 
 <h2 id="episodes"><span class="num">4</span>When do claims reopen, and for how long?</h2>
@@ -745,7 +757,7 @@ samples <span class="tok-k">as</span> (
     <span class="tok-k">select</span> <span class="tok-s">&#x27;all amounts&#x27;</span> <span class="tok-k">as</span> sample, claim_amount <span class="tok-k">from</span> amounts
     <span class="tok-k">union</span> <span class="tok-k">all</span>
     <span class="tok-k">select</span> <span class="tok-s">&#x27;without recurring amounts&#x27;</span>, claim_amount <span class="tok-k">from</span> amounts
-    <span class="tok-k">where</span> claim_amount <span class="tok-k">not</span> <span class="tok-k">in</span> (<span class="tok-k">select</span> claim_amount <span class="tok-k">from</span> recurring)
+    <span class="tok-k">where</span> claim_amount <span class="tok-k">not</span> <span class="tok-k">in</span> (<span class="tok-k">select</span> r.claim_amount <span class="tok-k">from</span> recurring <span class="tok-k">as</span> r)
 ),
 
 digits <span class="tok-k">as</span> (
@@ -765,7 +777,7 @@ counted <span class="tok-k">as</span> (
         log10(<span class="tok-n">1</span> + <span class="tok-n">1.0</span> / d.digit)                            <span class="tok-k">as</span> benford_share
     <span class="tok-k">from</span> (<span class="tok-k">select</span> <span class="tok-k">distinct</span> sample <span class="tok-k">from</span> samples) <span class="tok-k">as</span> s
     cross <span class="tok-k">join</span> range(<span class="tok-n">1</span>, <span class="tok-n">10</span>) <span class="tok-k">as</span> d(digit)
-    <span class="tok-k">left</span> <span class="tok-k">join</span> digits <span class="tok-k">as</span> x <span class="tok-k">on</span> x.sample = s.sample <span class="tok-k">and</span> x.digit = d.digit
+    <span class="tok-k">left</span> <span class="tok-k">join</span> digits <span class="tok-k">as</span> x <span class="tok-k">on</span> s.sample = x.sample <span class="tok-k">and</span> d.digit = x.digit
     <span class="tok-k">group</span> <span class="tok-k">by</span> s.sample, d.digit
 ),
 
@@ -844,7 +856,7 @@ spread <span class="tok-k">as</span> (
     s.mad,
     round(<span class="tok-n">0.6745</span> * (p.median_payment - c.centre) / nullif(s.mad, <span class="tok-n">0</span>), <span class="tok-n">12</span>) <span class="tok-k">as</span> robust_z
 <span class="tok-k">from</span> per_adjuster <span class="tok-k">as</span> p
-<span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__adjusters&#x27;) }}</span> <span class="tok-k">as</span> a using (adjuster_id)
+<span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__adjusters&#x27;) }}</span> <span class="tok-k">as</span> a using (adjuster_id)
 cross <span class="tok-k">join</span> centre <span class="tok-k">as</span> c
 cross <span class="tok-k">join</span> spread <span class="tok-k">as</span> s
 <span class="tok-k">order</span> <span class="tok-k">by</span> p.adjuster_id</code></pre>

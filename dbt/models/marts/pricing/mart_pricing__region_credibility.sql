@@ -35,7 +35,7 @@ process_variance as (
         sum(p.w * power(p.x - r.own_frequency, 2))
             / (count(*) - count(distinct p.region))  as s2
     from policies as p
-    join regions as r using (region)
+    inner join regions as r using (region)
 ),
 
 collective as (

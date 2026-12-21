@@ -32,8 +32,8 @@ fitted as (
         c.latest_paid * coalesce(dl.cdf_to_ultimate, 1)
             / coalesce(dj.cdf_to_ultimate, 1)                         as fitted_cumulative
     from cells as c
-    left join cdf as dl on dl.triangle_id = c.triangle_id and dl.dev_lag = c.latest_lag
-    left join cdf as dj on dj.triangle_id = c.triangle_id and dj.dev_lag = c.dev_lag
+    left join cdf as dl on c.triangle_id = dl.triangle_id and c.latest_lag = dl.dev_lag
+    left join cdf as dj on c.triangle_id = dj.triangle_id and c.dev_lag = dj.dev_lag
 ),
 
 increments as (

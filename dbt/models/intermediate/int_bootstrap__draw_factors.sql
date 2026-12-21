@@ -34,7 +34,7 @@ picks as (
                 f.accident_year || '.' || f.dev_lag), 0) * s.pool_size)::integer
         end as pool_index
     from {{ ref('int_bootstrap__fit') }} as f
-    left join pool_sizes as s on s.triangle_id = f.triangle_id
+    left join pool_sizes as s on f.triangle_id = s.triangle_id
     cross join draws as d
 ),
 
@@ -47,7 +47,7 @@ pseudo as (
         end                                                      as pseudo_incremental
     from picks as k
     left join {{ ref('int_bootstrap__residual_pool') }} as p
-        on p.triangle_id = k.triangle_id and p.pool_index = k.pool_index
+        on k.triangle_id = p.triangle_id and k.pool_index = p.pool_index
 ),
 
 cumulative as (

@@ -16,7 +16,8 @@ loss_ledger:
       user: "{{ env_var('LOSS_LEDGER_PG_USER', 'loss_ledger') }}"
       password: "{{ env_var('LOSS_LEDGER_PG_PASSWORD', 'loss_ledger') }}"
       dbname: "{{ env_var('LOSS_LEDGER_PG_DBNAME', 'loss_ledger') }}"
-      schema: loss_ledger
+      # chapter 13's timings build into a schema of their own (LOSS_LEDGER_PG_SCHEMA)
+      schema: "{{ env_var('LOSS_LEDGER_PG_SCHEMA', 'loss_ledger') }}"
       # the helper functions (macros/udfs.sql) live in this schema too
-      search_path: loss_ledger
+      search_path: "{{ env_var('LOSS_LEDGER_PG_SCHEMA', 'loss_ledger') }}"
       threads: 4

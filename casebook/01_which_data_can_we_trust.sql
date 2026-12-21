@@ -21,7 +21,7 @@ rules as (
         triangle_id,
         -- 55 known cells: ten accident years, each with every lag up to 2007
         count(*) = 55
-            and count(distinct (accident_year, dev_lag)) = count(*)
+            and count(distinct (accident_year, dev_lag)) = count(*)  -- noqa: ST08, LT06
             and count(distinct accident_year) = 10               as rule_complete_triangle,
         -- MIN skips NULLs, so missing values are counted separately
         count(*) filter (where premium_net is null) = 0
@@ -39,7 +39,7 @@ square as (
     select
         triangle_id,
         count(*) = 100
-            and count(distinct (accident_year, dev_lag)) = count(*)
+            and count(distinct (accident_year, dev_lag)) = count(*)  -- noqa: ST08, LT06
             and count(distinct accident_year) = 10               as rule_complete_square
     from cas_cells
     group by triangle_id
@@ -48,7 +48,7 @@ square as (
 books as (
     select r.*, s.rule_complete_square
     from rules as r
-    join square as s using (triangle_id)
+    inner join square as s using (triangle_id)
 )
 
 select 1 as step, 'All books in the database' as rule, count(*) as triangles from books

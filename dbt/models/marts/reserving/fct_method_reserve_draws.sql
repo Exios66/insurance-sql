@@ -62,7 +62,7 @@ years as (
         r.pseudo_diagonal, r.share_developed, r.rising_share, r.falling_share
     from remaining as r
     inner join {{ ref('fct_reserve_apriori') }} as a
-        on a.triangle_id = r.triangle_id and a.latest_lag = r.dev_lag
+        on r.triangle_id = a.triangle_id and r.dev_lag = a.latest_lag
 ),
 
 -- one standard normal per book and draw, shared by every accident year. The hash is
@@ -89,7 +89,7 @@ cape_cod as (
         sum(j.pseudo_diagonal) / sum(j.premium * j.share_developed)                             as cc_loss_ratio_decay1
     from years as i
     inner join years as j
-        on j.triangle_id = i.triangle_id and j.replicate = i.replicate and j.draw = i.draw
+        on i.triangle_id = j.triangle_id and i.replicate = j.replicate and i.draw = j.draw
     group by i.triangle_id, i.replicate, i.draw, i.accident_year
 ),
 
@@ -127,12 +127,12 @@ expected as (
 shapes as (
     select e.method, e.triangle_id, e.replicate, e.draw, b.phi,
            e.streams || '_gamma_pos' as stream, e.positive_increments / b.phi as shape
-    from expected as e inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = e.triangle_id
+    from expected as e inner join {{ ref('int_bootstrap__books') }} as b on e.triangle_id = b.triangle_id
     where b.phi > 0
     union all
     select e.method, e.triangle_id, e.replicate, e.draw, b.phi,
            e.streams || '_gamma_neg', e.negative_increments / b.phi
-    from expected as e inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = e.triangle_id
+    from expected as e inner join {{ ref('int_bootstrap__books') }} as b on e.triangle_id = b.triangle_id
     where b.phi > 0
 ),
 
@@ -153,10 +153,10 @@ select
         else e.mean_reserve
     end                                                              as reserve
 from expected as e
-inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = e.triangle_id
+inner join {{ ref('int_bootstrap__books') }} as b on e.triangle_id = b.triangle_id
 left join gammas as gp
-    on gp.method = e.method and gp.triangle_id = e.triangle_id and gp.replicate = e.replicate
-   and gp.draw = e.draw and gp.stream = e.streams || '_gamma_pos'
+    on e.method = gp.method and e.triangle_id = gp.triangle_id and e.replicate = gp.replicate
+   and e.draw = gp.draw and gp.stream = e.streams || '_gamma_pos'
 left join gammas as gn
-    on gn.method = e.method and gn.triangle_id = e.triangle_id and gn.replicate = e.replicate
-   and gn.draw = e.draw and gn.stream = e.streams || '_gamma_neg'
+    on e.method = gn.method and e.triangle_id = gn.triangle_id and e.replicate = gn.replicate
+   and e.draw = gn.draw and gn.stream = e.streams || '_gamma_neg'

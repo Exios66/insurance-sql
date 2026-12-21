@@ -19,10 +19,14 @@ mack as (
         s.triangle_id,
         'paid_cl_mack'                                                    as method,
         1                                                                 as replicate,
-        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2) - 1.959963985 * sqrt(ln(1 + s.mack_cv ^ 2))) as lower_95,
-        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2) + 1.959963985 * sqrt(ln(1 + s.mack_cv ^ 2))) as upper_95,
-        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2) - 0.674489750 * sqrt(ln(1 + s.mack_cv ^ 2))) as lower_50,
-        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2) + 0.674489750 * sqrt(ln(1 + s.mack_cv ^ 2))) as upper_50,
+        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2)
+            - 1.959963985 * sqrt(ln(1 + s.mack_cv ^ 2)))                  as lower_95,
+        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2)
+            + 1.959963985 * sqrt(ln(1 + s.mack_cv ^ 2)))                  as upper_95,
+        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2)
+            - 0.674489750 * sqrt(ln(1 + s.mack_cv ^ 2)))                  as lower_50,
+        exp(ln(s.estimated_reserve) - 0.5 * ln(1 + s.mack_cv ^ 2)
+            + 0.674489750 * sqrt(ln(1 + s.mack_cv ^ 2)))                  as upper_50,
         s.pit
     from scored as s
 ),
@@ -37,9 +41,9 @@ draws as (
     select
         d.triangle_id, d.replicate, 'paid_cl_odp_shifted', d.reserve + s.estimated_reserve - o.mean_reserve
     from {{ ref('int_bootstrap__reserve_draws') }} as d
-    inner join scored as s on s.triangle_id = d.triangle_id
+    inner join scored as s on d.triangle_id = s.triangle_id
     inner join {{ ref('fct_reserve_odp') }} as o
-        on o.triangle_id = d.triangle_id and o.replicate = d.replicate
+        on d.triangle_id = o.triangle_id and d.replicate = o.replicate
     where d.replicate = 1
     union all
     select
@@ -60,7 +64,7 @@ odp as (
         -- share of the predictive distribution at or below the outcome
         avg(case when d.reserve <= s.actual_reserve then 1.0 else 0 end) as pit
     from draws as d
-    inner join scored as s on s.triangle_id = d.triangle_id
+    inner join scored as s on d.triangle_id = s.triangle_id
     group by d.triangle_id, d.method, d.replicate
 ),
 
@@ -92,4 +96,4 @@ select
     interval_score(m.lower_95, m.upper_95, s.actual_reserve, 0.05)     as interval_score_95,
     interval_score(m.lower_50, m.upper_50, s.actual_reserve, 0.5)      as interval_score_50
 from methods as m
-inner join scored as s on s.triangle_id = m.triangle_id
+inner join scored as s on m.triangle_id = s.triangle_id

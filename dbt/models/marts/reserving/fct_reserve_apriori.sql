@@ -37,9 +37,9 @@ years as (
         p.premium,
         a.ultimate / p.premium             as loss_ratio
     from books as b
-    inner join {{ ref('fct_reserve_by_accident_year') }} as a on a.triangle_id = b.triangle_id
+    inner join {{ ref('fct_reserve_by_accident_year') }} as a on b.triangle_id = a.triangle_id
     inner join premium as p
-        on p.triangle_id = a.triangle_id and p.accident_year = a.accident_year
+        on a.triangle_id = p.triangle_id and a.accident_year = p.accident_year
 ),
 
 book_ratios as (
@@ -58,16 +58,16 @@ apriori as (
         count(*)                           as n_other_books
     from years as y
     inner join years as o
-        on  o.lob = y.lob
-        and o.accident_year = y.accident_year
-        and o.company_code <> y.company_code
+        on  y.lob = o.lob
+        and y.accident_year = o.accident_year
+        and y.company_code <> o.company_code
     group by y.triangle_id, y.accident_year
 ),
 
 line_apriori as (
     select b.triangle_id, median(o.book_loss_ratio) as line_loss_ratio
     from book_ratios as b
-    inner join book_ratios as o on o.lob = b.lob and o.company_code <> b.company_code
+    inner join book_ratios as o on b.lob = o.lob and b.company_code <> o.company_code
     group by b.triangle_id
 ),
 
@@ -102,7 +102,7 @@ cape_cod as (
                                                                          as cc_loss_ratio,
         sum(j.paid_to_date) / sum(j.premium / j.cdf_to_ultimate)          as cc_loss_ratio_decay1
     from years as i
-    inner join years as j on j.triangle_id = i.triangle_id
+    inner join years as j on i.triangle_id = j.triangle_id
     group by i.triangle_id, i.accident_year
 )
 
@@ -124,9 +124,9 @@ select
     cc.cc_loss_ratio,
     cc.cc_loss_ratio_decay1
 from years as y
-inner join apriori as a on a.triangle_id = y.triangle_id and a.accident_year = y.accident_year
-inner join line_apriori as la on la.triangle_id = y.triangle_id
-inner join line_books as lb on lb.lob = y.lob
-inner join line_sigma as ls on ls.lob = y.lob
+inner join apriori as a on y.triangle_id = a.triangle_id and y.accident_year = a.accident_year
+inner join line_apriori as la on y.triangle_id = la.triangle_id
+inner join line_books as lb on y.lob = lb.lob
+inner join line_sigma as ls on y.lob = ls.lob
 cross join pooled_sigma as ps
-inner join cape_cod as cc on cc.triangle_id = y.triangle_id and cc.accident_year = y.accident_year
+inner join cape_cod as cc on y.triangle_id = cc.triangle_id and y.accident_year = cc.accident_year

@@ -40,7 +40,7 @@ daily_balances as (
 claim_dates as (
     select c.claim_id, v.valuation_date
     from ledger_claims as c
-    join valuation_dates as v on c.report_date <= v.valuation_date
+    inner join valuation_dates as v on c.report_date <= v.valuation_date
 ),
 
 as_of as (
@@ -52,9 +52,9 @@ as_of as (
         coalesce(b.case_reserve, 0) as case_reserve
     from claim_dates as d
     asof join ledger_status as s
-      on s.claim_id = d.claim_id and d.valuation_date >= s.valid_from
+      on d.claim_id = s.claim_id and d.valuation_date >= s.valid_from
     asof left join daily_balances as b
-      on b.claim_id = d.claim_id and d.valuation_date >= b.balance_date
+      on d.claim_id = b.claim_id and d.valuation_date >= b.balance_date
 )
 
 select

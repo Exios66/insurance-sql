@@ -20,7 +20,7 @@ with amounts as (
         p.start_date,
         p.term_days
     from {{ ref('stg_fremtpl__claim_amounts') }} as a
-    join {{ ref('int_ledger__policies') }} as p using (policy_id)
+    inner join {{ ref('int_ledger__policies') }} as p using (policy_id)
 ),
 
 drawn as (

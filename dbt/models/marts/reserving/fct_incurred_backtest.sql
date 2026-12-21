@@ -38,9 +38,9 @@ joined as (
         o.has_complete_outcome
             and e.reserve > 0 and e.mack_se > 0            as is_scored
     from {{ ref('fct_reserve_backtest') }} as b
-    inner join {{ ref('fct_incurred_reserve_estimate') }} as e on e.triangle_id = b.triangle_id
-    inner join {{ ref('int_quality__triangle_rules') }} as q on q.triangle_id = b.triangle_id
-    inner join outcomes as o on o.triangle_id = b.triangle_id
+    inner join {{ ref('fct_incurred_reserve_estimate') }} as e on b.triangle_id = e.triangle_id
+    inner join {{ ref('int_quality__triangle_rules') }} as q on b.triangle_id = q.triangle_id
+    inner join outcomes as o on b.triangle_id = o.triangle_id
     where b.is_scored
 ),
 

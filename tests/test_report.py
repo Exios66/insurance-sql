@@ -13,8 +13,9 @@ import build_report  # noqa: E402
 
 
 PAGES = {"index.html": build_report.render, "pricing.html": build_report.render_pricing,
-         "ledger.html": build_report.render_ledger, "console.html": build_report.render_console}
-CASE_PAGES = [name for name in PAGES if name != "console.html"]
+         "ledger.html": build_report.render_ledger, "console.html": build_report.render_console,
+         "performance.html": build_report.render_performance}
+CASE_PAGES = [name for name in PAGES if name not in ("console.html", "performance.html")]
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -32,7 +33,7 @@ def test_page_has_no_placeholders_and_every_chart_has_a_function(name):
     charts_js = (ROOT / "report" / "charts.js").read_text()
     registered = set(re.split(r"[\s,]+", re.search(r"const charts = \{([^}]*)\}", charts_js).group(1).strip()))
     used = set(re.findall(r'data-chart="([^"]+)"', page))
-    assert used <= registered and (used or name == "console.html")
+    assert used <= registered and (used or name in ("console.html", "performance.html"))
 
 
 SQL_SHOWN = {
@@ -168,8 +169,9 @@ def test_every_run_link_opens_a_casebook_query(name):
     assert links and set(links) <= stems
 
 
-def test_every_page_has_the_four_tabs():
+def test_every_page_has_the_five_tabs():
     for name, render in PAGES.items():
         tabs = re.search(r'<nav class="cases"[^>]*>(.*?)</nav>', render(), re.S).group(1)
-        assert re.findall(r'href="([^"]+)"', tabs) == ["index.html", "pricing.html", "ledger.html", "console.html"]
+        assert re.findall(r'href="([^"]+)"', tabs) == ["index.html", "pricing.html", "ledger.html", "console.html",
+                                                       "performance.html"]
         assert re.findall(r'href="([^"]+)" aria-current="page"', tabs) == [name]
