@@ -49,5 +49,5 @@ select
               % {{ var('pricing_holdout_modulus') }} = 0
          then 'holdout' else 'train' end                                      as sample
 from policies as p
-join factors as f using (policy_id)
+inner join factors as f using (policy_id)
 left join amounts as a using (policy_id)

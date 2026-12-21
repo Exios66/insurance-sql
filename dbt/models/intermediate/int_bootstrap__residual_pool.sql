@@ -10,7 +10,7 @@ with scaled as (
         f.dev_lag,
         f.residual * b.residual_scale as adjusted_residual
     from {{ ref('int_bootstrap__fit') }} as f
-    inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = f.triangle_id
+    inner join {{ ref('int_bootstrap__books') }} as b on f.triangle_id = b.triangle_id
     where f.residual is not null
       and abs(f.residual) >= 1e-9 * b.max_abs_residual
 )

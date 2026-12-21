@@ -50,4 +50,4 @@ select
     g.gini,
     g.distinct_predictions
 from fit as f
-join gini as g using (plan)
+inner join gini as g using (plan)

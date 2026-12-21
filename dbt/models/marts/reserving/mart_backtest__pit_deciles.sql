@@ -9,7 +9,7 @@ counts as (
     select least(floor(pit * 10), 9)::integer as decile, count(*) as triangles
     from {{ ref('fct_reserve_backtest') }}
     where is_scored
-    group by 1
+    group by decile
 )
 
 select
@@ -19,5 +19,5 @@ select
     coalesce(c.triangles, 0)                            as triangles,
     sum(coalesce(c.triangles, 0)) over () / 10.0        as expected_if_calibrated
 from bins as b
-left join counts as c on c.decile = b.decile
+left join counts as c on b.decile = c.decile
 order by b.decile

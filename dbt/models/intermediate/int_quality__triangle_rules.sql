@@ -22,7 +22,7 @@ per_triangle as (
         any_value(lob)                                            as lob,
         count(*)                                                  as n_known_cells,
         -- distinct cells, so a duplicated cell cannot stand in for a missing one
-        count(distinct (accident_year, dev_lag))                  as n_distinct_known_cells,
+        count(distinct (accident_year, dev_lag))                  as n_distinct_known_cells,  -- noqa: ST08, LT06
         count(distinct accident_year)                             as n_accident_years,
         -- MIN skips NULLs, so missing values are counted separately
         count(*) filter (where premium_net is null)               as n_null_premium,

@@ -24,7 +24,7 @@ claims as (
             + floor({{ ledger_uniform('reassign_date', ['c.policy_id', 'c.claim_seq']) }}
                     * (x.first_close_date - c.report_date - 1))::integer as reassign_date
     from {{ ref('int_ledger__claims') }} as c
-    join closes as x using (claim_id)
+    inner join closes as x using (claim_id)
 ),
 
 events as (

@@ -595,7 +595,7 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
 claims <span class="tok-k">as</span> (
     <span class="tok-k">select</span> c.claim_amount, c.claim_amount::decimal(<span class="tok-n">18</span>, <span class="tok-n">2</span>) <span class="tok-k">as</span> amount_exact, p.*
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;stg_fremtpl__claim_amounts&#x27;) }}</span> <span class="tok-k">as</span> c
-    <span class="tok-k">join</span> policies <span class="tok-k">as</span> p using (policy_id)
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> policies <span class="tok-k">as</span> p using (policy_id)
 ),
 
 frequency <span class="tok-k">as</span> (
@@ -608,7 +608,7 @@ frequency <span class="tok-k">as</span> (
         count(*) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_count &gt; <span class="tok-n">0</span>)                         <span class="tok-k">as</span> policies_with_claims,
         sum(claim_count) / nullif(sum(exposure <span class="tok-k">order</span> <span class="tok-k">by</span> policy_id), <span class="tok-n">0</span>)  <span class="tok-k">as</span> frequency
     <span class="tok-k">from</span> policies
-    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
+    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>  <span class="tok-c">-- noqa: PRS</span>
 ),
 
 severity <span class="tok-k">as</span> (
@@ -621,7 +621,7 @@ severity <span class="tok-k">as</span> (
         (coalesce(sum(amount_exact) <span class="tok-k">filter</span> (<span class="tok-k">where</span> claim_amount &gt;= <span class="tok-j">{{ var(&#x27;pricing_large_claim&#x27;) }}</span>), <span class="tok-n">0</span>)
             / nullif(sum(amount_exact), <span class="tok-n">0</span>))::<span class="tok-k">double</span>                    <span class="tok-k">as</span> large_claim_share
     <span class="tok-k">from</span> claims
-    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>
+    <span class="tok-k">group</span> <span class="tok-k">by</span> <span class="tok-j">{{ grouping_sets }}</span>  <span class="tok-c">-- noqa: PRS</span>
 ),
 
 overall <span class="tok-k">as</span> (
@@ -699,7 +699,7 @@ process_variance <span class="tok-k">as</span> (
         sum(p.w * power(p.x - r.own_frequency, <span class="tok-n">2</span>))
             / (count(*) - count(<span class="tok-k">distinct</span> p.region))  <span class="tok-k">as</span> s2
     <span class="tok-k">from</span> policies <span class="tok-k">as</span> p
-    <span class="tok-k">join</span> regions <span class="tok-k">as</span> r using (region)
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> regions <span class="tok-k">as</span> r using (region)
 ),
 
 collective <span class="tok-k">as</span> (
@@ -821,7 +821,7 @@ factor_order <span class="tok-k">as</span> (
 cell_levels_indexed <span class="tok-k">as</span> materialized (
     <span class="tok-k">select</span> c.*, f.factor_index, f.n_factors
     <span class="tok-k">from</span> cell_levels <span class="tok-k">as</span> c
-    <span class="tok-k">join</span> factor_order <span class="tok-k">as</span> f using (factor)
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> factor_order <span class="tok-k">as</span> f using (factor)
 ),
 
 bailey (step, factor, level, relativity) <span class="tok-k">as</span> (
@@ -837,23 +837,24 @@ bailey (step, factor, level, relativity) <span class="tok-k">as</span> (
         r.level,
         coalesce(u.relativity, r.relativity)
     <span class="tok-k">from</span> bailey <span class="tok-k">as</span> r
-    <span class="tok-k">left</span> <span class="tok-k">join</span> (
+    <span class="tok-c">-- the two subqueries read the recursive CTE, so they cannot be CTEs of their own</span>
+    <span class="tok-k">left</span> <span class="tok-k">join</span> (  <span class="tok-c">-- noqa: ST05</span>
         <span class="tok-c">-- the update for the factor whose turn it is</span>
         <span class="tok-k">select</span> c.factor, c.level,
                sum(c.claim_count) / sum(c.exposure * p.product / mine.relativity) <span class="tok-k">as</span> relativity
         <span class="tok-k">from</span> cell_levels_indexed <span class="tok-k">as</span> c
-        <span class="tok-k">join</span> (
+        <span class="tok-k">inner</span> <span class="tok-k">join</span> (  <span class="tok-c">-- noqa: ST05</span>
             <span class="tok-c">-- each cell&#x27;s current product of relativities over all factors</span>
             <span class="tok-k">select</span> cl.cell_id, exp(sum(ln(b.relativity))) <span class="tok-k">as</span> product
             <span class="tok-k">from</span> cell_levels <span class="tok-k">as</span> cl
-            <span class="tok-k">join</span> bailey <span class="tok-k">as</span> b using (factor, level)
+            <span class="tok-k">inner</span> <span class="tok-k">join</span> bailey <span class="tok-k">as</span> b using (factor, level)
             <span class="tok-k">group</span> <span class="tok-k">by</span> cl.cell_id
         ) <span class="tok-k">as</span> p using (cell_id)
-        <span class="tok-k">join</span> bailey <span class="tok-k">as</span> mine using (factor, level)
+        <span class="tok-k">inner</span> <span class="tok-k">join</span> bailey <span class="tok-k">as</span> mine using (factor, level)
         <span class="tok-k">where</span> c.factor_index = mine.step % c.n_factors
         <span class="tok-k">group</span> <span class="tok-k">by</span> c.factor, c.level
     ) <span class="tok-k">as</span> u using (factor, level)
-    <span class="tok-k">where</span> r.step &lt; <span class="tok-j">{{ sweeps }}</span> * (<span class="tok-k">select</span> max(n_factors) <span class="tok-k">from</span> factor_order)
+    <span class="tok-k">where</span> r.step &lt; <span class="tok-j">{{ sweeps }}</span> * (<span class="tok-k">select</span> max(fo.n_factors) <span class="tok-k">from</span> factor_order <span class="tok-k">as</span> fo)
 ),
 
 history <span class="tok-k">as</span> materialized (
@@ -862,15 +863,16 @@ history <span class="tok-k">as</span> materialized (
 ),
 
 final <span class="tok-k">as</span> (
-    <span class="tok-k">select</span> factor, level, relativity
-    <span class="tok-k">from</span> history
-    <span class="tok-k">where</span> step = (<span class="tok-k">select</span> max(step) <span class="tok-k">from</span> history)
+    <span class="tok-k">select</span> h.factor, h.level, h.relativity
+    <span class="tok-k">from</span> history <span class="tok-k">as</span> h
+    <span class="tok-k">where</span> h.step = (<span class="tok-k">select</span> max(all_steps.step) <span class="tok-k">from</span> history <span class="tok-k">as</span> all_steps)
 ),
 
 one_sweep_earlier <span class="tok-k">as</span> (
-    <span class="tok-k">select</span> factor, level, relativity
-    <span class="tok-k">from</span> history
-    <span class="tok-k">where</span> step = (<span class="tok-k">select</span> max(step) <span class="tok-k">from</span> history) - (<span class="tok-k">select</span> max(n_factors) <span class="tok-k">from</span> factor_order)
+    <span class="tok-k">select</span> h.factor, h.level, h.relativity
+    <span class="tok-k">from</span> history <span class="tok-k">as</span> h
+    <span class="tok-k">where</span> h.step = (<span class="tok-k">select</span> max(all_steps.step) <span class="tok-k">from</span> history <span class="tok-k">as</span> all_steps)
+                   - (<span class="tok-k">select</span> max(fo.n_factors) <span class="tok-k">from</span> factor_order <span class="tok-k">as</span> fo)
 ),
 
 level_experience <span class="tok-k">as</span> (
@@ -885,14 +887,14 @@ level_experience <span class="tok-k">as</span> (
 base_levels <span class="tok-k">as</span> (
     <span class="tok-k">select</span> factor, level <span class="tok-k">as</span> base_level
     <span class="tok-k">from</span> level_experience
-    qualify row_number() <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> factor <span class="tok-k">order</span> <span class="tok-k">by</span> exposure <span class="tok-k">desc</span>, level) = <span class="tok-n">1</span>
+    qualify row_number() <span class="tok-k">over</span> (<span class="tok-k">partition</span> <span class="tok-k">by</span> factor <span class="tok-k">order</span> <span class="tok-k">by</span> exposure <span class="tok-k">desc</span>, level <span class="tok-k">asc</span>) = <span class="tok-n">1</span>
 ),
 
 base <span class="tok-k">as</span> (
     <span class="tok-c">-- predicted frequency for a policy at every base level</span>
     <span class="tok-k">select</span> exp(sum(ln(f.relativity))) <span class="tok-k">as</span> base_frequency
     <span class="tok-k">from</span> final <span class="tok-k">as</span> f
-    <span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b <span class="tok-k">on</span> b.factor = f.factor <span class="tok-k">and</span> b.base_level = f.level
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b <span class="tok-k">on</span> f.factor = b.factor <span class="tok-k">and</span> f.level = b.base_level
 )
 
 <span class="tok-k">select</span>
@@ -910,12 +912,12 @@ base <span class="tok-k">as</span> (
     <span class="tok-j">{{ sweeps }}</span>                                                  <span class="tok-k">as</span> sweeps,
     max(abs(f.relativity / o.relativity - <span class="tok-n">1</span>)) <span class="tok-k">over</span> ()             <span class="tok-k">as</span> last_sweep_max_change
 <span class="tok-k">from</span> final <span class="tok-k">as</span> f
-<span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b using (factor)
-<span class="tok-k">join</span> final <span class="tok-k">as</span> fb <span class="tok-k">on</span> fb.factor = f.factor <span class="tok-k">and</span> fb.level = b.base_level
-<span class="tok-k">join</span> level_experience <span class="tok-k">as</span> e <span class="tok-k">on</span> e.factor = f.factor <span class="tok-k">and</span> e.level = f.level
-<span class="tok-k">join</span> level_experience <span class="tok-k">as</span> be <span class="tok-k">on</span> be.factor = f.factor <span class="tok-k">and</span> be.level = b.base_level
-<span class="tok-k">join</span> one_sweep_earlier <span class="tok-k">as</span> o <span class="tok-k">on</span> o.factor = f.factor <span class="tok-k">and</span> o.level = f.level
-<span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;pricing_factor_levels&#x27;) }}</span> <span class="tok-k">as</span> s <span class="tok-k">on</span> s.factor = f.factor <span class="tok-k">and</span> s.level = f.level
+<span class="tok-k">inner</span> <span class="tok-k">join</span> base_levels <span class="tok-k">as</span> b using (factor)
+<span class="tok-k">inner</span> <span class="tok-k">join</span> final <span class="tok-k">as</span> fb <span class="tok-k">on</span> f.factor = fb.factor <span class="tok-k">and</span> b.base_level = fb.level
+<span class="tok-k">inner</span> <span class="tok-k">join</span> level_experience <span class="tok-k">as</span> e <span class="tok-k">on</span> f.factor = e.factor <span class="tok-k">and</span> f.level = e.level
+<span class="tok-k">inner</span> <span class="tok-k">join</span> level_experience <span class="tok-k">as</span> be <span class="tok-k">on</span> f.factor = be.factor <span class="tok-k">and</span> b.base_level = be.level
+<span class="tok-k">inner</span> <span class="tok-k">join</span> one_sweep_earlier <span class="tok-k">as</span> o <span class="tok-k">on</span> f.factor = o.factor <span class="tok-k">and</span> f.level = o.level
+<span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;pricing_factor_levels&#x27;) }}</span> <span class="tok-k">as</span> s <span class="tok-k">on</span> f.factor = s.factor <span class="tok-k">and</span> f.level = s.level
 cross <span class="tok-k">join</span> base</code></pre>
 </details>
 
@@ -1008,7 +1010,7 @@ fit <span class="tok-k">as</span> (
     g.gini,
     g.distinct_predictions
 <span class="tok-k">from</span> fit <span class="tok-k">as</span> f
-<span class="tok-k">join</span> gini <span class="tok-k">as</span> g using (plan)</code></pre>
+<span class="tok-k">inner</span> <span class="tok-k">join</span> gini <span class="tok-k">as</span> g using (plan)</code></pre>
 </details>
 
 <h2 id="built"><span class="num">7</span>How it's built</h2>

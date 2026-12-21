@@ -1,5 +1,6 @@
 # Loss Ledger: run everything from the repository root.
-#   make all      fetch + verify data, build and test the warehouse, run the golden tests
+#   make all      lint the SQL, fetch + verify data, build and test the warehouse, run the golden tests
+#   make lint     sqlfluff over the dbt models, their tests and the casebook (.sqlfluff)
 #   make results  re-export results/ after a change to the models (then commit the diff)
 #   make report   rebuild the published pages in docs/ from results/
 #   make console-check  run every casebook query in Chromium on DuckDB-WASM (needs Node and Playwright)
@@ -9,16 +10,19 @@
 DBT      := uv run dbt
 DBT_ARGS := --project-dir dbt --profiles-dir dbt
 
-.PHONY: all setup data build test results report console-check postgres dbt-docs clean
+.PHONY: all setup lint data build test results report console-check postgres dbt-docs clean
 
 # Targets share one DuckDB file, and tests read what build writes: never run them in
 # parallel, even under make -j.
 .NOTPARALLEL:
 
-all: build test
+all: lint build test
 
 setup:
 	uv sync
+
+lint:
+	uv run sqlfluff lint dbt/models dbt/tests casebook
 
 data:
 	uv run python scripts/fetch_data.py

@@ -6,7 +6,8 @@ with source as (
 )
 
 select
-    cast(IDpol as bigint)  as policy_id,
-    row_number() over (partition by cast(IDpol as bigint) order by ClaimAmount desc) as claim_seq,
-    cast(ClaimAmount as double) as claim_amount
+    -- the file's own column names, quoted as they are spelled there
+    cast("IDpol" as bigint)                                                         as policy_id,
+    row_number() over (partition by cast("IDpol" as bigint) order by "ClaimAmount" desc) as claim_seq,
+    cast("ClaimAmount" as double)                                                   as claim_amount
 from source

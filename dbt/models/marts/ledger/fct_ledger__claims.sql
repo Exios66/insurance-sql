@@ -25,4 +25,4 @@ select
     c.first_adjuster_id,
     e.last_adjuster_id
 from {{ ref('int_ledger__claims') }} as c
-join events as e using (claim_id)
+inner join events as e using (claim_id)

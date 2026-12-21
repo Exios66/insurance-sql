@@ -26,14 +26,14 @@ categorical_factors as (
 
 select n.policy_id, n.factor, l.level, l.level_order
 from numeric_factors as n
-join levels as l
-  on l.factor = n.factor
+inner join levels as l
+  on n.factor = l.factor
  and n.raw_value between l.lower_bound and l.upper_bound
 
 union all
 
 select c.policy_id, c.factor, l.level, l.level_order
 from categorical_factors as c
-join levels as l
-  on l.factor = c.factor
- and l.level = c.level
+inner join levels as l
+  on c.factor = l.factor
+ and c.level = l.level

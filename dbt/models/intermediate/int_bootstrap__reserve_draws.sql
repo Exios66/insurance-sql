@@ -42,10 +42,10 @@ paths as (
         ), 1) as level_before
     from factors as o
     inner join factors as f
-        on  f.triangle_id = o.triangle_id
-        and f.replicate   = o.replicate
-        and f.draw        = o.draw
-        and f.dev_lag    >= o.dev_lag
+        on  o.triangle_id = f.triangle_id
+        and o.replicate   = f.replicate
+        and o.draw        = f.draw
+        and o.dev_lag    <= f.dev_lag
         and f.dev_factor is not null
     where o.pseudo_diagonal is not null
 ),
@@ -68,16 +68,16 @@ draws as (
            coalesce(e.negative_increments, 0) as negative_increments
     from factors as d
     left join expected as e
-        on e.triangle_id = d.triangle_id and e.replicate = d.replicate and e.draw = d.draw
+        on d.triangle_id = e.triangle_id and d.replicate = e.replicate and d.draw = e.draw
 ),
 
 shapes as (
     select d.triangle_id, d.replicate, d.draw, b.phi, 'gamma_pos' as stream, d.positive_increments / b.phi as shape
-    from draws as d inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = d.triangle_id
+    from draws as d inner join {{ ref('int_bootstrap__books') }} as b on d.triangle_id = b.triangle_id
     where b.phi > 0
     union all
     select d.triangle_id, d.replicate, d.draw, b.phi, 'gamma_neg', d.negative_increments / b.phi
-    from draws as d inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = d.triangle_id
+    from draws as d inner join {{ ref('int_bootstrap__books') }} as b on d.triangle_id = b.triangle_id
     where b.phi > 0
 ),
 
@@ -98,11 +98,11 @@ select
         else d.positive_increments - d.negative_increments
     end                                                              as reserve
 from draws as d
-inner join kept as k on k.triangle_id = d.triangle_id and k.replicate = d.replicate and k.draw = d.draw
-inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = d.triangle_id
+inner join kept as k on d.triangle_id = k.triangle_id and d.replicate = k.replicate and d.draw = k.draw
+inner join {{ ref('int_bootstrap__books') }} as b on d.triangle_id = b.triangle_id
 left join gammas as gp
-    on gp.triangle_id = d.triangle_id and gp.replicate = d.replicate
-   and gp.draw = d.draw and gp.stream = 'gamma_pos'
+    on d.triangle_id = gp.triangle_id and d.replicate = gp.replicate
+   and d.draw = gp.draw and gp.stream = 'gamma_pos'
 left join gammas as gn
-    on gn.triangle_id = d.triangle_id and gn.replicate = d.replicate
-   and gn.draw = d.draw and gn.stream = 'gamma_neg'
+    on d.triangle_id = gn.triangle_id and d.replicate = gn.replicate
+   and d.draw = gn.draw and gn.stream = 'gamma_neg'

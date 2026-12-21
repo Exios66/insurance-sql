@@ -8,7 +8,7 @@
 with claim_dates as (
     select c.claim_id, v.valuation_date
     from {{ ref('fct_ledger__claims') }} as c
-    join {{ ref('int_ledger__valuation_dates') }} as v
+    inner join {{ ref('int_ledger__valuation_dates') }} as v
       on c.report_date <= v.valuation_date
 )
 
@@ -23,6 +23,6 @@ select
     coalesce(b.paid_to_date, 0) + coalesce(b.case_reserve, 0) as incurred
 from claim_dates as d
 asof join {{ ref('dim_ledger__claim_status_scd2') }} as s
-  on s.claim_id = d.claim_id and d.valuation_date >= s.valid_from
+  on d.claim_id = s.claim_id and d.valuation_date >= s.valid_from
 asof left join {{ ref('int_ledger__daily_balances') }} as b
-  on b.claim_id = d.claim_id and d.valuation_date >= b.balance_date
+  on d.claim_id = b.claim_id and d.valuation_date >= b.balance_date

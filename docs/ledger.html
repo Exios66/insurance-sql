@@ -580,9 +580,9 @@ in_year <span class="tok-k">as</span> (
         p.term_days,
         least(p.end_date, y.year_end) - greatest(p.start_date, y.year_start) <span class="tok-k">as</span> days_in_year
     <span class="tok-k">from</span> years <span class="tok-k">as</span> y
-    <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__policies&#x27;) }}</span> <span class="tok-k">as</span> p
-      <span class="tok-k">on</span> p.start_date &lt; y.year_end
-     <span class="tok-k">and</span> p.end_date &gt; y.year_start
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__policies&#x27;) }}</span> <span class="tok-k">as</span> p
+      <span class="tok-k">on</span> y.year_end &gt; p.start_date
+     <span class="tok-k">and</span> y.year_start &lt; p.end_date
 )
 
 <span class="tok-k">select</span>
@@ -641,7 +641,7 @@ in_year <span class="tok-k">as</span> (
 <span class="tok-k">with</span> claim_dates <span class="tok-k">as</span> (
     <span class="tok-k">select</span> c.claim_id, v.valuation_date
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;fct_ledger__claims&#x27;) }}</span> <span class="tok-k">as</span> c
-    <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__valuation_dates&#x27;) }}</span> <span class="tok-k">as</span> v
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__valuation_dates&#x27;) }}</span> <span class="tok-k">as</span> v
       <span class="tok-k">on</span> c.report_date &lt;= v.valuation_date
 )
 
@@ -656,9 +656,9 @@ in_year <span class="tok-k">as</span> (
     coalesce(b.paid_to_date, <span class="tok-n">0</span>) + coalesce(b.case_reserve, <span class="tok-n">0</span>) <span class="tok-k">as</span> incurred
 <span class="tok-k">from</span> claim_dates <span class="tok-k">as</span> d
 asof <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__claim_status_scd2&#x27;) }}</span> <span class="tok-k">as</span> s
-  <span class="tok-k">on</span> s.claim_id = d.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= s.valid_from
+  <span class="tok-k">on</span> d.claim_id = s.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= s.valid_from
 asof <span class="tok-k">left</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_ledger__daily_balances&#x27;) }}</span> <span class="tok-k">as</span> b
-  <span class="tok-k">on</span> b.claim_id = d.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= b.balance_date</code></pre>
+  <span class="tok-k">on</span> d.claim_id = b.claim_id <span class="tok-k">and</span> d.valuation_date &gt;= b.balance_date</code></pre>
 </details>
 
 <h2 id="episodes"><span class="num">4</span>When do claims reopen, and for how long?</h2>
@@ -745,7 +745,7 @@ samples <span class="tok-k">as</span> (
     <span class="tok-k">select</span> <span class="tok-s">&#x27;all amounts&#x27;</span> <span class="tok-k">as</span> sample, claim_amount <span class="tok-k">from</span> amounts
     <span class="tok-k">union</span> <span class="tok-k">all</span>
     <span class="tok-k">select</span> <span class="tok-s">&#x27;without recurring amounts&#x27;</span>, claim_amount <span class="tok-k">from</span> amounts
-    <span class="tok-k">where</span> claim_amount <span class="tok-k">not</span> <span class="tok-k">in</span> (<span class="tok-k">select</span> claim_amount <span class="tok-k">from</span> recurring)
+    <span class="tok-k">where</span> claim_amount <span class="tok-k">not</span> <span class="tok-k">in</span> (<span class="tok-k">select</span> r.claim_amount <span class="tok-k">from</span> recurring <span class="tok-k">as</span> r)
 ),
 
 digits <span class="tok-k">as</span> (
@@ -765,7 +765,7 @@ counted <span class="tok-k">as</span> (
         log10(<span class="tok-n">1</span> + <span class="tok-n">1.0</span> / d.digit)                            <span class="tok-k">as</span> benford_share
     <span class="tok-k">from</span> (<span class="tok-k">select</span> <span class="tok-k">distinct</span> sample <span class="tok-k">from</span> samples) <span class="tok-k">as</span> s
     cross <span class="tok-k">join</span> range(<span class="tok-n">1</span>, <span class="tok-n">10</span>) <span class="tok-k">as</span> d(digit)
-    <span class="tok-k">left</span> <span class="tok-k">join</span> digits <span class="tok-k">as</span> x <span class="tok-k">on</span> x.sample = s.sample <span class="tok-k">and</span> x.digit = d.digit
+    <span class="tok-k">left</span> <span class="tok-k">join</span> digits <span class="tok-k">as</span> x <span class="tok-k">on</span> s.sample = x.sample <span class="tok-k">and</span> d.digit = x.digit
     <span class="tok-k">group</span> <span class="tok-k">by</span> s.sample, d.digit
 ),
 
@@ -844,7 +844,7 @@ spread <span class="tok-k">as</span> (
     s.mad,
     round(<span class="tok-n">0.6745</span> * (p.median_payment - c.centre) / nullif(s.mad, <span class="tok-n">0</span>), <span class="tok-n">12</span>) <span class="tok-k">as</span> robust_z
 <span class="tok-k">from</span> per_adjuster <span class="tok-k">as</span> p
-<span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__adjusters&#x27;) }}</span> <span class="tok-k">as</span> a using (adjuster_id)
+<span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;dim_ledger__adjusters&#x27;) }}</span> <span class="tok-k">as</span> a using (adjuster_id)
 cross <span class="tok-k">join</span> centre <span class="tok-k">as</span> c
 cross <span class="tok-k">join</span> spread <span class="tok-k">as</span> s
 <span class="tok-k">order</span> <span class="tok-k">by</span> p.adjuster_id</code></pre>

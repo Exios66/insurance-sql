@@ -23,7 +23,7 @@ predictions as (
             r.collective_frequency as collective,
             r.credibility_frequency as credibility
         from holdout as h
-        join regions as r using (region)
+        inner join regions as r using (region)
     )
     on own_region, collective, credibility
     into name predictor value frequency

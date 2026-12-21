@@ -1,0 +1,39 @@
+# sqlfluff for the dbt models, their singular tests and the casebook (`make lint`, part
+# of `make all`). The rules left out are the house style, each for a stated reason:
+#   LT01, LT02  aliases are aligned in a column and continuation lines are indented
+#               one more step; sqlfluff's layout engine cannot express either
+#   LT09, LT14  short union branches and scalar subqueries stay on one line
+#   AL03        union branches after the first take their names from it
+#   ST06        a select's column order is the table's published schema
+#   ST07        `using` joins are deliberate, and both DuckDB and Postgres take them
+#   RF04        column names such as rule, step and year are part of published tables
+# Inline `noqa` marks the few places where sqlfluff 3.5 misreads valid SQL:
+#   PRS         its DuckDB dialect cannot parse GROUPING SETS (its Postgres dialect can)
+#   ST08, LT06  count(distinct (a, b)) counts distinct pairs: a row, not a parenthesised DISTINCT
+#   AL05        `range(...) as t(x)` needs the table alias to name its column
+#   ST05        subqueries that read a recursive CTE cannot become CTEs of their own
+[sqlfluff]
+dialect = duckdb
+templater = jinja
+max_line_length = 120
+exclude_rules = LT01, LT02, LT09, LT14, AL03, ST06, ST07, RF04
+
+[sqlfluff:templater:jinja]
+apply_dbt_builtins = True
+load_macros_from_path = dbt/macros
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.literals]
+capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:references.quoting]
+# the raw files' mixed-case column names stay quoted as spelled
+ignore_words_regex = [A-Z]

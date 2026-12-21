@@ -603,7 +603,7 @@ per_triangle <span class="tok-k">as</span> (
         any_value(lob)                                            <span class="tok-k">as</span> lob,
         count(*)                                                  <span class="tok-k">as</span> n_known_cells,
         <span class="tok-c">-- distinct cells, so a duplicated cell cannot stand in for a missing one</span>
-        count(<span class="tok-k">distinct</span> (accident_year, dev_lag))                  <span class="tok-k">as</span> n_distinct_known_cells,
+        count(<span class="tok-k">distinct</span> (accident_year, dev_lag))                  <span class="tok-k">as</span> n_distinct_known_cells,  <span class="tok-c">-- noqa: ST08, LT06</span>
         count(<span class="tok-k">distinct</span> accident_year)                             <span class="tok-k">as</span> n_accident_years,
         <span class="tok-c">-- MIN skips NULLs, so missing values are counted separately</span>
         count(*) <span class="tok-k">filter</span> (<span class="tok-k">where</span> premium_net <span class="tok-k">is</span> <span class="tok-k">null</span>)               <span class="tok-k">as</span> n_null_premium,
@@ -925,7 +925,7 @@ picks <span class="tok-k">as</span> (
                 f.accident_year || <span class="tok-s">&#x27;.&#x27;</span> || f.dev_lag), <span class="tok-n">0</span>) * s.pool_size)::<span class="tok-k">integer</span>
         <span class="tok-k">end</span> <span class="tok-k">as</span> pool_index
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__fit&#x27;) }}</span> <span class="tok-k">as</span> f
-    <span class="tok-k">left</span> <span class="tok-k">join</span> pool_sizes <span class="tok-k">as</span> s <span class="tok-k">on</span> s.triangle_id = f.triangle_id
+    <span class="tok-k">left</span> <span class="tok-k">join</span> pool_sizes <span class="tok-k">as</span> s <span class="tok-k">on</span> f.triangle_id = s.triangle_id
     cross <span class="tok-k">join</span> draws <span class="tok-k">as</span> d
 ),
 
@@ -938,7 +938,7 @@ pseudo <span class="tok-k">as</span> (
         <span class="tok-k">end</span>                                                      <span class="tok-k">as</span> pseudo_incremental
     <span class="tok-k">from</span> picks <span class="tok-k">as</span> k
     <span class="tok-k">left</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__residual_pool&#x27;) }}</span> <span class="tok-k">as</span> p
-        <span class="tok-k">on</span> p.triangle_id = k.triangle_id <span class="tok-k">and</span> p.pool_index = k.pool_index
+        <span class="tok-k">on</span> k.triangle_id = p.triangle_id <span class="tok-k">and</span> k.pool_index = p.pool_index
 ),
 
 cumulative <span class="tok-k">as</span> (
@@ -1061,9 +1061,9 @@ years <span class="tok-k">as</span> (
         p.premium,
         a.ultimate / p.premium             <span class="tok-k">as</span> loss_ratio
     <span class="tok-k">from</span> books <span class="tok-k">as</span> b
-    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_by_accident_year&#x27;) }}</span> <span class="tok-k">as</span> a <span class="tok-k">on</span> a.triangle_id = b.triangle_id
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_by_accident_year&#x27;) }}</span> <span class="tok-k">as</span> a <span class="tok-k">on</span> b.triangle_id = a.triangle_id
     <span class="tok-k">inner</span> <span class="tok-k">join</span> premium <span class="tok-k">as</span> p
-        <span class="tok-k">on</span> p.triangle_id = a.triangle_id <span class="tok-k">and</span> p.accident_year = a.accident_year
+        <span class="tok-k">on</span> a.triangle_id = p.triangle_id <span class="tok-k">and</span> a.accident_year = p.accident_year
 ),
 
 book_ratios <span class="tok-k">as</span> (
@@ -1082,16 +1082,16 @@ apriori <span class="tok-k">as</span> (
         count(*)                           <span class="tok-k">as</span> n_other_books
     <span class="tok-k">from</span> years <span class="tok-k">as</span> y
     <span class="tok-k">inner</span> <span class="tok-k">join</span> years <span class="tok-k">as</span> o
-        <span class="tok-k">on</span>  o.lob = y.lob
-        <span class="tok-k">and</span> o.accident_year = y.accident_year
-        <span class="tok-k">and</span> o.company_code &lt;&gt; y.company_code
+        <span class="tok-k">on</span>  y.lob = o.lob
+        <span class="tok-k">and</span> y.accident_year = o.accident_year
+        <span class="tok-k">and</span> y.company_code &lt;&gt; o.company_code
     <span class="tok-k">group</span> <span class="tok-k">by</span> y.triangle_id, y.accident_year
 ),
 
 line_apriori <span class="tok-k">as</span> (
     <span class="tok-k">select</span> b.triangle_id, median(o.book_loss_ratio) <span class="tok-k">as</span> line_loss_ratio
     <span class="tok-k">from</span> book_ratios <span class="tok-k">as</span> b
-    <span class="tok-k">inner</span> <span class="tok-k">join</span> book_ratios <span class="tok-k">as</span> o <span class="tok-k">on</span> o.lob = b.lob <span class="tok-k">and</span> o.company_code &lt;&gt; b.company_code
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> book_ratios <span class="tok-k">as</span> o <span class="tok-k">on</span> b.lob = o.lob <span class="tok-k">and</span> b.company_code &lt;&gt; o.company_code
     <span class="tok-k">group</span> <span class="tok-k">by</span> b.triangle_id
 ),
 
@@ -1126,7 +1126,7 @@ cape_cod <span class="tok-k">as</span> (
                                                                          <span class="tok-k">as</span> cc_loss_ratio,
         sum(j.paid_to_date) / sum(j.premium / j.cdf_to_ultimate)          <span class="tok-k">as</span> cc_loss_ratio_decay1
     <span class="tok-k">from</span> years <span class="tok-k">as</span> i
-    <span class="tok-k">inner</span> <span class="tok-k">join</span> years <span class="tok-k">as</span> j <span class="tok-k">on</span> j.triangle_id = i.triangle_id
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> years <span class="tok-k">as</span> j <span class="tok-k">on</span> i.triangle_id = j.triangle_id
     <span class="tok-k">group</span> <span class="tok-k">by</span> i.triangle_id, i.accident_year
 )
 
@@ -1148,12 +1148,12 @@ cape_cod <span class="tok-k">as</span> (
     cc.cc_loss_ratio,
     cc.cc_loss_ratio_decay1
 <span class="tok-k">from</span> years <span class="tok-k">as</span> y
-<span class="tok-k">inner</span> <span class="tok-k">join</span> apriori <span class="tok-k">as</span> a <span class="tok-k">on</span> a.triangle_id = y.triangle_id <span class="tok-k">and</span> a.accident_year = y.accident_year
-<span class="tok-k">inner</span> <span class="tok-k">join</span> line_apriori <span class="tok-k">as</span> la <span class="tok-k">on</span> la.triangle_id = y.triangle_id
-<span class="tok-k">inner</span> <span class="tok-k">join</span> line_books <span class="tok-k">as</span> lb <span class="tok-k">on</span> lb.lob = y.lob
-<span class="tok-k">inner</span> <span class="tok-k">join</span> line_sigma <span class="tok-k">as</span> ls <span class="tok-k">on</span> ls.lob = y.lob
+<span class="tok-k">inner</span> <span class="tok-k">join</span> apriori <span class="tok-k">as</span> a <span class="tok-k">on</span> y.triangle_id = a.triangle_id <span class="tok-k">and</span> y.accident_year = a.accident_year
+<span class="tok-k">inner</span> <span class="tok-k">join</span> line_apriori <span class="tok-k">as</span> la <span class="tok-k">on</span> y.triangle_id = la.triangle_id
+<span class="tok-k">inner</span> <span class="tok-k">join</span> line_books <span class="tok-k">as</span> lb <span class="tok-k">on</span> y.lob = lb.lob
+<span class="tok-k">inner</span> <span class="tok-k">join</span> line_sigma <span class="tok-k">as</span> ls <span class="tok-k">on</span> y.lob = ls.lob
 cross <span class="tok-k">join</span> pooled_sigma <span class="tok-k">as</span> ps
-<span class="tok-k">inner</span> <span class="tok-k">join</span> cape_cod <span class="tok-k">as</span> cc <span class="tok-k">on</span> cc.triangle_id = y.triangle_id <span class="tok-k">and</span> cc.accident_year = y.accident_year</code></pre>
+<span class="tok-k">inner</span> <span class="tok-k">join</span> cape_cod <span class="tok-k">as</span> cc <span class="tok-k">on</span> y.triangle_id = cc.triangle_id <span class="tok-k">and</span> y.accident_year = cc.accident_year</code></pre>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/reserving/fct_method_reserve_draws.sql"><code>fct_method_reserve_draws.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Bornhuetter-Ferguson and Cape Cod draws, one row per method, book, replicate and kept</span>
 <span class="tok-c">-- draw (preregistration, M3b and Amendment 1). Each reuses CL-ODP&#x27;s kept draw: the</span>
@@ -1219,7 +1219,7 @@ years <span class="tok-k">as</span> (
         r.pseudo_diagonal, r.share_developed, r.rising_share, r.falling_share
     <span class="tok-k">from</span> remaining <span class="tok-k">as</span> r
     <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_apriori&#x27;) }}</span> <span class="tok-k">as</span> a
-        <span class="tok-k">on</span> a.triangle_id = r.triangle_id <span class="tok-k">and</span> a.latest_lag = r.dev_lag
+        <span class="tok-k">on</span> r.triangle_id = a.triangle_id <span class="tok-k">and</span> r.dev_lag = a.latest_lag
 ),
 
 <span class="tok-c">-- one standard normal per book and draw, shared by every accident year. The hash is</span>
@@ -1246,7 +1246,7 @@ cape_cod <span class="tok-k">as</span> (
         sum(j.pseudo_diagonal) / sum(j.premium * j.share_developed)                             <span class="tok-k">as</span> cc_loss_ratio_decay1
     <span class="tok-k">from</span> years <span class="tok-k">as</span> i
     <span class="tok-k">inner</span> <span class="tok-k">join</span> years <span class="tok-k">as</span> j
-        <span class="tok-k">on</span> j.triangle_id = i.triangle_id <span class="tok-k">and</span> j.replicate = i.replicate <span class="tok-k">and</span> j.draw = i.draw
+        <span class="tok-k">on</span> i.triangle_id = j.triangle_id <span class="tok-k">and</span> i.replicate = j.replicate <span class="tok-k">and</span> i.draw = j.draw
     <span class="tok-k">group</span> <span class="tok-k">by</span> i.triangle_id, i.replicate, i.draw, i.accident_year
 ),
 
@@ -1284,12 +1284,12 @@ expected <span class="tok-k">as</span> (
 shapes <span class="tok-k">as</span> (
     <span class="tok-k">select</span> e.method, e.triangle_id, e.replicate, e.draw, b.phi,
            e.streams || <span class="tok-s">&#x27;_gamma_pos&#x27;</span> <span class="tok-k">as</span> stream, e.positive_increments / b.phi <span class="tok-k">as</span> shape
-    <span class="tok-k">from</span> expected <span class="tok-k">as</span> e <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> b.triangle_id = e.triangle_id
+    <span class="tok-k">from</span> expected <span class="tok-k">as</span> e <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> e.triangle_id = b.triangle_id
     <span class="tok-k">where</span> b.phi &gt; <span class="tok-n">0</span>
     <span class="tok-k">union</span> <span class="tok-k">all</span>
     <span class="tok-k">select</span> e.method, e.triangle_id, e.replicate, e.draw, b.phi,
            e.streams || <span class="tok-s">&#x27;_gamma_neg&#x27;</span>, e.negative_increments / b.phi
-    <span class="tok-k">from</span> expected <span class="tok-k">as</span> e <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> b.triangle_id = e.triangle_id
+    <span class="tok-k">from</span> expected <span class="tok-k">as</span> e <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> e.triangle_id = b.triangle_id
     <span class="tok-k">where</span> b.phi &gt; <span class="tok-n">0</span>
 ),
 
@@ -1310,13 +1310,13 @@ gammas <span class="tok-k">as</span> (
         <span class="tok-k">else</span> e.mean_reserve
     <span class="tok-k">end</span>                                                              <span class="tok-k">as</span> reserve
 <span class="tok-k">from</span> expected <span class="tok-k">as</span> e
-<span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> b.triangle_id = e.triangle_id
+<span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__books&#x27;) }}</span> <span class="tok-k">as</span> b <span class="tok-k">on</span> e.triangle_id = b.triangle_id
 <span class="tok-k">left</span> <span class="tok-k">join</span> gammas <span class="tok-k">as</span> gp
-    <span class="tok-k">on</span> gp.method = e.method <span class="tok-k">and</span> gp.triangle_id = e.triangle_id <span class="tok-k">and</span> gp.replicate = e.replicate
-   <span class="tok-k">and</span> gp.draw = e.draw <span class="tok-k">and</span> gp.stream = e.streams || <span class="tok-s">&#x27;_gamma_pos&#x27;</span>
+    <span class="tok-k">on</span> e.method = gp.method <span class="tok-k">and</span> e.triangle_id = gp.triangle_id <span class="tok-k">and</span> e.replicate = gp.replicate
+   <span class="tok-k">and</span> e.draw = gp.draw <span class="tok-k">and</span> gp.stream = e.streams || <span class="tok-s">&#x27;_gamma_pos&#x27;</span>
 <span class="tok-k">left</span> <span class="tok-k">join</span> gammas <span class="tok-k">as</span> gn
-    <span class="tok-k">on</span> gn.method = e.method <span class="tok-k">and</span> gn.triangle_id = e.triangle_id <span class="tok-k">and</span> gn.replicate = e.replicate
-   <span class="tok-k">and</span> gn.draw = e.draw <span class="tok-k">and</span> gn.stream = e.streams || <span class="tok-s">&#x27;_gamma_neg&#x27;</span></code></pre>
+    <span class="tok-k">on</span> e.method = gn.method <span class="tok-k">and</span> e.triangle_id = gn.triangle_id <span class="tok-k">and</span> e.replicate = gn.replicate
+   <span class="tok-k">and</span> e.draw = gn.draw <span class="tok-k">and</span> gn.stream = e.streams || <span class="tok-s">&#x27;_gamma_neg&#x27;</span></code></pre>
 </details>
 <details class="more">
   <summary>Sensitivity checks, point estimates and how the methods were checked</summary>
@@ -1369,7 +1369,7 @@ gammas <span class="tok-k">as</span> (
     <span class="tok-k">select</span> b.triangle_id, b.lob, b.premium_net_total, b.actual_reserve,
            m.cl_reserve, m.bf_reserve, m.cc_reserve, m.carried_reserve
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_backtest&#x27;) }}</span> <span class="tok-k">as</span> b
-    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_methods&#x27;) }}</span> <span class="tok-k">as</span> m <span class="tok-k">on</span> m.triangle_id = b.triangle_id
+    <span class="tok-k">inner</span> <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;fct_reserve_methods&#x27;) }}</span> <span class="tok-k">as</span> m <span class="tok-k">on</span> b.triangle_id = m.triangle_id
     <span class="tok-k">where</span> b.is_scored
 ),
 
@@ -1399,7 +1399,7 @@ long <span class="tok-k">as</span> (
     avg((estimate &gt; actual_reserve)::int)                                      <span class="tok-k">as</span> share_over,
     median((estimate - actual_reserve) / premium_net_total)                    <span class="tok-k">as</span> median_error_pct_of_premium
 <span class="tok-k">from</span> long
-<span class="tok-k">group</span> <span class="tok-k">by</span> grouping sets ((method, lob), (method))</code></pre>
+<span class="tok-k">group</span> <span class="tok-k">by</span> grouping sets ((method, lob), (method))  <span class="tok-c">-- noqa: PRS</span></code></pre>
 </details>
 
 <h2 id="meaning"><span class="num">8</span>What it means</h2>

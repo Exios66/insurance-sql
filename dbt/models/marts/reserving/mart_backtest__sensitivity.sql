@@ -28,7 +28,7 @@ from b where is_scored and flag_mostly_monotone_paid
 union all
 select 3, 'Net earned premium above the median',
        count(*), avg(cast(in_95 as integer)), avg(cast(in_50 as integer))
-from b where is_scored and premium_net_total > (select m from median_premium)
+from b where is_scored and premium_net_total > (select mp.m from median_premium as mp)
 
 union all
 select 4, 'Actual reserve above zero (a lognormal cannot cover zero or less)',

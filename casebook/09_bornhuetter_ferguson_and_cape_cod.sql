@@ -18,7 +18,7 @@ with books as (
     where is_known
     group by triangle_id
     having count(*) = 55
-       and count(distinct (accident_year, dev_lag)) = 55
+       and count(distinct (accident_year, dev_lag)) = 55  -- noqa: ST08, LT06
        and count(distinct accident_year) = 10
        and count(*) filter (where premium_net is null) = 0
        and min(premium_net) > 0
@@ -38,9 +38,9 @@ years as (
         c.premium_net                 as premium,   -- each year's premium, from its lag-1 cell
         a.ultimate / c.premium_net    as loss_ratio
     from books as b
-    join reserve_by_accident_year as a using (triangle_id)
-    join cas_cells as c
-      on c.triangle_id = a.triangle_id and c.accident_year = a.accident_year
+    inner join reserve_by_accident_year as a using (triangle_id)
+    inner join cas_cells as c
+      on a.triangle_id = c.triangle_id and a.accident_year = c.accident_year
      and c.dev_lag = 1
 ),
 
@@ -54,16 +54,16 @@ book_ratios as (
 apriori as (
     select y.triangle_id, y.accident_year, median(o.loss_ratio) as apriori_loss_ratio
     from years as y
-    join years as o
-      on o.lob = y.lob and o.accident_year = y.accident_year
-     and o.company_code <> y.company_code
+    inner join years as o
+      on y.lob = o.lob and y.accident_year = o.accident_year
+     and y.company_code <> o.company_code
     group by y.triangle_id, y.accident_year
 ),
 
 line_apriori as (
     select b.triangle_id, median(o.book_loss_ratio) as line_loss_ratio
     from book_ratios as b
-    join book_ratios as o on o.lob = b.lob and o.company_code <> b.company_code
+    inner join book_ratios as o on b.lob = o.lob and b.company_code <> o.company_code
     group by b.triangle_id
 ),
 
@@ -76,7 +76,7 @@ cape_cod as (
                                                                         as cc_loss_ratio,
         sum(j.paid_to_date) / sum(j.premium / j.cdf_to_ultimate)       as cc_loss_ratio_decay1
     from years as i
-    join years as j on j.triangle_id = i.triangle_id
+    inner join years as j on i.triangle_id = j.triangle_id
     group by i.triangle_id, i.accident_year
 )
 
@@ -90,8 +90,8 @@ select
     sum(y.premium * cc.cc_loss_ratio * (1 - 1 / y.cdf_to_ultimate))         as cc_reserve,
     sum(y.premium * cc.cc_loss_ratio_decay1 * (1 - 1 / y.cdf_to_ultimate))  as cc_decay1_reserve
 from years as y
-join apriori as a using (triangle_id, accident_year)
-join line_apriori as la using (triangle_id)
-join cape_cod as cc using (triangle_id, accident_year)
+inner join apriori as a using (triangle_id, accident_year)
+inner join line_apriori as la using (triangle_id)
+inner join cape_cod as cc using (triangle_id, accident_year)
 group by y.triangle_id
 order by y.triangle_id

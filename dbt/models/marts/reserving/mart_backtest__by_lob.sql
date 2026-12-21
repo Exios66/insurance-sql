@@ -3,7 +3,7 @@
 with scored as (
     select b.*, l.lob_name
     from {{ ref('fct_reserve_backtest') }} as b
-    inner join {{ ref('lines_of_business') }} as l on l.lob = b.lob
+    inner join {{ ref('lines_of_business') }} as l on b.lob = l.lob
     where b.is_scored
 )
 
@@ -23,4 +23,4 @@ select
     median(reserve_error_pct_of_reserve)                        as median_error_pct_of_reserve,
     median(mack_cv)                                             as median_mack_cv
 from scored
-group by rollup (lob)
+group by rollup(lob)

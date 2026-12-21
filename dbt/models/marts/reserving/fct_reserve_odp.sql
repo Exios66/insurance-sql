@@ -54,5 +54,5 @@ select
     b.n_residuals,
     b.n_parameters
 from candidates as c
-left join summary as s on s.triangle_id = c.triangle_id and s.replicate = c.replicate
-inner join {{ ref('int_bootstrap__books') }} as b on b.triangle_id = c.triangle_id
+left join summary as s on c.triangle_id = s.triangle_id and c.replicate = s.replicate
+inner join {{ ref('int_bootstrap__books') }} as b on c.triangle_id = b.triangle_id

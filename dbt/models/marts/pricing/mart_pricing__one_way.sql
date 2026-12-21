@@ -29,7 +29,7 @@ with policies as (
 claims as (
     select c.claim_amount, c.claim_amount::decimal(18, 2) as amount_exact, p.*
     from {{ ref('stg_fremtpl__claim_amounts') }} as c
-    join policies as p using (policy_id)
+    inner join policies as p using (policy_id)
 ),
 
 frequency as (
@@ -42,7 +42,7 @@ frequency as (
         count(*) filter (where claim_count > 0)                         as policies_with_claims,
         sum(claim_count) / nullif(sum(exposure order by policy_id), 0)  as frequency
     from policies
-    group by {{ grouping_sets }}
+    group by {{ grouping_sets }}  -- noqa: PRS
 ),
 
 severity as (
@@ -55,7 +55,7 @@ severity as (
         (coalesce(sum(amount_exact) filter (where claim_amount >= {{ var('pricing_large_claim') }}), 0)
             / nullif(sum(amount_exact), 0))::double                    as large_claim_share
     from claims
-    group by {{ grouping_sets }}
+    group by {{ grouping_sets }}  -- noqa: PRS
 ),
 
 overall as (

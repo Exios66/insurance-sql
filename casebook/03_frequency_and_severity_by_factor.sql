@@ -13,7 +13,7 @@ with policies as (
 claims as (
     select c.claim_amount, c.claim_amount::decimal(18, 2) as amount_exact, p.*
     from pricing_claims as c
-    join policies as p using (policy_id)
+    inner join policies as p using (policy_id)
 ),
 
 frequency as (
@@ -37,7 +37,7 @@ frequency as (
         count(*) filter (where claim_count > 0)                         as policies_with_claims,
         sum(claim_count) / nullif(sum(exposure order by policy_id), 0)  as frequency
     from policies
-    group by grouping sets ((area), (vehicle_power), (vehicle_age), (driver_age),
+    group by grouping sets ((area), (vehicle_power), (vehicle_age), (driver_age),  -- noqa: PRS
                             (bonus_malus), (vehicle_brand), (fuel), (region), ())
 ),
 
@@ -63,7 +63,7 @@ severity as (
         (coalesce(sum(amount_exact) filter (where claim_amount >= 100000), 0)
             / nullif(sum(amount_exact), 0))::double                    as large_claim_share
     from claims
-    group by grouping sets ((area), (vehicle_power), (vehicle_age), (driver_age),
+    group by grouping sets ((area), (vehicle_power), (vehicle_age), (driver_age),  -- noqa: PRS
                             (bonus_malus), (vehicle_brand), (fuel), (region), ())
 ),
 

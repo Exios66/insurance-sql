@@ -40,8 +40,8 @@ joined as (
         a.has_complete_outcome and e.reserve > 0 and e.mack_se > 0 as is_scorable,
         q.passes_quality and a.has_complete_outcome and e.reserve > 0 and e.mack_se > 0 as is_scored
     from {{ ref('fct_reserve_estimate') }} as e
-    inner join actuals as a on a.triangle_id = e.triangle_id
-    inner join {{ ref('int_quality__triangle_rules') }} as q on q.triangle_id = e.triangle_id
+    inner join actuals as a on e.triangle_id = a.triangle_id
+    inner join {{ ref('int_quality__triangle_rules') }} as q on e.triangle_id = q.triangle_id
     where e.triangle_source = 'cas'
 ),
 

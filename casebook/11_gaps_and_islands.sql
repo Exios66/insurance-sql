@@ -55,8 +55,8 @@ select
     count(*)                                          as episodes,
     quantile_cont(duration_days, 0.5)                 as median_days,
     quantile_cont(duration_days, 0.9)                 as p90_days,
-    (select count(distinct claim_id) from episodes)   as claims,
-    (select count(distinct claim_id) from episodes where open_episodes > 1) as claims_reopened
+    (select count(distinct e.claim_id) from episodes as e)   as claims,
+    (select count(distinct e.claim_id) from episodes as e where e.open_episodes > 1) as claims_reopened
 from kinds
 group by episode_kind
 order by episode_kind

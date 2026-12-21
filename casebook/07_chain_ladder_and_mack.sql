@@ -21,14 +21,14 @@ estimable as (
     from known
     group by triangle_id
     having count(*) = 55
-       and count(distinct (accident_year, dev_lag)) = 55
+       and count(distinct (accident_year, dev_lag)) = 55  -- noqa: ST08, LT06
        and count(distinct accident_year) = 10
        and count(*) filter (where paid_cumulative is null) = 0
        and min(paid_cumulative) > 0
 ),
 
 cells as (
-    select k.* from known as k semi join estimable as e using (triangle_id)
+    select k.* from known as k semi join estimable using (triangle_id)
 ),
 
 link_ratios as (
@@ -39,9 +39,9 @@ link_ratios as (
         nxt.paid_cumulative                               as paid_to,
         nxt.paid_cumulative / cur.paid_cumulative         as link_ratio
     from cells as cur
-    join cells as nxt
-      on nxt.triangle_id   = cur.triangle_id
-     and nxt.accident_year = cur.accident_year
+    inner join cells as nxt
+      on cur.triangle_id   = nxt.triangle_id
+     and cur.accident_year = nxt.accident_year
      and nxt.dev_lag       = cur.dev_lag + 1
 ),
 
@@ -63,7 +63,7 @@ sigmas as (
              then sum(l.paid_from * (l.link_ratio - f.dev_factor) ^ 2) / (f.n_links - 1)
         end as sigma2_raw
     from factors as f
-    join link_ratios as l using (triangle_id, from_lag)
+    inner join link_ratios as l using (triangle_id, from_lag)
     group by f.triangle_id, f.from_lag, f.dev_factor, f.weight_sum, f.n_links
 ),
 
@@ -103,7 +103,7 @@ with_cdf as (
     select l.*, coalesce(d.cdf_to_ultimate, 1) as cdf_to_ultimate  -- fully developed: 1
     from latest as l
     left join development as d
-      on d.triangle_id = l.triangle_id and d.from_lag = l.latest_lag
+      on l.triangle_id = d.triangle_id and l.latest_lag = d.from_lag
 ),
 
 step_sums as (  -- one term per remaining development step, Mack (1993) theorem 3
@@ -115,8 +115,8 @@ step_sums as (  -- one term per remaining development step, Mack (1993) theorem 
                + 1 / d.weight_sum))                           as mse_multiplier,
         sum(2 * d.sigma2 / d.dev_factor ^ 2 / d.weight_sum)   as covariance_weight
     from with_cdf as c
-    join development as d
-      on d.triangle_id = c.triangle_id and d.from_lag >= c.latest_lag
+    inner join development as d
+      on c.triangle_id = d.triangle_id and c.latest_lag <= d.from_lag
     group by c.triangle_id, c.accident_year
 ),
 

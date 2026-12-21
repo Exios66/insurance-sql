@@ -47,7 +47,7 @@ factor_order as (
 cell_levels_indexed as materialized (
     select c.*, f.factor_index, f.n_factors
     from cell_levels as c
-    join factor_order as f using (factor)
+    inner join factor_order as f using (factor)
 ),
 
 bailey (step, factor, level, relativity) as (
@@ -63,23 +63,24 @@ bailey (step, factor, level, relativity) as (
         r.level,
         coalesce(u.relativity, r.relativity)
     from bailey as r
-    left join (
+    -- the two subqueries read the recursive CTE, so they cannot be CTEs of their own
+    left join (  -- noqa: ST05
         -- the update for the factor whose turn it is
         select c.factor, c.level,
                sum(c.claim_count) / sum(c.exposure * p.product / mine.relativity) as relativity
         from cell_levels_indexed as c
-        join (
+        inner join (  -- noqa: ST05
             -- each cell's current product of relativities over all factors
             select cl.cell_id, exp(sum(ln(b.relativity))) as product
             from cell_levels as cl
-            join bailey as b using (factor, level)
+            inner join bailey as b using (factor, level)
             group by cl.cell_id
         ) as p using (cell_id)
-        join bailey as mine using (factor, level)
+        inner join bailey as mine using (factor, level)
         where c.factor_index = mine.step % c.n_factors
         group by c.factor, c.level
     ) as u using (factor, level)
-    where r.step < 30 * (select max(n_factors) from factor_order)
+    where r.step < 30 * (select max(fo.n_factors) from factor_order as fo)
 ),
 
 history as materialized (
@@ -87,9 +88,9 @@ history as materialized (
 ),
 
 final as (
-    select factor, level, relativity
-    from history
-    where step = (select max(step) from history)
+    select h.factor, h.level, h.relativity
+    from history as h
+    where h.step = (select max(all_steps.step) from history as all_steps)
 ),
 
 level_experience as (
@@ -104,14 +105,14 @@ level_experience as (
 base_levels as (
     select factor, level as base_level
     from level_experience
-    qualify row_number() over (partition by factor order by exposure desc, level) = 1
+    qualify row_number() over (partition by factor order by exposure desc, level asc) = 1
 ),
 
 base as (
     -- predicted frequency for a policy at every base level
     select exp(sum(ln(f.relativity))) as base_frequency
     from final as f
-    join base_levels as b on b.factor = f.factor and b.base_level = f.level
+    inner join base_levels as b on f.factor = b.factor and f.level = b.base_level
 )
 
 select
@@ -125,9 +126,9 @@ select
     f.relativity / fb.relativity  as relativity,
     base.base_frequency
 from final as f
-join base_levels as b using (factor)
-join final as fb on fb.factor = f.factor and fb.level = b.base_level
-join level_experience as e on e.factor = f.factor and e.level = f.level
-join level_experience as be on be.factor = f.factor and be.level = b.base_level
+inner join base_levels as b using (factor)
+inner join final as fb on f.factor = fb.factor and b.base_level = fb.level
+inner join level_experience as e on f.factor = e.factor and f.level = e.level
+inner join level_experience as be on f.factor = be.factor and b.base_level = be.level
 cross join base
 order by f.factor, f.level
