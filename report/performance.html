@@ -59,7 +59,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 </section>
 
 <h2 id="timings">Every case, before and after</h2>
-<p>Each row is one query or dbt model, timed as it was and with one change. Quick queries are timed [[repeats]] times after a warm-up run, and the table gives the median. The two models are timed once each, as a rebuild takes seconds to minutes: the a-priori model under <code>EXPLAIN ANALYZE</code>, which also records what each step of the plan did, and the reserve draws by dbt. Every pair gives the same answer: the study compares the two results, row for row, to a relative 10<sup>−9</sup>.</p>
+<p>Each row is one query or dbt model, timed as it was and with one change. Quick queries are timed [[repeats]] times after a warm-up run, and the table gives the median. The two models are timed once each, as a rebuild takes seconds to minutes: the a-priori model under <code>EXPLAIN ANALYZE</code>, which also records what each step of the plan did, and the reserve draws by dbt. [[same_answer_sentence]]</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Timings before and after each fix">
 <table class="metrics text-cells perf-table">
   <thead><tr><th scope="col">Case</th><th scope="col">Engine</th><th scope="col" class="num">Before</th><th scope="col" class="num">After</th><th scope="col" class="num">Faster by</th><th scope="col">What the plan showed</th></tr></thead>
@@ -70,7 +70,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 
 <h2 id="statistics">A planner that could not see through a cast</h2>
 <p>On DuckDB the CAS staging model is a view: it casts the raw file's text columns to numbers and dates, and the models downstream read through it. Postgres chooses a plan from estimates of how many rows each step returns, and it cannot estimate a filter on a cast of raw text, so it guesses. For the a-priori loss ratios it expected [[stats_est_rows]] accident years of quality books, where there are [[stats_true_rows]].</p>
-<p>On that estimate it put the pooled spread of the a priori, a single median over every book's log deviations, on the inner side of a nested loop whose outer side it expected to return [[stats_outer_est]]. A nested loop runs its inner side once for each outer row. [[stats_outer_act]] came, and the median was computed [[stats_loops]] times, [[stats_ms_per_loop]] ms each: [[stats_repeat_s]] of the [[stats_before]] seconds the query took.</p>
+<p>[[stats_mechanism]]</p>
 <p>The fix has two parts, both in <a href="[[repo]]/blob/main/dbt/dbt_project.yml">dbt_project.yml</a>. On Postgres the staging model is a table, so the casts run once and the planner can read the typed columns, and every table is analysed as soon as it is built (<a href="[[repo]]/blob/main/dbt/macros/postgres.sql"><code>macros/postgres.sql</code></a>), so it knows their row counts and value distributions. With them it expected [[stats_est_after]] accident years, [[stats_after_repeat]], and the query took [[stats_after]] seconds.</p>
 [[sql_statistics]]
 

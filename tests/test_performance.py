@@ -4,10 +4,12 @@ The timings themselves depend on the machine, so `make all` does not remake them
 checks that results/performance.json holds every case the page tells, that each pair of
 results agreed, and that the two dbt variables the study turns off are on by default.
 """
+import copy
 import json
 import pathlib
 import sys
 
+import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -51,3 +53,30 @@ def test_the_fixes_the_study_turns_off_are_on_by_default():
     assert project["vars"]["materialize_hashes"] is True
     staging = project["models"]["loss_ledger"]["staging"]["+materialized"]
     assert "var('postgres_tuning', true)" in staging
+
+
+def stopped(perf):
+    """The record as it would be had the untuned a-priori query hit the study's time limit."""
+    perf = copy.deepcopy(perf)
+    c = next(c for c in perf["cases"] if c["id"] == "planner_statistics")
+    c["before"].update(seconds=None, runs=[], finished=False, stopped_after=1200, repeated=None)
+    c["same_answer"] = None
+    return perf, c
+
+
+def test_the_page_renders_when_the_slow_query_was_stopped():
+    perf, _ = stopped(PERF)
+    page = build_report.render_performance(perf)
+    assert "stopped after 1,200 seconds" in page and "&gt;1,200" in page
+    assert "Every pair that finished gives the same answer" in page
+
+
+def test_an_answer_left_uncompared_is_refused_unless_the_query_was_stopped():
+    perf, c = stopped(PERF)
+    c["before"]["finished"] = True  # claims to have finished, yet nothing was compared
+    with pytest.raises(AssertionError, match="same answer"):
+        build_report.render_performance(perf)
+    perf, c = stopped(PERF)
+    c["plan"]["same_as_main_build"] = False  # stopped, and the tuned answer is wrong too
+    with pytest.raises(AssertionError, match="main Postgres build"):
+        build_report.render_performance(perf)

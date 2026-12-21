@@ -326,6 +326,7 @@ def planner_statistics(conn):
     a_answer = pg_rows(conn, f"select * from {PERF_SCHEMA}.apriori_tuned order by 1, 2")
     main = pg_rows(conn, "select * from loss_ledger.fct_reserve_apriori order by 1, 2")
     after_plan = list(walk_pg(a_root))
+    main_ok = same_rows(a_answer, main)
 
     def years(nodes, key):
         """The `years` CTE (every accident year of every quality book): rows estimated or actual."""
@@ -343,8 +344,10 @@ def planner_statistics(conn):
         side("staging tables, analysed as built", a_seconds, [a_seconds], finished=True,
              joins=joins(after_plan), years_estimated=years(after_plan, "Plan Rows"),
              repeated=costliest_repeat(a_root)),
-        (same_rows(b_answer, a_answer) if b_finished else None) and same_rows(a_answer, main),
-        {"same_as_main_build": same_rows(a_answer, main), "years_actual": years(after_plan, "Actual Rows"),
+        # None only where the untuned query was stopped and has no answer to compare; the
+        # tuned answer is still held to the main build's either way
+        (same_rows(b_answer, a_answer) and main_ok) if b_finished else (None if main_ok else False),
+        {"same_as_main_build": main_ok, "years_actual": years(after_plan, "Actual Rows"),
          "model_seconds_in_dbt": round(tuned["fct_reserve_apriori"][1], 3)})
 
 

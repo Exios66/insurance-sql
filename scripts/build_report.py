@@ -1094,8 +1094,8 @@ def code_block(title: str, note: str, code: str) -> str:
             f'<pre class="code"><code>{highlight(code.rstrip())}</code></pre>\n</details>')
 
 
-def performance_context() -> dict:
-    perf = json.loads(PERFORMANCE.read_text())
+def performance_context(perf: dict | None = None) -> dict:
+    perf = perf or json.loads(PERFORMANCE.read_text())
     cases = {(c["id"], c["engine"]): c for c in perf["cases"]}
     if set(cases) != {(i, e) for i, e, _, _ in PERF_ORDER}:
         raise ValueError(f"{PERFORMANCE.name} holds other cases than the page tells: {sorted(cases)}")
@@ -1108,7 +1108,9 @@ def performance_context() -> dict:
 
     # narrative guards: the page's sentences must stay true
     for c in perf["cases"]:
-        check(c["same_answer"] is not False, f"{c['id']} on {c['engine']} gives the same answer both ways")
+        # None means not compared, allowed only where the slow side was stopped before it finished
+        check(c["same_answer"] is True or (c["same_answer"] is None and c["before"].get("finished") is False),
+              f"{c['id']} on {c['engine']} gives the same answer both ways")
     check(stats["plan"]["same_as_main_build"], "the tuned a-priori model matches the main Postgres build")
     check(sb["years_estimated"] < stats["plan"]["years_actual"] / 10, "untuned, Postgres guessed far too few rows")
     rep_b, rep_a = sb["repeated"], sa["repeated"]
@@ -1175,7 +1177,13 @@ def performance_context() -> dict:
         # statistics
         "stats_est_rows": thousands(sb["years_estimated"]), "stats_true_rows": thousands(stats["plan"]["years_actual"]),
         "stats_est_after": thousands(sa["years_estimated"]),
-        **(statistics_repeat(rep_b) if finished else {}),
+        "stats_mechanism": statistics_mechanism(sb, rep_b, finished, timeout),
+        "same_answer_sentence": (
+            "Every pair gives the same answer: the study compares the two results, row for row, to a relative "
+            "10<sup>−9</sup>." if finished else
+            "Every pair that finished gives the same answer: the study compares the two results, row for row, to a "
+            "relative 10<sup>−9</sup>. The a-priori model without statistics was stopped, so only its result with "
+            "them is compared, with the main Postgres build's."),
         "stats_after_repeat": ("and no step of the plan ran more than once" if rep_a is None else
                                f"the costliest step a nested loop repeated ran {thousands(rep_a['loops'])} times at "
                                f"{rep_a['ms_per_loop']:.1f} ms, {seconds(rep_a['seconds'])} seconds in all"),
@@ -1217,12 +1225,20 @@ def performance_context() -> dict:
     }
 
 
-def statistics_repeat(rep: dict) -> dict:
-    """The nested loop that re-ran the pooled median, in words."""
+def statistics_mechanism(before: dict, rep: dict | None, finished: bool, timeout: float | None) -> str:
+    """What the untuned plan did: from EXPLAIN ANALYZE when the query finished, from the
+    estimated plan alone when it was stopped."""
+    if not finished:
+        joins = ", ".join(f"{n} {k.lower()}{'s' if n != 1 else ''}" for k, n in before["joins"].items())
+        return (f"The query was stopped after {thousands(timeout)} seconds, before <code>EXPLAIN ANALYZE</code> "
+                f"could report what each step did. Its plan, from <code>EXPLAIN</code> alone, has {joins}.")
     rows = lambda n: f"{thousands(n)} row" + ("" if n == 1 else "s")  # noqa: E731
-    return {"stats_outer_est": rows(rep["outer_estimated"]), "stats_outer_act": rows(rep["outer_actual"]).capitalize(),
-            "stats_loops": thousands(rep["loops"]), "stats_ms_per_loop": f"{rep['ms_per_loop']:.0f}",
-            "stats_repeat_s": seconds(rep["seconds"])}
+    return ("On that estimate it put the pooled spread of the a priori, a single median over every book's log "
+            "deviations, on the inner side of a nested loop whose outer side it expected to return "
+            f"{rows(rep['outer_estimated'])}. A nested loop runs its inner side once for each outer row. "
+            f"{rows(rep['outer_actual'])} came, and the median was computed {thousands(rep['loops'])} times, "
+            f"{rep['ms_per_loop']:.0f} ms each: {seconds(rep['seconds'])} of the {seconds(before['seconds'])} "
+            "seconds the query took.")
 
 
 def performance_sentences(perf: dict, cases: dict) -> dict:
@@ -1253,9 +1269,10 @@ def performance_sentences(perf: dict, cases: dict) -> dict:
     return {"duck_hash_sentence": duck_hash, "preagg_sentence": pre, "duck_note": duck_note}
 
 
-def render_performance() -> str:
-    """Chapter 13, query performance, docs/performance.html."""
-    return assemble("performance.html", performance_context(), {})
+def render_performance(perf: dict | None = None) -> str:
+    """Chapter 13, query performance, docs/performance.html: from results/performance.json,
+    or from `perf` where a test passes one."""
+    return assemble("performance.html", performance_context(perf), {})
 
 
 def fill(template: str, ctx: dict) -> str:
