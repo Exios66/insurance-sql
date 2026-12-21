@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Loss Ledger, query performance: why is this query slow, and what fixed it?</title>
-<meta name="description" content="Chapter 13 of the Loss Ledger casebook: four slow queries from the warehouse, on DuckDB and Postgres 16, each timed before and after one fix, with what the query plan showed and a check that both give the same answer.">
+<meta name="description" content="Chapter 13 of the Loss Ledger casebook: four slow queries from the warehouse, on DuckDB and Postgres 16, each timed before and after one fix, with what the query plan showed and a check that both give the same answer[[same_answer_scope]].">
 <meta name="author" content="[[author]]">
 <meta name="theme-color" content="#e6ede7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0f1a16" media="(prefers-color-scheme: dark)">
@@ -36,7 +36,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <section class="hero">
 [[cases_nav]]
 <h1>Why is this query slow, and what fixed it?</h1>
-<p class="lede">Chapter 13 of the casebook. Four queries from this warehouse that were slow, or could have been: each is timed before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer.</p>
+<p class="lede">Chapter 13 of the casebook. Four queries from this warehouse that were slow, or could have been: each is timed before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer[[same_answer_scope]].</p>
 <p class="byline">By <b>[[author]]</b>. Timed on [[machine]], [[made]].</p>
 <p class="actions">
   <a class="btn" href="[[repo]]/blob/main/scripts/performance_study.py">Read the study script</a>
@@ -91,7 +91,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 
 <h2 id="method">How it's timed</h2>
 <ul>
-  <li><b>Same answer first.</b> Each pair of results is compared row for row, every double to a relative 10<sup>−9</sup>. A fix that changed an answer would not be a fix.</li>
+  <li><b>Same answer first.</b> Each pair of results is compared row for row, every double to a relative 10<sup>−9</sup>. A fix that changed an answer would not be a fix.[[same_answer_stopped]]</li>
   <li><b>Medians, after a warm-up.</b> Quick queries run once to warm the caches, then [[repeats]] times; the median is reported and every run is kept in <code>results/performance.json</code>. The a-priori model is timed once each way, as a <code>create table</code> under <code>EXPLAIN ANALYZE</code>; the reserve draws once each way, from dbt's <code>run_results.json</code>.</li>
   <li><b>Plans, not guesses.</b> Every explanation on this page is read from the engine's own plan: <code>EXPLAIN (ANALYZE, FORMAT JSON)</code> on DuckDB, and <code>EXPLAIN</code>, with <code>ANALYZE</code> where the query finishes, on Postgres. The study records the row groups scanned, the rows each join produced, the join methods and the hash calls.</li>
   <li><b>A schema of its own.</b> The Postgres cases build into <code>loss_ledger_perf</code>, so the study never touches the build that <code>make postgres</code> compares with DuckDB.</li>

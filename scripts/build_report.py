@@ -1178,6 +1178,10 @@ def performance_context(perf: dict | None = None) -> dict:
         "stats_est_rows": thousands(sb["years_estimated"]), "stats_true_rows": thousands(stats["plan"]["years_actual"]),
         "stats_est_after": thousands(sa["years_estimated"]),
         "stats_mechanism": statistics_mechanism(sb, rep_b, finished, timeout),
+        "same_answer_scope": "" if finished else " wherever both finished",
+        "same_answer_stopped": "" if finished else (
+            " The a-priori model without statistics was stopped at the time limit, so it has no answer to compare; "
+            "its version with statistics is compared with the main Postgres build instead."),
         "same_answer_sentence": (
             "Every pair gives the same answer: the study compares the two results, row for row, to a relative "
             "10<sup>−9</sup>." if finished else

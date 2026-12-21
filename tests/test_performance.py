@@ -70,6 +70,13 @@ def test_the_page_renders_when_the_slow_query_was_stopped():
     page = build_report.render_performance(perf)
     assert "stopped after 1,200 seconds" in page and "&gt;1,200" in page
     assert "Every pair that finished gives the same answer" in page
+    assert page.count("give the same answer wherever both finished") == 2  # the description and the lede
+    assert "has no answer to compare" in page
+
+
+def test_a_finished_record_claims_every_pair_was_compared():
+    page = build_report.render_performance(PERF)
+    assert "wherever both finished" not in page and "has no answer to compare" not in page
 
 
 def test_an_answer_left_uncompared_is_refused_unless_the_query_was_stopped():
