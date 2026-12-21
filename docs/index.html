@@ -1428,7 +1428,7 @@ long <span class="tok-k">as</span> (
     <tr><td>Clustered uncertainty</td><td>Coverage is reported with a confidence interval from resampling whole insurer groups, with a fixed seed, so it is reproducible.</td></tr>
     <tr><td>Statistical functions</td><td>The SQL normal CDF is within 2 × 10<sup>−7</sup> of a reference; the lognormal CDF matches SciPy.</td></tr>
     <tr><td>251 dbt tests</td><td>Grain uniqueness, relationships, accepted values and ranges at every layer.</td></tr>
-    <tr><td>Same on Postgres</td><td>On Postgres 16 the staging, quality and reserving models give the same tables as on DuckDB, doubles to a relative 10<sup>−9</sup>. This needs a server, so it runs on demand (<code>make postgres</code>).</td></tr>
+    <tr><td>Same on Postgres</td><td>On Postgres 16 the staging, quality and reserving models give the same tables as on DuckDB, doubles to a relative 10<sup>−9</sup> (the bootstrap's net reserves to 10<sup>−10</sup> of the gross sums they net). This needs a server, so it runs on demand (<code>make postgres</code>).</td></tr>
     <tr><td>Results are current</td><td>The committed <code>results.json</code>, the README and this page must match the pipeline, or the build fails.</td></tr>
     <tr><td>Pinned data</td><td>The raw file must match SHA-256 <code>045f10559ec9…</code>, or nothing runs.</td></tr>
   </tbody>

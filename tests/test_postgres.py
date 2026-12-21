@@ -6,7 +6,8 @@ double with the shortest digits that read back to the same double) and DuckDB co
 them with the warehouse relation of the same name: the same columns, the same number of
 rows and, with both sides sorted the same way, the same values. Text, integers, dates
 and booleans must be equal; doubles must agree to a relative 1e-9, as the casebook's
-do, because the two engines add a sum's terms in different orders.
+do, because the two engines add a sum's terms in different orders. The bootstrap's net
+reserve columns may instead agree to 1e-10 of the gross sums they net (GROSS_TOL).
 
 The tests that read Postgres are skipped unless LOSS_LEDGER_POSTGRES=1, so `make all`
 needs no Postgres server; the check of the tolerance itself runs everywhere.
@@ -28,6 +29,16 @@ needs_postgres = pytest.mark.skipif(
     reason="needs a Postgres build: run `make postgres`")
 
 REL_TOL = 1e-9
+# The bootstrap's reserve draws net two gross sums of increments, which both engines
+# add in their own order. A net amount, or a gross side far smaller than the other,
+# can then differ by more than REL_TOL of itself while matching to about 1e-15 of the
+# gross amounts it came from: on 2.7 million draws the largest difference was 4.1e-12
+# of positive_increments + negative_increments. In a table with both gross columns,
+# these columns also pass within GROSS_TOL of that gross sum; every other double is
+# held to REL_TOL alone.
+GROSS_TOL = 1e-10
+GROSS = ("positive_increments", "negative_increments")
+NETTED = GROSS + ("mean_reserve", "reserve")
 SCHEMA = "loss_ledger"
 
 # What dbt/selectors.yml's postgres_portable builds: the core, quality and reserving
@@ -88,12 +99,15 @@ def kind(duck_type: str) -> str:
     return "exact"
 
 
-def same_double(a: str, b: str) -> str:
+def same_double(a: str, b: str, gross: str | None = None) -> str:
     """DuckDB SQL: doubles a and b agree. Equal (infinities and NaN included), both NULL,
-    or both finite and within REL_TOL of each other: a finite value never matches an
-    infinity or NaN."""
+    or both finite and within REL_TOL of each other, or, given the SQL of a gross amount,
+    within GROSS_TOL of it: a finite value never matches an infinity or NaN."""
+    bound = f"{REL_TOL} * greatest(abs({a}), abs({b}))"
+    if gross is not None:
+        bound = f"greatest({bound}, {GROSS_TOL} * abs({gross}))"
     return (f"coalesce({a} = {b} or (isfinite({a}) and isfinite({b}) and abs({a} - {b}) "
-            f"<= {REL_TOL} * greatest(abs({a}), abs({b}))), {a} is null and {b} is null)")
+            f"<= {bound}), {a} is null and {b} is null)")
 
 
 def test_double_comparison_rejects_what_it_should():
@@ -112,6 +126,14 @@ def test_double_comparison_rejects_what_it_should():
         got = con.execute(f"select {same_double('a', 'b')} "
                           f"from (select cast({a} as double) as a, cast({b} as double) as b)").fetchone()[0]
         assert got is agree, (a, b)
+    # with a gross amount of 1e6: 4e-5 against 4e-5 + 5e-5 is 5e-11 of the gross, and
+    # agrees; + 2e-4 is 2e-10 of it, and does not; the gross never excuses non-finite values
+    gross_pairs = {("4e-5", "4e-5 + 5e-5"): True, ("4e-5", "4e-5 + 2e-4"): False,
+                   ("1.0", "'inf'"): False, ("'nan'", "1.0"): False, ("1.0", "NULL"): False}
+    for (a, b), agree in gross_pairs.items():
+        got = con.execute(f"select {same_double('a', 'b', gross='g')} from (select cast({a} as double) "
+                          f"as a, cast({b} as double) as b, 1e6::double as g)").fetchone()[0]
+        assert got is agree, (a, b, "gross 1e6")
 
 
 @needs_postgres
@@ -155,7 +177,9 @@ def test_relation_matches_duckdb(name, pg, duck, tmp_path):
     for n in names:
         a, b = f'p."{n}"', f'q."{n}"'
         if kinds[n] == "float":
-            same.append(same_double(a, b))
+            netted = n in NETTED and all(g in names for g in GROSS)
+            same.append(same_double(a, b, gross=" + ".join(f'abs(q."{g}")' for g in GROSS)
+                                    if netted else None))
         else:
             same.append(f"{a} is not distinct from {b}")
     bad = duck.execute(f"""

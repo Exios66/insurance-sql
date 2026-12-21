@@ -80,7 +80,7 @@ The casebook ([`casebook/`](casebook)) holds the standalone queries behind chapt
 
 ## The same models on Postgres
 
-`make postgres` runs the staging, quality and reserving models, 36 of them with the bootstrap, on Postgres 16 and compares every table they make with the DuckDB warehouse: the same rows, text and integers equal, doubles to a relative 1e-9. The SQL is one text for both engines. Postgres gets the DuckDB functions it lacks (`median`, `quantile_cont`, `product`, `arg_min`, `arg_max`, `range` and the bootstrap's hash-based random numbers) from `macros/udfs.sql`, and [DESIGN.md](DESIGN.md#4-architecture) lists what else had to change. It needs a server, so it is not part of `make all`. Run `make all` first, then, for example with the official image:
+`make postgres` runs the staging, quality and reserving models, 36 of them with the bootstrap, on Postgres 16 and compares every table they make with the DuckDB warehouse: the same rows, text and integers equal, doubles to a relative 1e-9. The bootstrap's net reserves, a difference of two gross sums that the engines add in different orders, are held to 1e-10 of those gross sums instead; the largest difference seen was 4.1e-12. The SQL is one text for both engines. Postgres gets the DuckDB functions it lacks (`median`, `quantile_cont`, `product`, `arg_min`, `arg_max`, `range` and the bootstrap's hash-based random numbers) from `macros/udfs.sql`, and [DESIGN.md](DESIGN.md#4-architecture) lists what else had to change. It needs a server, so it is not part of `make all`. Run `make all` first, then, for example with the official image:
 
 ```bash
 docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_USER=loss_ledger -e POSTGRES_PASSWORD=loss_ledger postgres:16
