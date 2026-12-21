@@ -16,7 +16,7 @@ dev = [
     "dbt-postgres>=1.9,<2",
     "pandas>=2.2",
     "pytest>=8",
-    "sqlfluff>=3.4,<4",
+    "sqlfluff>=3.4,<5",
     "statsmodels>=0.14",
 ]
 
