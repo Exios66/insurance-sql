@@ -7,6 +7,7 @@ results agreed, and that the two dbt variables the study turns off are on by def
 import copy
 import json
 import pathlib
+import statistics
 import sys
 
 import pytest
@@ -39,7 +40,7 @@ def test_every_timing_is_a_positive_number_with_its_runs():
                 continue
             assert s["seconds"] > 0 and s["runs"] and all(r > 0 for r in s["runs"])
             if len(s["runs"]) > 1:
-                assert sorted(s["runs"])[len(s["runs"]) // 2] == s["seconds"], "the median is reported"
+                assert statistics.median(s["runs"]) == pytest.approx(s["seconds"]), "the median is reported"
 
 
 def test_the_record_names_its_machine_and_versions():
@@ -97,3 +98,12 @@ def test_a_slower_duckdb_build_is_called_slower():
     sentences = build_report.performance_sentences(perf, {(c["id"], c["engine"]): c for c in perf["cases"]})
     assert "made it slower there" in sentences["duck_hash_sentence"]
     assert "slower" in sentences["duck_note"] and "about the same" not in sentences["duck_hash_sentence"]
+
+
+def test_the_layout_example_reads_the_files_it_writes():
+    html = (ROOT / "docs" / "performance.html").read_text()
+    block = html[html.index("The two files and the query"):]
+    block = block[:block.index("</details>")]
+    for name in ("draws_by_draw.parquet", "draws_by_book.parquet"):
+        assert block.count(name) == 2, name  # written by a copy statement, then read by the query
+    assert "'draws.parquet'" not in block

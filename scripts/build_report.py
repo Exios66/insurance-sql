@@ -1220,9 +1220,19 @@ def performance_context(perf: dict | None = None) -> dict:
                                  "      order by replicate, draw, triangle_id, dev_lag) to 'draws_by_draw.parquet';\n"
                                  "copy (select * from int_bootstrap__draw_factors\n"
                                  "      order by triangle_id, replicate, draw, dev_lag) to 'draws_by_book.parquet';\n\n"
-                                 + layout["sql"].replace(" from ", "\nfrom ").replace(" where ", "\nwhere ")
-                                 .replace(" group by ", "\ngroup by ").replace(" order by ", "\norder by ") + ";"),
+                                 + layout_queries(layout["sql"])),
     }
+
+
+def layout_queries(sql: str) -> str:
+    """The layout query as it runs on each file the two copy statements write: the study
+    records it once, against a placeholder name."""
+    if sql.count("draws.parquet") != 1:
+        raise ValueError("the layout query no longer reads the placeholder file draws.parquet")
+    sql = (sql.replace(" from ", "\nfrom ").replace(" where ", "\nwhere ")
+           .replace(" group by ", "\ngroup by ").replace(" order by ", "\norder by "))
+    return "\n\n".join(f"-- {side}\n" + sql.replace("draws.parquet", f"draws_by_{order}.parquet") + ";"
+                         for side, order in (("before", "draw"), ("after", "book")))
 
 
 def statistics_mechanism(before: dict, rep: dict | None, finished: bool, timeout: float | None) -> str:

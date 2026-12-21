@@ -634,8 +634,16 @@ table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: r
 copy (<span class="tok-k">select</span> * <span class="tok-k">from</span> int_bootstrap__draw_factors
       <span class="tok-k">order</span> <span class="tok-k">by</span> triangle_id, replicate, draw, dev_lag) to <span class="tok-s">&#x27;draws_by_book.parquet&#x27;</span>;
 
+<span class="tok-c">-- before</span>
 <span class="tok-k">select</span> replicate, dev_lag, avg(dev_factor) <span class="tok-k">as</span> mean_factor, count(*) <span class="tok-k">as</span> draws
-<span class="tok-k">from</span> read_parquet(<span class="tok-s">&#x27;draws.parquet&#x27;</span>)
+<span class="tok-k">from</span> read_parquet(<span class="tok-s">&#x27;draws_by_draw.parquet&#x27;</span>)
+<span class="tok-k">where</span> triangle_id = <span class="tok-s">&#x27;wkcomp:1066&#x27;</span>
+<span class="tok-k">group</span> <span class="tok-k">by</span> replicate, dev_lag
+<span class="tok-k">order</span> <span class="tok-k">by</span> replicate, dev_lag;
+
+<span class="tok-c">-- after</span>
+<span class="tok-k">select</span> replicate, dev_lag, avg(dev_factor) <span class="tok-k">as</span> mean_factor, count(*) <span class="tok-k">as</span> draws
+<span class="tok-k">from</span> read_parquet(<span class="tok-s">&#x27;draws_by_book.parquet&#x27;</span>)
 <span class="tok-k">where</span> triangle_id = <span class="tok-s">&#x27;wkcomp:1066&#x27;</span>
 <span class="tok-k">group</span> <span class="tok-k">by</span> replicate, dev_lag
 <span class="tok-k">order</span> <span class="tok-k">by</span> replicate, dev_lag;</code></pre>
