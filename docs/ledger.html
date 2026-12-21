@@ -157,9 +157,9 @@ sup { line-height: 0; }
 .muted { color: var(--ink2); }
 
 /* ---------- hero ---------- */
-/* the three cases as tabs of one ledger: the open one is ruled off with the double rule
-   that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px;
+/* the three cases and the console as tabs of one ledger: the open one is ruled off with the
+   double rule that closes a total, and the synthetic one says so in red ink */
+.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -428,6 +428,78 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
   figure, .statement, .glance { break-inside: avoid; }
   h2 { break-after: avoid; }
 }
+
+/* ---------- the SQL console: a chapter index beside a working sheet ---------- */
+.wrap.wide { max-width: 1080px; }
+.console-page .hero > p, .console-page main > p, .console-page main > ul { max-width: 40em; }
+.console { display: grid; grid-template-columns: 15.5em minmax(0, 1fr); gap: 0 36px; margin: 40px 0 0;
+  font-family: var(--sans); scroll-margin-top: 72px; }
+.chapters > summary { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped, as in the top bar */
+.chapters nav { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto;
+  padding: 4px 6px 8px 4px; margin: -4px -6px 0 -4px; }
+.ch-list a:focus-visible { outline-offset: 1px; }
+.ch-group + .ch-group { margin-top: 18px; }
+.ch-case { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+  font: 600 15px/1.3 var(--serif); color: var(--ink); }
+.ch-case span { display: block; font: 400 12.5px/1.4 var(--sans); color: var(--ink2); margin-top: 1px; }
+.ch-case .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-list li { margin: 0; }
+.ch-list a { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); padding: 5px 8px 5px 6px;
+  border-left: 3px solid transparent; color: var(--ink2); text-decoration: none; font-size: 14px; line-height: 1.4; }
+.ch-list a:hover { color: var(--ink); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] { color: var(--ink); border-left-color: var(--green); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] .ch-q { font-weight: 600; }
+.ch-n { color: var(--green); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
+.bench { min-width: 0; }
+h2.query-title { margin: 0 0 6px; padding: 0; border: 0; font-size: clamp(24px, 2.8vw, 30px); scroll-margin-top: 72px; }
+h2.query-title:focus:not(:focus-visible) { outline: none; }
+.query-meta { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
+.query-note { margin: 0 0 6px; font-size: 14.5px; color: var(--up-text); }
+.query-note[hidden] { display: none; }
+/* the sheet: SQL in register ink on the ledger's surface, bound by the green rule */
+textarea.editor { display: block; width: 100%; box-sizing: border-box; margin: 14px 0 0; padding: 14px 16px;
+  font: 13px/1.6 var(--mono); tab-size: 4; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0;
+  resize: vertical; white-space: pre; overflow: auto; }
+textarea.editor:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 14px 0 0; }
+.run-bar .btn { border: 0; font: 600 15px var(--sans); cursor: pointer; }
+.run-bar .btn:disabled { cursor: progress; opacity: .7; }
+button.quiet { min-height: 44px; padding: 8px 4px; border: 0; background: none; cursor: pointer;
+  font: 500 15px var(--sans); color: var(--link); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; }
+button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: default; opacity: .6; }
+.kbd-hint { font-size: 13.5px; color: var(--ink2); }
+.status { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink2); max-width: 46em; }
+.run-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--up);
+  background: var(--surface); font: 13px/1.55 var(--mono); color: var(--up-text); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.run-error[hidden], .result[hidden] { display: none; }
+.result { margin: 16px 0 0; }
+.result-scroll { margin: 0; max-height: 34em; overflow: auto; border: 1px solid var(--rule); background: var(--surface); }
+.result-table { margin: 0; font-size: 13.5px; }
+.result-table caption { caption-side: top; text-align: left; padding: 8px 10px; font-weight: 600;
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.result-table thead th { position: sticky; top: 0; background: var(--surface); font-family: var(--mono);
+  font-size: 12.5px; font-weight: 400; color: var(--ink); }
+.result-table th.num, .result-table td.num { text-align: right; }
+.result-table td.null { color: var(--ink2); font-style: italic; }
+.run-link { font-weight: 600; }
+.tables-list td:first-child { white-space: nowrap; }
+.tables-list td:nth-child(2) { white-space: normal; min-width: 16em; color: var(--ink2); }
+.tables-list td.num, .tables-list th.num { text-align: right; }
+@media (max-width: 999px) {
+  .console { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chapters { margin: 0 0 22px; border: 1px solid var(--rule); background: var(--surface); }
+  .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
+  .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
+  .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
+}
+@media (max-width: 520px) {
+  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
+}
 </style>
 </head>
 <body>
@@ -444,7 +516,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a></nav>
+<nav class="cases" aria-label="The three cases and the SQL console"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html" aria-current="page"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a></nav>
 <h1>SQL patterns on a synthetic claims ledger</h1>
 <div class="callout synthetic" role="note"><p><b>Synthetic data. Nothing on this page is a finding about real claims.</b> The ledger is simulated in SQL. Only the claim amounts are real (26,444 French motor claims, to the cent); every date, payment split, reserve, adjuster and status change is drawn at random. The page shows how each query works and that it gives the right answer, checked against hand-made examples and independent code. What the numbers say about reopening rates or adjusters describes the simulation.</p></div>
 <p class="lede">Some SQL patterns need claim-level transactions, which the <a href="index.html">reserving case</a>'s aggregated data do not have: a status history kept as a type-2 dimension, an as-of join that answers "what did we believe on 30 June?", gaps and islands for when claims reopen, and screening queries for payment streams. This page builds a ledger to show them on.</p>
@@ -481,6 +553,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <p>The 3 calendar years add back to 358,360.1 car-years, the policies' total, which a dbt test checks. The exposures are real; the dates they fall on are simulated.</p>
 <details class="sql"><summary>Show the SQL: earned exposure by calendar year</summary>
 <p class="sql-note">A year spine from <code>generate_series</code>, range-joined to every policy term it overlaps; each term's exposure is split pro rata to its days in each year.</p>
+<p class="sql-note"><a class="run-link" href="console.html#02_exposure_by_calendar_year">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/ledger/mart_ledger__exposure_by_year.sql"><code>mart_ledger__exposure_by_year.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 2. How much exposure did the policies earn in each calendar year?</span>
 <span class="tok-c">-- A calendar-year spine from generate_series, range-joined to the policy terms they</span>
@@ -539,6 +612,7 @@ in_year <span class="tok-k">as</span> (
 </figure>
 <details class="sql"><summary>Show the SQL: the status history and the as-of join</summary>
 <p class="sql-note">The type-2 dimension gives each version a <code>valid_from</code> and the next version's date as its <code>valid_to</code>; two <code>ASOF JOIN</code>s then read, for each quarter end, the latest version and the latest balance on or before it.</p>
+<p class="sql-note"><a class="run-link" href="console.html#10_as_of_joins">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/ledger/dim_ledger__claim_status_scd2.sql"><code>dim_ledger__claim_status_scd2.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Claim status history as a type-2 slowly changing dimension (SYNTHETIC ledger, M5).</span>
 <span class="tok-c">-- Each row is one version of a claim&#x27;s status and adjuster, valid from valid_from up</span>
@@ -593,6 +667,7 @@ asof <span class="tok-k">left</span> <span class="tok-k">join</span> <span class
 <p>In this simulation a first open episode lasts 90 days at the median and a reopened one 51; a claim that reopens sat closed for 116 days at the median and 305 at the 90th percentile. These describe the generator's settings, not claims handling. The unit test is a claim reassigned while open, whose two versions must make one episode whose end is still unknown.</p>
 <details class="sql"><summary>Show the SQL: gaps and islands</summary>
 <p class="sql-note">Two <code>row_number()</code>s, one over all a claim's versions and one over its versions with the same status: their difference is constant along a run of one status, so it names the run.</p>
+<p class="sql-note"><a class="run-link" href="console.html#11_gaps_and_islands">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/ledger/mart_ledger__status_episodes.sql"><code>mart_ledger__status_episodes.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 11. When do claims reopen, and for how long?</span>
 <span class="tok-c">-- Gaps and islands: a claim&#x27;s status versions, in order, fall into runs of one status.</span>
@@ -644,6 +719,7 @@ episodes <span class="tok-k">as</span> (
 <p>Across all 26,444 amounts, 58.7% begin with a 1, against Benford's 30.1% (chi-square 10,736, p &lt; 10<sup>−2320</sup>). Most of that is 4 amounts that recur hundreds or thousands of times: 1,204 (4,792 claims), 1,128.12 (3,056 claims), 1,172 (2,071 claims), 1,128 (831 claims) euros, which look like a fixed settlement scale. Without them (15,694 amounts), 1 leads 30.4% of amounts, close to Benford's share, but the rest still misfit: 7 leads 9.1% against 5.8% (chi-square 785, p &lt; 10<sup>−163</sup>). Claim amounts that span only a few orders of magnitude need not follow Benford's law, so a misfit is a reason to look, not evidence that any amount is wrong.</p>
 <details class="sql"><summary>Show the SQL: Benford's first-digit test</summary>
 <p class="sql-note">The first digit of each amount, counted against Benford's shares with a <code>cross join</code> to the nine digits so that an absent digit counts 0, and Pearson's chi-square with its p-value in closed form.</p>
+<p class="sql-note"><a class="run-link" href="console.html#12_benford_first_digits">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/ledger/mart_ledger__benford.sql"><code>mart_ledger__benford.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 12. Do the claim amounts&#x27; first digits follow Benford&#x27;s law?</span>
 <span class="tok-c">-- Counts each leading digit, sets it against Benford&#x27;s share log10(1 + 1/d) and adds</span>
@@ -730,6 +806,7 @@ scored <span class="tok-k">as</span> (
 <p>The scores run from −0.76 to 2.11 (Adjuster 10). Since the generator gives claims to adjusters at random, a flag here could only be noise; that none appears is a check on the query, not a finding about anyone.</p>
 <details class="sql"><summary>Show the SQL: robust z-scores per adjuster</summary>
 <p class="sql-note">The median payment of each adjuster, against the median and the median absolute deviation of all of them.</p>
+<p class="sql-note"><a class="run-link" href="console.html#12_robust_z_by_adjuster">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/ledger/mart_ledger__adjuster_screen.sql"><code>mart_ledger__adjuster_screen.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Chapter 12. Does any adjuster&#x27;s typical payment stand out from the others?</span>
 <span class="tok-c">-- A robust z-score: each adjuster&#x27;s median payment against the median of all</span>

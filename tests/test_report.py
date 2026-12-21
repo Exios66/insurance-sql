@@ -1,5 +1,6 @@
 """The published page must be current and complete."""
 import html
+import json
 import pathlib
 import re
 import sys
@@ -12,7 +13,8 @@ import build_report  # noqa: E402
 
 
 PAGES = {"index.html": build_report.render, "pricing.html": build_report.render_pricing,
-         "ledger.html": build_report.render_ledger}
+         "ledger.html": build_report.render_ledger, "console.html": build_report.render_console}
+CASE_PAGES = [name for name in PAGES if name != "console.html"]
 
 
 @pytest.mark.parametrize("name", PAGES)
@@ -30,7 +32,7 @@ def test_page_has_no_placeholders_and_every_chart_has_a_function(name):
     charts_js = (ROOT / "report" / "charts.js").read_text()
     registered = set(re.split(r"[\s,]+", re.search(r"const charts = \{([^}]*)\}", charts_js).group(1).strip()))
     used = set(re.findall(r'data-chart="([^"]+)"', page))
-    assert used and used <= registered
+    assert used <= registered and (used or name == "console.html")
 
 
 SQL_SHOWN = {
@@ -62,7 +64,7 @@ SQL_SHOWN = {
 }
 
 
-@pytest.mark.parametrize("name", PAGES)
+@pytest.mark.parametrize("name", CASE_PAGES)
 def test_sql_shown_is_each_model_or_macro_verbatim(name):
     page = PAGES[name]()
     blocks = re.findall(
@@ -130,3 +132,44 @@ def test_print_uses_the_light_ink_in_every_theme():
     printed = tokens(re.search(r':root\[data-theme="dark"\][^{]*\{(.*?)\}', print_block, re.S).group(1))
     colours = {k: v for k, v in light.items() if k not in ("--serif", "--sans", "--mono")}
     assert colours and all(printed.get(k) == v for k, v in colours.items())
+
+
+def console_payload(page: str) -> dict:
+    data = re.search(r"window\.CASE_DATA = (\{.*?\});</script>", page, re.S).group(1)
+    return json.loads(data.replace("<\\/", "</"))
+
+
+def test_console_carries_every_casebook_query_verbatim():
+    page = build_report.render_console()
+    data = console_payload(page)
+    files = {p.stem: p.read_text() for p in (ROOT / "casebook").glob("*.sql")}
+    assert {q["stem"]: q["sql"] for q in data["queries"]} == files
+    # the first query is in the page itself, so it reads without JavaScript
+    first = data["queries"][0]
+    shown = re.search(r'<textarea id="sql"[^>]*>(.*?)</textarea>', page, re.S).group(1)
+    assert html.unescape(shown) == first["sql"]
+    for q in data["queries"]:
+        assert f'data-stem="{q["stem"]}"' in page
+
+
+def test_console_lists_and_links_every_published_table():
+    from export_console_data import TABLES
+    page = build_report.render_console()
+    assert console_payload(page)["tables"] == list(TABLES)
+    for name in TABLES:
+        assert f'href="data/{name}.parquet" download' in page
+        assert (ROOT / "docs" / "data" / f"{name}.parquet").exists()
+
+
+@pytest.mark.parametrize("name", CASE_PAGES)
+def test_every_run_link_opens_a_casebook_query(name):
+    stems = {p.stem for p in (ROOT / "casebook").glob("*.sql")}
+    links = re.findall(r'href="console\.html#([^"]+)"', PAGES[name]())
+    assert links and set(links) <= stems
+
+
+def test_every_page_has_the_four_tabs():
+    for name, render in PAGES.items():
+        tabs = re.search(r'<nav class="cases"[^>]*>(.*?)</nav>', render(), re.S).group(1)
+        assert re.findall(r'href="([^"]+)"', tabs) == ["index.html", "pricing.html", "ledger.html", "console.html"]
+        assert re.findall(r'href="([^"]+)" aria-current="page"', tabs) == [name]

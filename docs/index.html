@@ -157,9 +157,9 @@ sup { line-height: 0; }
 .muted { color: var(--ink2); }
 
 /* ---------- hero ---------- */
-/* the three cases as tabs of one ledger: the open one is ruled off with the double rule
-   that closes a total, and the synthetic one says so in red ink */
-.cases { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px;
+/* the three cases and the console as tabs of one ledger: the open one is ruled off with the
+   double rule that closes a total, and the synthetic one says so in red ink */
+.cases { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 20px;
   border-bottom: 1px solid var(--rule); margin: 0 0 34px; font-family: var(--sans); }
 .cases a { display: block; padding: 4px 0 10px; color: var(--ink2); text-decoration: none;
   border-bottom: 4px double transparent; margin-bottom: -1px; }
@@ -428,6 +428,78 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
   figure, .statement, .glance { break-inside: avoid; }
   h2 { break-after: avoid; }
 }
+
+/* ---------- the SQL console: a chapter index beside a working sheet ---------- */
+.wrap.wide { max-width: 1080px; }
+.console-page .hero > p, .console-page main > p, .console-page main > ul { max-width: 40em; }
+.console { display: grid; grid-template-columns: 15.5em minmax(0, 1fr); gap: 0 36px; margin: 40px 0 0;
+  font-family: var(--sans); scroll-margin-top: 72px; }
+.chapters > summary { display: none; }
+/* room inside the scroller so a keyboard focus ring is not clipped, as in the top bar */
+.chapters nav { position: sticky; top: 72px; max-height: calc(100vh - 96px); overflow-y: auto;
+  padding: 4px 6px 8px 4px; margin: -4px -6px 0 -4px; }
+.ch-list a:focus-visible { outline-offset: 1px; }
+.ch-group + .ch-group { margin-top: 18px; }
+.ch-case { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--rule);
+  font: 600 15px/1.3 var(--serif); color: var(--ink); }
+.ch-case span { display: block; font: 400 12.5px/1.4 var(--sans); color: var(--ink2); margin-top: 1px; }
+.ch-case .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
+.ch-list { list-style: none; margin: 0; padding: 0; }
+.ch-list li { margin: 0; }
+.ch-list a { display: grid; grid-template-columns: 1.7em minmax(0, 1fr); padding: 5px 8px 5px 6px;
+  border-left: 3px solid transparent; color: var(--ink2); text-decoration: none; font-size: 14px; line-height: 1.4; }
+.ch-list a:hover { color: var(--ink); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] { color: var(--ink); border-left-color: var(--green); background: var(--accent-wash); }
+.ch-list a[aria-current="true"] .ch-q { font-weight: 600; }
+.ch-n { color: var(--green); font-variant-numeric: lining-nums tabular-nums; font-weight: 600; }
+.bench { min-width: 0; }
+h2.query-title { margin: 0 0 6px; padding: 0; border: 0; font-size: clamp(24px, 2.8vw, 30px); scroll-margin-top: 72px; }
+h2.query-title:focus:not(:focus-visible) { outline: none; }
+.query-meta { margin: 0 0 6px; font-size: 14.5px; line-height: 1.55; color: var(--ink2); }
+.query-note { margin: 0 0 6px; font-size: 14.5px; color: var(--up-text); }
+.query-note[hidden] { display: none; }
+/* the sheet: SQL in register ink on the ledger's surface, bound by the green rule */
+textarea.editor { display: block; width: 100%; box-sizing: border-box; margin: 14px 0 0; padding: 14px 16px;
+  font: 13px/1.6 var(--mono); tab-size: 4; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--rule); border-left: 3px solid var(--green); border-radius: 0;
+  resize: vertical; white-space: pre; overflow: auto; }
+textarea.editor:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 14px 0 0; }
+.run-bar .btn { border: 0; font: 600 15px var(--sans); cursor: pointer; }
+.run-bar .btn:disabled { cursor: progress; opacity: .7; }
+button.quiet { min-height: 44px; padding: 8px 4px; border: 0; background: none; cursor: pointer;
+  font: 500 15px var(--sans); color: var(--link); text-decoration: underline; text-decoration-thickness: 1px;
+  text-underline-offset: 3px; }
+button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: default; opacity: .6; }
+.kbd-hint { font-size: 13.5px; color: var(--ink2); }
+.status { margin: 12px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ink2); max-width: 46em; }
+.run-error { margin: 12px 0 0; padding: 10px 14px; border: 1px solid var(--rule); border-left: 3px solid var(--up);
+  background: var(--surface); font: 13px/1.55 var(--mono); color: var(--up-text); white-space: pre-wrap;
+  overflow-wrap: anywhere; }
+.run-error[hidden], .result[hidden] { display: none; }
+.result { margin: 16px 0 0; }
+.result-scroll { margin: 0; max-height: 34em; overflow: auto; border: 1px solid var(--rule); background: var(--surface); }
+.result-table { margin: 0; font-size: 13.5px; }
+.result-table caption { caption-side: top; text-align: left; padding: 8px 10px; font-weight: 600;
+  color: var(--ink2); border-bottom: 1px solid var(--rule); }
+.result-table thead th { position: sticky; top: 0; background: var(--surface); font-family: var(--mono);
+  font-size: 12.5px; font-weight: 400; color: var(--ink); }
+.result-table th.num, .result-table td.num { text-align: right; }
+.result-table td.null { color: var(--ink2); font-style: italic; }
+.run-link { font-weight: 600; }
+.tables-list td:first-child { white-space: nowrap; }
+.tables-list td:nth-child(2) { white-space: normal; min-width: 16em; color: var(--ink2); }
+.tables-list td.num, .tables-list th.num { text-align: right; }
+@media (max-width: 999px) {
+  .console { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .chapters { margin: 0 0 22px; border: 1px solid var(--rule); background: var(--surface); }
+  .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
+  .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
+  .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
+}
+@media (max-width: 520px) {
+  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
+}
 </style>
 </head>
 <body>
@@ -444,7 +516,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases"><a href="index.html" aria-current="page"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a></nav>
+<nav class="cases" aria-label="The three cases and the SQL console"><a href="index.html" aria-current="page"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a></nav>
 <h1>Do actuarial reserve intervals mean what they say?</h1>
 <p class="lede">At the end of 2007, 332 US insurer books still owed money on past accidents, and nine years later we know what they actually paid. Taking each book's payment history as it stood at the end of 2007, I applied the industry-standard paid chain-ladder estimate and Mack's (1993) uncertainty interval in SQL, then scored every interval against the outcome.</p>
 <p class="byline">By <b>Jack J. Burleson</b>, from insurers' Schedule P filings in the CAS Loss Reserve Database. <a href="#reproduce">Reproduce every number</a> with one command.</p>
@@ -505,6 +577,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
 <p>The biggest losses come from books that are not complete 10 × 10 squares, books with no premium in some year, and books with zero paid in a known cell, where chain-ladder's ratios are undefined. Premium is needed only as the denominator for error as a share of premium, so the 22 books that fail that rule alone are still estimated, and the sensitivity check adds them back. One rule I tested and kept only as a diagnostic: cumulative paid is supposed to rise, but recoveries from salvage and subrogation can legitimately pull it down, so excluding books where it falls would throw away real behaviour. The <a href="#sensitivity">sensitivity check</a> shows the result barely moves either way.</p>
 <details class="sql"><summary>The dbt model: data-quality rules</summary>
 <p class="sql-note">Each rule is a boolean column, so the funnel above is a set of counts over this table.</p>
+<p class="sql-note"><a class="run-link" href="console.html#01_which_data_can_we_trust">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/intermediate/int_quality__triangle_rules.sql"><code>int_quality__triangle_rules.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- Data-quality rules, one row per book (one company&#x27;s triangle in one line). Each rule is a named boolean column, so</span>
 <span class="tok-c">-- the funnel that removes triangles is auditable rather than a silent WHERE clause.</span>
@@ -590,6 +663,7 @@ rules <span class="tok-k">as</span> (
 <p>Mack's standard error for each accident year adds two parts: <i>process</i> variance (the randomness in future payments) and <i>parameter</i> variance (the uncertainty in the estimated factors themselves). Because all accident years share the same estimated factors, their errors are correlated, and the total for a book adds a covariance term. The last factor rests on a single observation, so its variance is extrapolated with Mack's rule.</p>
 <details class="sql"><summary>The dbt model: development factors and Mack's sigma</summary>
 <p class="sql-note">Volume-weighted factors, the variance parameter for each age, Mack's extrapolation for the last one, and the cumulative factor to ultimate as a window product.</p>
+<p class="sql-note"><a class="run-link" href="console.html#07_chain_ladder_and_mack">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/chain_ladder.sql"><code>chain_ladder_development_factors</code></a>, a macro in <code>chain_ladder.sql</code>, as written: paid and reported-incurred models call it, and dbt fills in its arguments before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-j">{% macro chain_ladder_development_factors(link_ratios, measure) %}</span>
 <span class="tok-k">with</span> factors <span class="tok-k">as</span> (
@@ -658,6 +732,7 @@ filled <span class="tok-k">as</span> (
 </details>
 <details class="sql"><summary>The dbt model: reserves and Mack standard errors</summary>
 <p class="sql-note">Per accident year, then per book with the covariance between years that share estimated factors.</p>
+<p class="sql-note"><a class="run-link" href="console.html#07_chain_ladder_and_mack">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/macros/chain_ladder.sql"><code>chain_ladder_reserve_by_accident_year</code></a>, a macro in <code>chain_ladder.sql</code>, as written: paid and reported-incurred models call it, and dbt fills in its arguments before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-j">{% macro chain_ladder_reserve_by_accident_year(cells, factors, measure) %}</span>
 <span class="tok-k">with</span> factors <span class="tok-k">as</span> (
@@ -759,7 +834,7 @@ totals <span class="tok-k">as</span> (
 <p><b>Is the SQL right?</b> The worked example in Mack's paper, the Taylor–Ashe triangle, is loaded as a seed and flows through the same production models as the real data. A dbt test fails the build unless it reproduces the paper's total ultimate of 53,038,946 and standard error of 2,447,095; a pytest test matches every accident year against the <code>chainladder</code> package; and 40 real books, fitted by <code>chainladder</code> straight from the raw file with no SQL in the path, agree to within a relative 10<sup>−9</sup> on ultimates and 10<sup>−6</sup> on standard errors.</p>
 
 <h2 id="backtest"><span class="num">4</span>The backtest</h2>
-<p>To turn Mack's estimate and standard error into an interval, the standard choice is a lognormal with the same mean and standard deviation. For each book, the <b>probability integral transform</b> (PIT) records where the actual outcome landed in that predicted distribution: 0.5 is the median, 0.99 means the outcome was higher than 99% of what the model thought possible. If the intervals are honest, PIT values are spread evenly between 0 and 1, and a 95% interval catches 95% of them.</p>
+<p>To turn Mack's estimate and standard error into an interval, the standard choice is a lognormal with the same mean and standard deviation. For each book, the <b>probability integral transform</b> (PIT) records where the actual outcome landed in that predicted distribution: 0.5 is the median, 0.99 means the outcome was higher than 99% of what the model thought possible. If the intervals are honest, PIT values are spread evenly between 0 and 1, and a 95% interval catches 95% of them. <a class="run-link" href="console.html#08_did_the_intervals_hold">Run the backtest by line in your browser</a>.</p>
 <figure class="feature">
   <figcaption><b>Narrow intervals, missed outcomes</b><span>Every scored book, sorted from the narrowest interval to the widest. Thin bars are 95% intervals and the dot is the actual reserve, both divided by the estimate (log scale). Outcomes outside their interval are red rings. Hover, or focus the chart and use the arrow keys, to read each book.</span></figcaption>
   <div data-chart="intervals"></div>
@@ -945,6 +1020,7 @@ by_lag <span class="tok-k">as</span> (
 <p><b>So part of the shortfall belongs to chain-ladder.</b> Anchoring the reserve to other insurers' loss ratios recovers most of the coverage that a different interval around chain-ladder could not. But no method here both keeps its promise and scores better on the typical book. The one that covers best scores worse than chain-ladder on most books, and the one that scores better than chain-ladder on most books covers 70%.</p>
 <details class="sql"><summary>The dbt models: the a priori and the Bornhuetter–Ferguson and Cape Cod draws</summary>
 <p class="sql-note">The a priori leaves the company out with a self-join and a median; the draws reuse the bootstrap's pseudo-triangles and add each method's own process variance.</p>
+<p class="sql-note"><a class="run-link" href="console.html#09_bornhuetter_ferguson_and_cape_cod">Run a standalone version in your browser</a>, in the SQL console</p>
 <p class="sql-note"><a href="https://github.com/Exios66/insurance-sql/blob/main/dbt/models/marts/reserving/fct_reserve_apriori.sql"><code>fct_reserve_apriori.sql</code></a>, as written: dbt fills in each <code>ref()</code> and <code>var()</code> before DuckDB runs it</p>
 <pre class="code"><code><span class="tok-c">-- The premium-anchored inputs of Bornhuetter-Ferguson and Cape Cod, one row per accident</span>
 <span class="tok-c">-- year of every book that passes the quality rules (preregistration, M3b and</span>
@@ -1347,9 +1423,11 @@ long <span class="tok-k">as</span> (
 
 <h2 id="next"><span class="num">10</span>What's next</h2>
 <p>A second case is built: <a href="pricing.html">pricing French motor insurance in SQL</a>, on separate data. It covers frequency and severity by rating factor, credibility for small regions, minimum-bias relativities that equal a Poisson GLM's, and a Gini index of the plan on hold-out policies.</p>
-<p>So are <a href="ledger.html">SQL patterns that need transaction-level data</a>: a type-2 status history, as-of joins, gaps and islands, and screening queries, shown as worked examples on a <b>synthetic</b> claims ledger and kept apart from the findings here. Each has a dbt unit test on a hand-made fixture. Still to come:</p>
+<p>So are <a href="ledger.html">SQL patterns that need transaction-level data</a>: a type-2 status history, as-of joins, gaps and islands, and screening queries, shown as worked examples on a <b>synthetic</b> claims ledger and kept apart from the findings here. Each has a dbt unit test on a hand-made fixture. And every chapter's query runs in the <a href="console.html">SQL console</a>, in your browser, on DuckDB-WASM. Still to come:</p>
 <ul>
-  <li><b>An in-browser SQL console</b> (DuckDB-WASM) to run every query on these pages yourself.</li>
+  <li><b>Postgres.</b> The staging and reserving models run on Postgres 16 as well, with each DuckDB-only construct behind a dispatched macro and a test that both engines give the same numbers.</li>
+  <li><b>Why is this query slow?</b> A chapter on <code>EXPLAIN ANALYZE</code>, join order and pre-aggregation, with before-and-after timings.</li>
+  <li><b>Linting.</b> sqlfluff, with a committed configuration.</li>
 </ul>
 
 <h2 id="glossary" class="appendix">Glossary</h2>

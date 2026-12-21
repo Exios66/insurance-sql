@@ -1,9 +1,10 @@
 """Build the published report, docs/index.html (the reserving case), docs/pricing.html
-(the pricing case) and docs/ledger.html (SQL patterns on a synthetic ledger), from the
-pipeline's outputs.
+(the pricing case), docs/ledger.html (SQL patterns on a synthetic ledger) and
+docs/console.html (the SQL console), from the pipeline's outputs.
 
-Inputs: results/results.json, results/backtest_by_triangle.csv and the dbt model files
-(shown verbatim, before dbt fills in ref() and var()). Output: one HTML page with its CSS,
+Inputs: results/results.json, results/backtest_by_triangle.csv, the dbt model files
+(shown verbatim, before dbt fills in ref() and var()), the casebook queries in casebook/
+and the tables they read in docs/data/. Output: one HTML page with its CSS,
 data and chart code inlined, the web fonts it loads (copied from report/fonts/ to docs/fonts/),
 and docs/.nojekyll for GitHub Pages.
 
@@ -27,6 +28,9 @@ RESULTS = ROOT / "results"
 OUT = ROOT / "docs" / "index.html"
 PRICING_OUT = ROOT / "docs" / "pricing.html"
 LEDGER_OUT = ROOT / "docs" / "ledger.html"
+CONSOLE_OUT = ROOT / "docs" / "console.html"
+CASEBOOK = ROOT / "casebook"
+CONSOLE_DATA = ROOT / "docs" / "data"
 FONTS = ASSETS / "fonts"
 MODELS = ROOT / "dbt" / "models"
 MACROS = ROOT / "dbt" / "macros"
@@ -97,11 +101,17 @@ MACRO_CALLERS = {
 }
 
 
-def sql_block(title: str, note: str, files: list[str]) -> str:
+def sql_block(title: str, note: str, files: list[str], console: str | None = None) -> str:
     """SQL shown verbatim. A file is a model path under dbt/models, or
-    "macros/<file>#<macro>" for one macro of a file under dbt/macros."""
+    "macros/<file>#<macro>" for one macro of a file under dbt/macros. `console` names the
+    casebook query (its file stem) that runs the same pattern in the SQL console."""
     parts = [f'<details class="sql"><summary>{title}</summary>',
              f'<p class="sql-note">{note}</p>']
+    if console:
+        if not (CASEBOOK / f"{console}.sql").exists():
+            raise FileNotFoundError(f"casebook/{console}.sql")
+        parts.append(f'<p class="sql-note"><a class="run-link" href="console.html#{console}">'
+                     'Run a standalone version in your browser</a>, in the SQL console</p>')
     for rel in files:
         if rel.startswith("macros/"):
             file, name = rel.removeprefix("macros/").split("#")
@@ -118,23 +128,25 @@ def sql_block(title: str, note: str, files: list[str]) -> str:
     return "\n".join(parts)
 
 
-# ---------- the three cases, one switcher on every page ----------
+# ---------- the three cases and the console, one switcher on every page ----------
 CASES = [
     ("index.html", "Reserving backtest", "Real Schedule P filings"),
     ("pricing.html", "Motor pricing", "Real French motor policies"),
     ("ledger.html", "SQL patterns", '<em class="synth">Synthetic</em> claims ledger'),
 ]
+TABS = CASES + [("console.html", "SQL console", "Runs in your browser")]
 
 
 CURRENT_PAGE = ' aria-current="page"'
 
 
 def cases_nav(current: str) -> str:
-    """The case switcher at the top of each page: three tabs, the current one ruled off."""
+    """The switcher at the top of each page: a tab for each case and one for the console,
+    the current one ruled off."""
     tabs = "".join(
         f'<a href="{href}"{CURRENT_PAGE if href == current else ""}><b>{name}</b><span>{data}</span></a>'
-        for href, name, data in CASES)
-    return f'<nav class="cases" aria-label="The three cases">{tabs}</nav>'
+        for href, name, data in TABS)
+    return f'<nav class="cases" aria-label="The three cases and the SQL console">{tabs}</nav>'
 
 
 # ---------- context ----------
@@ -490,7 +502,8 @@ def context(res: dict) -> dict:
         "sql_methods": sql_block(
             "The dbt models: the a priori and the Bornhuetter–Ferguson and Cape Cod draws",
             "The a priori leaves the company out with a self-join and a median; the draws reuse the bootstrap's pseudo-triangles and add each method's own process variance.",
-            ["marts/reserving/fct_reserve_apriori.sql", "marts/reserving/fct_method_reserve_draws.sql"]),
+            ["marts/reserving/fct_reserve_apriori.sql", "marts/reserving/fct_method_reserve_draws.sql"],
+            "09_bornhuetter_ferguson_and_cape_cod"),
         "sql_point": sql_block(
             "The dbt model: point estimates by line, with UNPIVOT and GROUPING SETS",
             "Each method's estimate becomes a row, and one GROUP BY gives every line and the total.",
@@ -503,16 +516,16 @@ def context(res: dict) -> dict:
         "sql_quality": sql_block(
             "The dbt model: data-quality rules",
             "Each rule is a boolean column, so the funnel above is a set of counts over this table.",
-            ["intermediate/int_quality__triangle_rules.sql"]),
+            ["intermediate/int_quality__triangle_rules.sql"], "01_which_data_can_we_trust"),
         "sql_factors": sql_block(
             "The dbt model: development factors and Mack's sigma",
             "Volume-weighted factors, the variance parameter for each age, Mack's extrapolation for the last one, and the cumulative factor to ultimate as a window product.",
-            ["macros/chain_ladder.sql#chain_ladder_development_factors"]),
+            ["macros/chain_ladder.sql#chain_ladder_development_factors"], "07_chain_ladder_and_mack"),
         "sql_mack": sql_block(
             "The dbt model: reserves and Mack standard errors",
             "Per accident year, then per book with the covariance between years that share estimated factors.",
             ["macros/chain_ladder.sql#chain_ladder_reserve_by_accident_year",
-             "macros/chain_ladder.sql#chain_ladder_reserve_totals"]),
+             "macros/chain_ladder.sql#chain_ladder_reserve_totals"], "07_chain_ladder_and_mack"),
     }
 
 
@@ -674,21 +687,21 @@ def pricing_context(res: dict) -> dict:
             "Show the SQL: frequency and severity by factor",
             "Every factor and the total in one <code>GROUPING SETS</code> query; <code>FILTER</code> counts policies "
             "with a claim and the large-claim share; <code>nullif</code> keeps every ratio safe.",
-            ["marts/pricing/mart_pricing__one_way.sql"]),
+            ["marts/pricing/mart_pricing__one_way.sql"], "03_frequency_and_severity_by_factor"),
         "sql_credibility": sql_block(
             "Show the SQL: Bühlmann–Straub credibility",
             "Within-region and between-region variance, the credibility weight and the credibility-weighted "
             "collective mean, all from the training policies.",
-            ["marts/pricing/mart_pricing__region_credibility.sql"]),
+            ["marts/pricing/mart_pricing__region_credibility.sql"], "04_credibility_for_small_regions"),
         "sql_relativities": sql_block(
             "Show the SQL: minimum bias as a recursive CTE",
             "Each step of the recursion updates one factor from the current relativities of the others; "
             "the final step is normalised to each factor's base level.",
-            ["marts/pricing/fct_pricing__relativities.sql"]),
+            ["marts/pricing/fct_pricing__relativities.sql"], "06_minimum_bias_relativities"),
         "sql_gini": sql_block(
             "Show the SQL: the Lorenz curve and the Gini",
             "Ties are grouped before the running sums, then the area under the curve is summed as trapezoids.",
-            ["macros/lorenz.sql#lorenz_points", "marts/pricing/mart_pricing__gini.sql"]),
+            ["macros/lorenz.sql#lorenz_points", "marts/pricing/mart_pricing__gini.sql"], "05_gini_of_a_rating_plan"),
     }
 
 
@@ -869,27 +882,28 @@ def ledger_context(res: dict) -> dict:
             "Show the SQL: earned exposure by calendar year",
             "A year spine from <code>generate_series</code>, range-joined to every policy term it overlaps; each term's "
             "exposure is split pro rata to its days in each year.",
-            ["marts/ledger/mart_ledger__exposure_by_year.sql"]),
+            ["marts/ledger/mart_ledger__exposure_by_year.sql"], "02_exposure_by_calendar_year"),
         "sql_asof": sql_block(
             "Show the SQL: the status history and the as-of join",
             "The type-2 dimension gives each version a <code>valid_from</code> and the next version's date as its "
             "<code>valid_to</code>; two <code>ASOF JOIN</code>s then read, for each quarter end, the latest version and "
             "the latest balance on or before it.",
-            ["marts/ledger/dim_ledger__claim_status_scd2.sql", "marts/ledger/mart_ledger__claim_status_as_of.sql"]),
+            ["marts/ledger/dim_ledger__claim_status_scd2.sql", "marts/ledger/mart_ledger__claim_status_as_of.sql"],
+            "10_as_of_joins"),
         "sql_episodes": sql_block(
             "Show the SQL: gaps and islands",
             "Two <code>row_number()</code>s, one over all a claim's versions and one over its versions with the same "
             "status: their difference is constant along a run of one status, so it names the run.",
-            ["marts/ledger/mart_ledger__status_episodes.sql"]),
+            ["marts/ledger/mart_ledger__status_episodes.sql"], "11_gaps_and_islands"),
         "sql_benford": sql_block(
             "Show the SQL: Benford's first-digit test",
             "The first digit of each amount, counted against Benford's shares with a <code>cross join</code> to the "
             "nine digits so that an absent digit counts 0, and Pearson's chi-square with its p-value in closed form.",
-            ["marts/ledger/mart_ledger__benford.sql"]),
+            ["marts/ledger/mart_ledger__benford.sql"], "12_benford_first_digits"),
         "sql_adjusters": sql_block(
             "Show the SQL: robust z-scores per adjuster",
             "The median payment of each adjuster, against the median and the median absolute deviation of all of them.",
-            ["marts/ledger/mart_ledger__adjuster_screen.sql"]),
+            ["marts/ledger/mart_ledger__adjuster_screen.sql"], "12_robust_z_by_adjuster"),
     }
 
 
@@ -917,6 +931,138 @@ def ledger_payload(res: dict) -> dict:
     }
 
 
+# ---------- the SQL console (console.html) ----------
+# DuckDB-WASM, pinned: the console loads this release from cdn.jsdelivr.net when a reader
+# first runs a query. Its DuckDB (1.4.3) runs every casebook query to the same results as
+# the warehouse's, which scripts/check_console.cjs checks in a real browser.
+DUCKDB_WASM = "1.32.0"
+
+# where each casebook query's chapter is told in full
+CASEBOOK_HOME = {
+    "01_which_data_can_we_trust": "index.html#data",
+    "02_exposure_by_calendar_year": "ledger.html#exposure",
+    "03_frequency_and_severity_by_factor": "pricing.html#frequency",
+    "04_credibility_for_small_regions": "pricing.html#credibility",
+    "05_gini_of_a_rating_plan": "pricing.html#ranking",
+    "06_minimum_bias_relativities": "pricing.html#relativities",
+    "07_chain_ladder_and_mack": "index.html#chain-ladder",
+    "08_did_the_intervals_hold": "index.html#backtest",
+    "09_bornhuetter_ferguson_and_cape_cod": "index.html#methods",
+    "10_as_of_joins": "ledger.html#as-of",
+    "11_gaps_and_islands": "ledger.html#episodes",
+    "12_benford_first_digits": "ledger.html#screening",
+    "12_robust_z_by_adjuster": "ledger.html#screening",
+}
+CASEBOOK_NOTES = {
+    "06_minimum_bias_relativities": "The slowest query here: the recursion takes 210 steps, "
+                                    "which can take half a minute in a browser.",
+}
+
+
+def casebook() -> list[dict]:
+    """Every casebook query with its chapter, question and the tables it reads, in the
+    order the console lists them: by case, then by chapter."""
+    case_of = {href: (name, data) for href, name, data in CASES}
+    queries = []
+    for path in sorted(CASEBOOK.glob("*.sql")):
+        sql = path.read_text()
+        first, second = sql.splitlines()[:2]
+        title = re.fullmatch(r"-- Chapter (\d+)\. (.+)", first)
+        reads = re.fullmatch(r"-- Reads: (.+)", second)
+        if not (title and reads):
+            raise ValueError(f"casebook/{path.name}: lines 1-2 must name the chapter and the tables it reads")
+        home = CASEBOOK_HOME[path.stem]
+        queries.append({
+            "stem": path.stem, "chapter": int(title[1]), "title": title[2],
+            "reads": [t.strip() for t in reads[1].split(",")], "sql": sql,
+            "home": home, "case": case_of[home.split("#")[0]][0],
+            "note": CASEBOOK_NOTES.get(path.stem, ""),
+        })
+    if {q["stem"] for q in queries} != set(CASEBOOK_HOME):
+        raise ValueError("casebook/ and CASEBOOK_HOME name different queries")
+    order = [href for href, _, _ in CASES]
+    return sorted(queries, key=lambda q: (order.index(q["home"].split("#")[0]), q["chapter"], q["stem"]))
+
+
+CASE_PHRASE = {"index.html": "the reserving case", "pricing.html": "the pricing case",
+               "ledger.html": "the SQL patterns case"}
+
+
+def query_meta(q: dict) -> str:
+    """The line under a query's title: what it reads, where its chapter is, its source."""
+    reads = ", ".join(f"<code>{html.escape(t)}</code>" for t in q["reads"])
+    return (f'Reads {reads}. The chapter is told in <a href="{q["home"]}">{CASE_PHRASE[q["home"].split("#")[0]]}</a>; '
+            f'the file is <a href="{REPO}/blob/main/casebook/{q["stem"]}.sql"><code>casebook/{q["stem"]}.sql</code></a>.')
+
+
+def table_facts() -> list[dict]:
+    """Rows, columns and file size of each table the console reads, from the files."""
+    import duckdb  # only the console page needs it
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from export_console_data import TABLES
+    con = duckdb.connect()
+    facts = []
+    for name, (about, _) in TABLES.items():
+        path = CONSOLE_DATA / f"{name}.parquet"
+        if not path.exists():
+            raise FileNotFoundError(f"{path.relative_to(ROOT)}: run `make results`")
+        rows = con.execute("select sum(num_rows) from parquet_file_metadata(?)", [str(path)]).fetchall()[0][0]
+        cols = len(con.execute("describe select * from read_parquet(?)", [str(path)]).fetchall())
+        facts.append({"name": name, "about": about, "rows": int(rows), "columns": cols,
+                      "bytes": path.stat().st_size})
+    con.close()
+    return facts
+
+
+def megabytes(n: int) -> str:
+    return f"{n / 1e6:.1f} MB" if n >= 1e5 else f"{n / 1e3:.0f} KB"
+
+
+def console_context() -> dict:
+    queries, facts = casebook(), table_facts()
+    lists, current = [], None
+    for q in queries:
+        if q["case"] != current:
+            if current:
+                lists.append("</ul></div>")
+            current = q["case"]
+            data = next(d for _, n, d in CASES if n == current)
+            lists.append(f'<div class="ch-group"><p class="ch-case">{current}<span>{data}</span></p><ul class="ch-list">')
+        lists.append(f'<li><a href="#{q["stem"]}" data-stem="{q["stem"]}"><span class="ch-n">{q["chapter"]}</span>'
+                     f'<span class="ch-q">{html.escape(q["title"])}</span></a></li>')
+    lists.append("</ul></div>")
+    first = queries[0]
+    tables = "".join(
+        f'<tr><td><a href="data/{f["name"]}.parquet" download><code>{f["name"]}</code></a></td>'
+        f'<td>{html.escape(f["about"])}</td><td class="num">{f["rows"]:,}</td>'
+        f'<td class="num">{f["columns"]}</td><td class="num">{megabytes(f["bytes"])}</td></tr>'
+        for f in facts)
+    readers = {t: sorted({q["chapter"] for q in queries if t in q["reads"]}) for t in (f["name"] for f in facts)}
+    if any(not v for v in readers.values()):
+        raise ValueError(f"a published table no query reads: {[t for t, v in readers.items() if not v]}")
+    return {
+        "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
+        "cases_nav": cases_nav("console.html"),
+        "n_queries": len(queries), "n_tables": len(facts), "last_chapter": max(q["chapter"] for q in queries),
+        "total_size": megabytes(sum(f["bytes"] for f in facts)),
+        "chapter_list": "".join(lists), "tables_rows": tables,
+        "first_title": f'Chapter {first["chapter"]}. {html.escape(first["title"])}',
+        "first_meta": query_meta(first), "first_sql": html.escape(first["sql"]),
+        "first_stem": first["stem"], "duckdb_wasm": DUCKDB_WASM,
+    }
+
+
+def console_payload() -> dict:
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from export_console_data import TABLES
+    return {
+        "duckdb_wasm": DUCKDB_WASM,
+        "tables": list(TABLES),
+        "queries": [{**{k: q[k] for k in ("stem", "chapter", "title", "sql", "note")}, "meta": query_meta(q)}
+                    for q in casebook()],
+    }
+
+
 def fill(template: str, ctx: dict) -> str:
     for k, v in ctx.items():
         template = template.replace("[[" + k + "]]", str(v))
@@ -932,6 +1078,7 @@ def assemble(template: str, ctx: dict, data: dict) -> str:
     page = page.replace("/*__STYLE__*/", (ASSETS / "style.css").read_text())
     page = page.replace("/*__DATA__*/", data_js.replace("</", "<\\/"))
     page = page.replace("/*__CHARTS__*/", (ASSETS / "charts.js").read_text())
+    page = page.replace("/*__CONSOLE__*/", (ASSETS / "console.js").read_text())
     return page
 
 
@@ -955,20 +1102,26 @@ def render_ledger() -> str:
                     ledger_payload(res))
 
 
+def render_console() -> str:
+    """The SQL console, docs/console.html."""
+    return assemble("console.html", console_context(), console_payload())
+
+
 def main() -> int:
-    # build all three pages before writing any, so a failed check leaves the old set whole
-    page, pricing, ledger = render(), render_pricing(), render_ledger()
+    # build every page before writing any, so a failed check leaves the old set whole
+    page, pricing, ledger, console = render(), render_pricing(), render_ledger(), render_console()
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
     PRICING_OUT.write_text(pricing)
     LEDGER_OUT.write_text(ledger)
+    CONSOLE_OUT.write_text(console)
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
     shutil.copytree(FONTS, fonts)
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB), {PRICING_OUT.relative_to(ROOT)} "
-          f"and {LEDGER_OUT.relative_to(ROOT)}")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB), {PRICING_OUT.relative_to(ROOT)}, "
+          f"{LEDGER_OUT.relative_to(ROOT)} and {CONSOLE_OUT.relative_to(ROOT)}")
     return 0
 
 

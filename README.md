@@ -69,6 +69,15 @@ Some SQL patterns need claim-level transactions, which Schedule P does not have.
 - **Screening queries** (chapter 12): Benford's first-digit test with its chi-square and p-value in SQL, and robust z-scores per adjuster. Shown as patterns only. On the real amounts, 58.7% begin with a 1 against Benford's 30.1%, mostly because four amounts, each beginning with 1, are shared by 10,750 claims between them; on synthetic adjusters, a flag could only measure the generator.
 - **Each pattern has a dbt unit test on a hand-made fixture**, broken on purpose to see it fail, and is recomputed over the whole ledger in pandas, numpy and scipy.
 
+## Run the queries yourself
+
+**[Open the SQL console →](https://exios66.github.io/insurance-sql/console.html)**
+
+The casebook ([`casebook/`](casebook)) holds the standalone queries behind chapters 1 to 12 of the three cases, 13 in all (chapter 12 has two): chain-ladder with Mack's standard errors, the backtest, Bornhuetter–Ferguson and Cape Cod, the minimum-bias recursive CTE, the as-of joins and the rest. Each reads only the tables published as Parquet in [`docs/data/`](docs/data), so the console can run it in the browser on DuckDB-WASM: pick a query, edit it, run it. Nothing is sent to a server.
+
+- **Same answers as the warehouse.** `test_casebook.py` runs every query on the published files, in a fresh DuckDB as the browser does, and compares it row for row, to a relative 1e-9, with the dbt mart it condenses. The same tests compare each file with the warehouse table it came from.
+- **Checked in a browser.** `make console-check` opens the page in headless Chromium, runs every query through its Run button on DuckDB-WASM 1.32.0 (DuckDB 1.4.3), and compares each result with DuckDB's outside the browser. It needs Node and Playwright (`npm install --no-save playwright`, then `npx playwright install chromium`), so it is not part of `make all`.
+
 ## Quick start
 
 ```bash
@@ -76,7 +85,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing) and `docs/ledger.html` (SQL patterns, synthetic), from the exported results. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
+`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing), `docs/ledger.html` (SQL patterns, synthetic) and `docs/console.html` (the SQL console), from the exported results. `make results` exports the results and the console's tables. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -132,6 +141,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | Six ledger unit tests (dbt), `scd2_contiguous` | Hand-made fixtures for exposure across a year end and a leap year, a five-version status history, as-of reads before and after a reopening, a reassignment inside an open episode, Benford counts with a recurring amount, and a half-cent median; the type-2 history has no overlaps or gaps |
 | `test_ledger.py` | The synthetic ledger, from outside SQL: its amounts are the raw file's to the cent; a Python copy of the hash reproduces its draws; numpy, `pandas.merge_asof`, a plain loop and scipy recompute the exposure, the as-of join, the islands, the chi-square and the robust z-scores over the whole ledger; and dbt's lineage shows it reads only the French motor files |
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
+| `test_casebook.py` | Every casebook query reproduces its mart from the published Parquet files alone, and every published file matches the warehouse |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
@@ -158,11 +168,12 @@ The pricing case, and the claim amounts and exposures of the synthetic ledger, u
 ```
 ├── dbt/                 models (staging → intermediate → marts), seeds, macros, tests
 ├── tests/               golden tests against chainladder, SciPy and Mack (1993)
-├── scripts/             data fetch with hash check; results export
+├── casebook/            one standalone query per chapter, run by the SQL console
+├── scripts/             data fetch with hash check; results and console-data export; browser check
 ├── data/manifest.csv    raw data source and SHA-256 pin (data/raw/ is git-ignored)
 ├── results/             exported headline numbers and per-book estimates
 ├── report/              template, styles and charts for the published report
-├── docs/                the built report (served by GitHub Pages; generated, do not edit)
+├── docs/                the built report and the console's Parquet tables (served by GitHub Pages; generated, do not edit)
 ├── prototype/           the original feasibility prototype, kept for provenance
 └── DESIGN.md            full project design and roadmap
 ```
