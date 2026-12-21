@@ -32,7 +32,7 @@ draws as (
     select
         d.triangle_id, d.replicate, 'paid_cl_odp' as method, d.reserve
     from {{ ref('int_bootstrap__reserve_draws') }} as d
-    semi join scored as s on s.triangle_id = d.triangle_id
+    where exists (select 1 from scored as s where s.triangle_id = d.triangle_id)
     union all
     select
         d.triangle_id, d.replicate, 'paid_cl_odp_shifted', d.reserve + s.estimated_reserve - o.mean_reserve
@@ -45,7 +45,7 @@ draws as (
     select
         d.triangle_id, d.replicate, d.method, d.reserve
     from {{ ref('fct_method_reserve_draws') }} as d
-    semi join scored as s on s.triangle_id = d.triangle_id
+    where exists (select 1 from scored as s where s.triangle_id = d.triangle_id)
 ),
 
 odp as (

@@ -1044,8 +1044,8 @@ by_lag <span class="tok-k">as</span> (
 premium <span class="tok-k">as</span> (  <span class="tok-c">-- net earned premium of each accident year, read from its lag-1 cell</span>
     <span class="tok-k">select</span> c.triangle_id, c.accident_year, c.premium_net <span class="tok-k">as</span> premium
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;stg_cas__triangle_cells&#x27;) }}</span> <span class="tok-k">as</span> c
-    semi <span class="tok-k">join</span> books <span class="tok-k">as</span> b <span class="tok-k">on</span> b.triangle_id = c.triangle_id
-    <span class="tok-k">where</span> c.is_known <span class="tok-k">and</span> c.dev_lag = <span class="tok-n">1</span>
+    <span class="tok-k">where</span> exists (<span class="tok-k">select</span> <span class="tok-n">1</span> <span class="tok-k">from</span> books <span class="tok-k">as</span> b <span class="tok-k">where</span> b.triangle_id = c.triangle_id)
+      <span class="tok-k">and</span> c.is_known <span class="tok-k">and</span> c.dev_lag = <span class="tok-n">1</span>
 ),
 
 years <span class="tok-k">as</span> (
@@ -1176,10 +1176,10 @@ cross <span class="tok-k">join</span> pooled_sigma <span class="tok-k">as</span>
 factors <span class="tok-k">as</span> (
     <span class="tok-k">select</span> f.triangle_id, f.replicate, f.draw, f.dev_lag, f.dev_factor, f.pseudo_diagonal
     <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__draw_factors&#x27;) }}</span> <span class="tok-k">as</span> f
-    semi <span class="tok-k">join</span> books <span class="tok-k">as</span> b <span class="tok-k">on</span> b.triangle_id = f.triangle_id
+    <span class="tok-k">where</span> exists (<span class="tok-k">select</span> <span class="tok-n">1</span> <span class="tok-k">from</span> books <span class="tok-k">as</span> b <span class="tok-k">where</span> b.triangle_id = f.triangle_id)
     <span class="tok-c">-- CL-ODP&#x27;s kept draws: the first bootstrap_draws non-degenerate candidates</span>
-    semi <span class="tok-k">join</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__reserve_draws&#x27;) }}</span> <span class="tok-k">as</span> k
-        <span class="tok-k">on</span> k.triangle_id = f.triangle_id <span class="tok-k">and</span> k.replicate = f.replicate <span class="tok-k">and</span> k.draw = f.draw
+      <span class="tok-k">and</span> exists (<span class="tok-k">select</span> <span class="tok-n">1</span> <span class="tok-k">from</span> <span class="tok-j">{{ ref(&#x27;int_bootstrap__reserve_draws&#x27;) }}</span> <span class="tok-k">as</span> k
+                  <span class="tok-k">where</span> k.triangle_id = f.triangle_id <span class="tok-k">and</span> k.replicate = f.replicate <span class="tok-k">and</span> k.draw = f.draw)
 ),
 
 developed <span class="tok-k">as</span> (
@@ -1369,11 +1369,19 @@ gammas <span class="tok-k">as</span> (
     <span class="tok-k">where</span> b.is_scored
 ),
 
+<span class="tok-c">-- one row per book and method; a method with no estimate for a book has no row</span>
 long <span class="tok-k">as</span> (
-    unpivot scored
-    <span class="tok-k">on</span> cl_reserve <span class="tok-k">as</span> <span class="tok-s">&#x27;paid_cl&#x27;</span>, bf_reserve <span class="tok-k">as</span> <span class="tok-s">&#x27;paid_bf&#x27;</span>, cc_reserve <span class="tok-k">as</span> <span class="tok-s">&#x27;paid_cc&#x27;</span>,
-       carried_reserve <span class="tok-k">as</span> <span class="tok-s">&#x27;carried&#x27;</span>
-    into name method value estimate
+    <span class="tok-k">select</span> triangle_id, lob, premium_net_total, actual_reserve, <span class="tok-s">&#x27;paid_cl&#x27;</span> <span class="tok-k">as</span> method, cl_reserve <span class="tok-k">as</span> estimate
+    <span class="tok-k">from</span> scored <span class="tok-k">where</span> cl_reserve <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">null</span>
+    <span class="tok-k">union</span> <span class="tok-k">all</span>
+    <span class="tok-k">select</span> triangle_id, lob, premium_net_total, actual_reserve, <span class="tok-s">&#x27;paid_bf&#x27;</span>, bf_reserve
+    <span class="tok-k">from</span> scored <span class="tok-k">where</span> bf_reserve <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">null</span>
+    <span class="tok-k">union</span> <span class="tok-k">all</span>
+    <span class="tok-k">select</span> triangle_id, lob, premium_net_total, actual_reserve, <span class="tok-s">&#x27;paid_cc&#x27;</span>, cc_reserve
+    <span class="tok-k">from</span> scored <span class="tok-k">where</span> cc_reserve <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">null</span>
+    <span class="tok-k">union</span> <span class="tok-k">all</span>
+    <span class="tok-k">select</span> triangle_id, lob, premium_net_total, actual_reserve, <span class="tok-s">&#x27;carried&#x27;</span>, carried_reserve
+    <span class="tok-k">from</span> scored <span class="tok-k">where</span> carried_reserve <span class="tok-k">is</span> <span class="tok-k">not</span> <span class="tok-k">null</span>
 )
 
 <span class="tok-k">select</span>
@@ -1416,6 +1424,7 @@ long <span class="tok-k">as</span> (
     <tr><td>Clustered uncertainty</td><td>Coverage is reported with a confidence interval from resampling whole insurer groups, with a fixed seed, so it is reproducible.</td></tr>
     <tr><td>Statistical functions</td><td>The SQL normal CDF is within 2 × 10<sup>−7</sup> of a reference; the lognormal CDF matches SciPy.</td></tr>
     <tr><td>251 dbt tests</td><td>Grain uniqueness, relationships, accepted values and ranges at every layer.</td></tr>
+    <tr><td>Same on Postgres</td><td>On Postgres 16 the staging, quality and reserving models give the same tables as on DuckDB, doubles to a relative 10<sup>−9</sup>. This needs a server, so it runs on demand (<code>make postgres</code>).</td></tr>
     <tr><td>Results are current</td><td>The committed <code>results.json</code>, the README and this page must match the pipeline, or the build fails.</td></tr>
     <tr><td>Pinned data</td><td>The raw file must match SHA-256 <code>045f10559ec9…</code>, or nothing runs.</td></tr>
   </tbody>
@@ -1423,9 +1432,9 @@ long <span class="tok-k">as</span> (
 
 <h2 id="next"><span class="num">10</span>What's next</h2>
 <p>A second case is built: <a href="pricing.html">pricing French motor insurance in SQL</a>, on separate data. It covers frequency and severity by rating factor, credibility for small regions, minimum-bias relativities that equal a Poisson GLM's, and a Gini index of the plan on hold-out policies.</p>
-<p>So are <a href="ledger.html">SQL patterns that need transaction-level data</a>: a type-2 status history, as-of joins, gaps and islands, and screening queries, shown as worked examples on a <b>synthetic</b> claims ledger and kept apart from the findings here. Each has a dbt unit test on a hand-made fixture. And every chapter's query runs in the <a href="console.html">SQL console</a>, in your browser, on DuckDB-WASM. Still to come:</p>
+<p>So are <a href="ledger.html">SQL patterns that need transaction-level data</a>: a type-2 status history, as-of joins, gaps and islands, and screening queries, shown as worked examples on a <b>synthetic</b> claims ledger and kept apart from the findings here. Each has a dbt unit test on a hand-made fixture. And every chapter's query runs in the <a href="console.html">SQL console</a>, in your browser, on DuckDB-WASM.</p>
+<p>The staging, quality and reserving models, the bootstrap included, also run on Postgres 16 from the same SQL, and give the same tables. Still to come:</p>
 <ul>
-  <li><b>Postgres.</b> The staging and reserving models run on Postgres 16 as well, with each DuckDB-only construct behind a dispatched macro and a test that both engines give the same numbers.</li>
   <li><b>Why is this query slow?</b> A chapter on <code>EXPLAIN ANALYZE</code>, join order and pre-aggregation, with before-and-after timings.</li>
   <li><b>Linting.</b> sqlfluff, with a committed configuration.</li>
 </ul>

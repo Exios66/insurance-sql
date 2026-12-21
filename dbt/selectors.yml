@@ -1,0 +1,17 @@
+selectors:
+  # What `make postgres` builds on Postgres 16 (M6b): the core, quality and reserving
+  # marts and everything upstream of them (the CAS and reference staging models, the
+  # reserving, incurred, quality and bootstrap intermediates, and the seeds), with
+  # their tests. Pricing (M4) and the synthetic ledger (M5) are not in it.
+  - name: postgres_portable
+    definition:
+      union:
+        - method: path
+          value: models/marts/core
+          parents: true
+        - method: path
+          value: models/marts/quality
+          parents: true
+        - method: path
+          value: models/marts/reserving
+          parents: true

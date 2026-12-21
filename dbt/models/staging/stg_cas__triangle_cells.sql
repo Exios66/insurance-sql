@@ -14,14 +14,14 @@ select
     cast(developmentlag as integer)                                  as dev_lag,
     cast(developmentyear as integer)                                 as development_year,
     cast(accidentyear as integer) + cast(developmentlag as integer) - 1 as calendar_year,
-    cast(cumpaidloss as double)                                      as paid_cumulative,
-    cast(incurredlosses as double)                                   as incurred_cumulative,
-    cast(bulkloss as double)                                         as bulk_ibnr_reserve,
-    cast(earnedpremdir as double)                                    as premium_direct,
-    cast(earnedpremceded as double)                                  as premium_ceded,
-    cast(earnedpremnet as double)                                    as premium_net,
+    cast(cumpaidloss as double precision)                            as paid_cumulative,
+    cast(incurredlosses as double precision)                         as incurred_cumulative,
+    cast(bulkloss as double precision)                               as bulk_ibnr_reserve,
+    cast(earnedpremdir as double precision)                          as premium_direct,
+    cast(earnedpremceded as double precision)                        as premium_ceded,
+    cast(earnedpremnet as double precision)                          as premium_net,
     cast(single as integer) = 1                                      as is_single_entity,
-    cast(postedreserves2007 as double)                               as posted_reserve_2007,
+    cast(postedreserves2007 as double precision)                     as posted_reserve_2007,
     cast(accidentyear as integer) + cast(developmentlag as integer) - 1
         <= {{ var('valuation_year') }}                               as is_known
 from source

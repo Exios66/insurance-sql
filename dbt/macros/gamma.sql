@@ -13,6 +13,7 @@
 {%- set extra -%}{% for c in carry %}, s.{{ c }}{% endfor %}{%- endset -%}
 {%- set extra_bare -%}{% for c in carry %}, {{ c }}{% endfor %}{%- endset -%}
 {%- set extra_join -%}{% for c in carry %} and a.{{ c }} = s.{{ c }}{% endfor %}{%- endset -%}
+{%- set ln_u0 -%}ln(rng_uniform(rng_hash({{ var('bootstrap_seed') }}, s.stream, s.triangle_id, s.replicate, s.draw, 0), 0)){%- endset -%}
 (
     with candidates as (
         select
@@ -25,7 +26,11 @@
         where s.shape > 0
     ),
 
-    normals as (
+    -- materialized: each candidate's hash and normal deviate are computed once. Without
+    -- it Postgres flattens these CTEs and repeats the hash in every expression that uses
+    -- z (13 copies in the plan): at 100 draws int_bootstrap__reserve_draws took 86 s
+    -- there instead of 30 s.
+    normals as materialized (
         select
             *,
             sqrt(-2 * ln(rng_uniform(h, 0))) * cos(2 * pi() * rng_uniform(h, 1)) as z,
@@ -52,8 +57,11 @@
         case
             when s.shape = 0 then 0.0
             when s.shape >= 1 then a.gamma_boosted
-            else a.gamma_boosted * exp(ln(rng_uniform(rng_hash(
-                {{ var('bootstrap_seed') }}, s.stream, s.triangle_id, s.replicate, s.draw, 0), 0)) / s.shape)
+            -- U^(1/shape) for a shape near 0 can fall below the smallest normal double.
+            -- It is written as 0 there: Postgres raises an error where exp() would
+            -- return a subnormal, and DuckDB already returned 0 or a subnormal.
+            when {{ ln_u0 }} / s.shape < -708 then 0.0
+            else a.gamma_boosted * exp({{ ln_u0 }} / s.shape)
         end as gamma_unit
     from {{ shapes }} as s
     left join accepted as a

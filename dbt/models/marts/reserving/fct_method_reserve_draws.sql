@@ -19,10 +19,10 @@ with books as (
 factors as (
     select f.triangle_id, f.replicate, f.draw, f.dev_lag, f.dev_factor, f.pseudo_diagonal
     from {{ ref('int_bootstrap__draw_factors') }} as f
-    semi join books as b on b.triangle_id = f.triangle_id
+    where exists (select 1 from books as b where b.triangle_id = f.triangle_id)
     -- CL-ODP's kept draws: the first bootstrap_draws non-degenerate candidates
-    semi join {{ ref('int_bootstrap__reserve_draws') }} as k
-        on k.triangle_id = f.triangle_id and k.replicate = f.replicate and k.draw = f.draw
+      and exists (select 1 from {{ ref('int_bootstrap__reserve_draws') }} as k
+                  where k.triangle_id = f.triangle_id and k.replicate = f.replicate and k.draw = f.draw)
 ),
 
 developed as (

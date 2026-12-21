@@ -78,6 +78,17 @@ The casebook ([`casebook/`](casebook)) holds the standalone queries behind chapt
 - **Same answers as the warehouse.** `test_casebook.py` runs every query on the published files, in a fresh DuckDB as the browser does, and compares it row for row, to a relative 1e-9, with the dbt mart it condenses. The same tests compare each file with the warehouse table it came from.
 - **Checked in a browser.** `make console-check` opens the page in headless Chromium, runs every query through its Run button on DuckDB-WASM 1.32.0 (DuckDB 1.4.3), and compares each result with DuckDB's outside the browser. It needs Node and Playwright (`npm install --no-save playwright`, then `npx playwright install chromium`), so it is not part of `make all`.
 
+## The same models on Postgres
+
+`make postgres` runs the staging, quality and reserving models, 36 of them with the bootstrap, on Postgres 16 and compares every table they make with the DuckDB warehouse: the same rows, text and integers equal, doubles to a relative 1e-9. The SQL is one text for both engines. Postgres gets the DuckDB functions it lacks (`median`, `quantile_cont`, `product`, `arg_min`, `arg_max`, `range` and the bootstrap's hash-based random numbers) from `macros/udfs.sql`, and [DESIGN.md](DESIGN.md#4-architecture) lists what else had to change. It needs a server, so it is not part of `make all`. Run `make all` first, then, for example with the official image:
+
+```bash
+docker run -d -p 5432:5432 -e POSTGRES_USER=loss_ledger -e POSTGRES_PASSWORD=loss_ledger postgres:16
+make postgres
+```
+
+`LOSS_LEDGER_PG_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_DBNAME` point it at another server.
+
 ## Quick start
 
 ```bash
@@ -142,10 +153,11 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_ledger.py` | The synthetic ledger, from outside SQL: its amounts are the raw file's to the cent; a Python copy of the hash reproduces its draws; numpy, `pandas.merge_asof`, a plain loop and scipy recompute the exposure, the as-of join, the islands, the chi-square and the robust z-scores over the whole ledger; and dbt's lineage shows it reads only the French motor files |
 | 50+ dbt schema tests | Grain uniqueness, relationships, accepted values and ranges on every layer |
 | `test_casebook.py` | Every casebook query reproduces its mart from the published Parquet files alone, and every published file matches the warehouse |
+| `test_postgres.py` (`make postgres`) | The staging, quality and reserving models, bootstrap included, give the same tables on Postgres 16 as on DuckDB, and the functions Postgres is given agree with DuckDB's at edge inputs |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
-`make all` runs every one of these checks, and it must pass from a clean clone before anything is merged into `main`.
+`make all` runs every one of these checks but `test_postgres.py`, which needs a Postgres server (`make postgres`), and it must pass from a clean clone before anything is merged into `main`.
 
 ## Data
 
@@ -169,7 +181,7 @@ The pricing case, and the claim amounts and exposures of the synthetic ledger, u
 ├── dbt/                 models (staging → intermediate → marts), seeds, macros, tests
 ├── tests/               golden tests against chainladder, SciPy and Mack (1993)
 ├── casebook/            one standalone query per chapter, run by the SQL console
-├── scripts/             data fetch with hash check; results and console-data export; browser check
+├── scripts/             data fetch with hash check; results and console-data export; browser check; Postgres build
 ├── data/manifest.csv    raw data source and SHA-256 pin (data/raw/ is git-ignored)
 ├── results/             exported headline numbers and per-book estimates
 ├── report/              template, styles and charts for the published report

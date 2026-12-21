@@ -14,11 +14,19 @@ with scored as (
     where b.is_scored
 ),
 
+-- one row per book and method; a method with no estimate for a book has no row
 long as (
-    unpivot scored
-    on cl_reserve as 'paid_cl', bf_reserve as 'paid_bf', cc_reserve as 'paid_cc',
-       carried_reserve as 'carried'
-    into name method value estimate
+    select triangle_id, lob, premium_net_total, actual_reserve, 'paid_cl' as method, cl_reserve as estimate
+    from scored where cl_reserve is not null
+    union all
+    select triangle_id, lob, premium_net_total, actual_reserve, 'paid_bf', bf_reserve
+    from scored where bf_reserve is not null
+    union all
+    select triangle_id, lob, premium_net_total, actual_reserve, 'paid_cc', cc_reserve
+    from scored where cc_reserve is not null
+    union all
+    select triangle_id, lob, premium_net_total, actual_reserve, 'carried', carried_reserve
+    from scored where carried_reserve is not null
 )
 
 select
