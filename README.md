@@ -83,11 +83,11 @@ The casebook ([`casebook/`](casebook)) holds the standalone queries behind chapt
 `make postgres` runs the staging, quality and reserving models, 36 of them with the bootstrap, on Postgres 16 and compares every table they make with the DuckDB warehouse: the same rows, text and integers equal, doubles to a relative 1e-9. The SQL is one text for both engines. Postgres gets the DuckDB functions it lacks (`median`, `quantile_cont`, `product`, `arg_min`, `arg_max`, `range` and the bootstrap's hash-based random numbers) from `macros/udfs.sql`, and [DESIGN.md](DESIGN.md#4-architecture) lists what else had to change. It needs a server, so it is not part of `make all`. Run `make all` first, then, for example with the official image:
 
 ```bash
-docker run -d -p 5432:5432 -e POSTGRES_USER=loss_ledger -e POSTGRES_PASSWORD=loss_ledger postgres:16
+docker run -d -p 127.0.0.1:5432:5432 -e POSTGRES_USER=loss_ledger -e POSTGRES_PASSWORD=loss_ledger postgres:16
 make postgres
 ```
 
-`LOSS_LEDGER_PG_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_DBNAME` point it at another server. On a 4-core machine with Postgres 16.15 the build and comparison took 33 minutes, 32 of them in the three bootstrap models that write 17 million rows.
+The port is bound to this machine only, as the password is in this README. `LOSS_LEDGER_PG_HOST`, `_PORT`, `_USER`, `_PASSWORD` and `_DBNAME` point it at another server; give it a database of its own, as it drops and rebuilds the schemas `cas` and `loss_ledger` (it refuses to drop either if it did not create it). Run one build at a time per database. On a 4-core machine with Postgres 16.15 the build and comparison took 33 minutes, 32 of them in the three bootstrap models that write 17 million rows.
 
 ## Quick start
 
@@ -157,7 +157,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
-`make all` runs every one of these checks but `test_postgres.py`, which needs a Postgres server (`make postgres`), and it must pass from a clean clone before anything is merged into `main`.
+`make all` runs every one of these checks but the Postgres comparisons in `test_postgres.py`, which need a server (`make postgres`); it does run that file's check of the comparison's tolerance. `make all` must pass from a clean clone before anything is merged into `main`.
 
 ## Data
 

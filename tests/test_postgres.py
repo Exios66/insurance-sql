@@ -8,7 +8,8 @@ rows and, with both sides sorted the same way, the same values. Text, integers, 
 and booleans must be equal; doubles must agree to a relative 1e-9, as the casebook's
 do, because the two engines add a sum's terms in different orders.
 
-Skipped unless LOSS_LEDGER_POSTGRES=1, so `make all` needs no Postgres server.
+The tests that read Postgres are skipped unless LOSS_LEDGER_POSTGRES=1, so `make all`
+needs no Postgres server; the check of the tolerance itself runs everywhere.
 """
 import os
 import pathlib
@@ -22,7 +23,7 @@ DBT = ROOT / "dbt"
 sys.path.insert(0, str(ROOT / "scripts"))
 from paths import warehouse_path  # noqa: E402
 
-pytestmark = pytest.mark.skipif(
+needs_postgres = pytest.mark.skipif(
     os.environ.get("LOSS_LEDGER_POSTGRES") != "1",
     reason="needs a Postgres build: run `make postgres`")
 
@@ -68,6 +69,7 @@ def pg_relations(pg) -> list[str]:
         return sorted(r[0] for r in cur.fetchall())
 
 
+@needs_postgres
 def test_postgres_built_every_model_in_scope(pg):
     built = set(pg_relations(pg))
     assert set(MODELS) - built == set(), "models missing on Postgres"
@@ -86,6 +88,33 @@ def kind(duck_type: str) -> str:
     return "exact"
 
 
+def same_double(a: str, b: str) -> str:
+    """DuckDB SQL: doubles a and b agree. Equal (infinities and NaN included), both NULL,
+    or both finite and within REL_TOL of each other: a finite value never matches an
+    infinity or NaN."""
+    return (f"coalesce({a} = {b} or (isfinite({a}) and isfinite({b}) and abs({a} - {b}) "
+            f"<= {REL_TOL} * greatest(abs({a}), abs({b}))), {a} is null and {b} is null)")
+
+
+def test_double_comparison_rejects_what_it_should():
+    """The tolerance in same_double, checked without a server: it runs in `make all`."""
+    pairs = {  # (a, b): agree?
+        ("1.0", "1.0"): True, ("1.0", "1.0 + 5e-10"): True, ("-3e300", "-3e300 * (1 + 5e-10)"): True,
+        ("NULL", "NULL"): True, ("'inf'", "'inf'"): True, ("'-inf'", "'-inf'"): True,
+        ("'nan'", "'nan'"): True,
+        ("1.0", "1.0 + 2e-9"): False, ("1.0", "1.1"): False, ("0.0", "1e-300"): False,
+        ("1.0", "NULL"): False, ("NULL", "1.0"): False, ("1.0", "'inf'"): False,
+        ("'inf'", "1.0"): False, ("1.0", "'-inf'"): False, ("1.0", "'nan'"): False,
+        ("'nan'", "1.0"): False, ("'inf'", "'-inf'"): False, ("'inf'", "'nan'"): False,
+    }
+    con = duckdb.connect()
+    for (a, b), agree in pairs.items():
+        got = con.execute(f"select {same_double('a', 'b')} "
+                          f"from (select cast({a} as double) as a, cast({b} as double) as b)").fetchone()[0]
+        assert got is agree, (a, b)
+
+
+@needs_postgres
 @pytest.mark.parametrize("name", MODELS + SEEDS)
 def test_relation_matches_duckdb(name, pg, duck, tmp_path):
     if name in SEEDS and name not in pg_relations(pg):
@@ -126,8 +155,7 @@ def test_relation_matches_duckdb(name, pg, duck, tmp_path):
     for n in names:
         a, b = f'p."{n}"', f'q."{n}"'
         if kinds[n] == "float":
-            same.append(f"coalesce({a} = {b} or abs({a} - {b}) <= {REL_TOL} * greatest(abs({a}), "
-                        f"abs({b})), {a} is null and {b} is null)")
+            same.append(same_double(a, b))
         else:
             same.append(f"{a} is not distinct from {b}")
     bad = duck.execute(f"""
@@ -191,6 +219,7 @@ FUNCTION_QUERIES = {
 }
 
 
+@needs_postgres
 @pytest.mark.parametrize("name", FUNCTION_QUERIES)
 def test_helper_functions_match_duckdb(name, pg):
     query = FUNCTION_QUERIES[name]
