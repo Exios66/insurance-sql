@@ -149,7 +149,24 @@ sup { line-height: 0; }
 .cases a[aria-current="page"] { border-bottom-color: var(--ink); }
 .cases a[aria-current="page"] b { color: var(--ink); }
 .cases .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
-@media (max-width: 520px) { .cases { gap: 0 12px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
+/* one row at every width: as wide as the header on a desktop, a little past the text on a small
+   one, and below that a strip that scrolls sideways, fading where there is more */
+@media (min-width: 1100px) { .cases { margin-inline: calc(50% - 520px); } }
+@media (min-width: 900px) and (max-width: 1099px) {
+  .cases { grid-template-columns: repeat(5, auto); justify-content: space-between; margin-inline: calc(50% - 430px); }
+}
+@media (max-width: 899px) {
+  .cases { display: flex; gap: 24px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; scroll-padding-inline: 32px; }
+  .cases::-webkit-scrollbar { display: none; }
+  .cases a { flex: none; white-space: nowrap; margin-bottom: 0; }
+  .cases a:focus-visible { outline-offset: -2px; }
+  .cases { --before: 0px; --after: 0px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+  .cases.more-before { --before: 28px; }
+  .cases.more-after { --after: 28px; }
+}
+@media (max-width: 520px) { .cases { gap: 20px; margin-bottom: 28px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
 .byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
 .byline b { color: var(--ink); font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
@@ -483,12 +500,6 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
   .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
   .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
   .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
-}
-@media (max-width: 700px) {
-  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
-}
-@media (max-width: 520px) {
-  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
 }
 
 /* ---------- chapter 13: the timings table ---------- */

@@ -37,7 +37,8 @@ async function check(engine, url) {
     const context = await browser.newContext({ ...DESKTOP, colorScheme: "light", ...options });
     context.setDefaultTimeout(LIMIT);
     const page = await context.newPage();
-    page.on("pageerror", (e) => failures.push(`${engine}: ${name}: page error: ${e.message}`));
+    // leaving a page before its cross-fade ends is not a fault, though Chromium reports it as one
+    page.on("pageerror", (e) => { if (!/^Transition was (skipped|aborted)\b/.test(e.message)) failures.push(`${engine}: ${name}: page error: ${e.message}`); });
     if (fontDelay) await page.route("**/*.woff2", async (route) => { await new Promise((r) => setTimeout(r, fontDelay)); await route.continue(); });
     await page.goto(url + name);
     return page;
@@ -292,8 +293,31 @@ async function check(engine, url) {
         const stuck = () => [...document.querySelectorAll("main pre")].filter((e) => e.scrollWidth > e.clientWidth
           ? e.tabIndex !== 0 || !e.getAttribute("aria-label") : e.hasAttribute("tabindex")).length;
         await until(page, `(${stuck})() === 0`, `${name}: at ${size.viewport.width} px, code that scrolls cannot be reached by keyboard, or code that does not scroll takes a Tab stop`);
+        const idle = () => [...document.querySelectorAll(".table-scroll")].filter((e) => (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight) !== (e.tabIndex === 0)).length;
+        await until(page, `(${idle})() === 0`, `${name}: at ${size.viewport.width} px, a table that scrolls cannot be reached by keyboard, or one that does not scroll takes a Tab stop`);
         expect(await page.evaluate(() => document.querySelectorAll("main th:not([scope])").length) === 0, `${name}: table headers without a scope`);
         await page.context().close();
+      }
+    }),
+    ...each("page tabs", PAGES, async (name) => {   // one tidy row at every width, with the open page's tab in view
+      const page = await open(name);
+      for (const width of [1280, 1024, 800, 375, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const row = () => {
+          const nav = document.querySelector(".cases"), box = nav.getBoundingClientRect(), tabs = [...nav.children];
+          const lines = (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight);
+          const here = nav.querySelector("[aria-current]").getBoundingClientRect();
+          return { rows: new Set(tabs.map((a) => Math.round(a.getBoundingClientRect().top))).size,
+            wraps: tabs.flatMap((a) => [...a.querySelectorAll("b, a > span")]).some((e) => lines(e) > 1.5),
+            seen: here.left >= box.left - 1 && here.right <= box.right + 1, fits: nav.scrollWidth <= nav.clientWidth,
+            up: getComputedStyle(nav).overflowY !== "visible" && nav.scrollHeight > nav.clientHeight, over: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+        };
+        const what = `${name} at ${width} px: the page tabs`;
+        await until(page, `(${row})().seen`, `${what} hide the open page's`);
+        const r = await page.evaluate(row);
+        expect(r.rows === 1 && !r.wraps, `${what} are not one row of single lines`);
+        expect(!r.over && !r.up, `${what} make something scroll that should not`);
+        if (width >= 1024) expect(r.fits, `${what} do not all fit`);
       }
     }),
     async calm() {   // reduced motion: the same controls, with nothing moving

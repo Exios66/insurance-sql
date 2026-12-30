@@ -80,6 +80,23 @@
     place();
   }
 
+  /* ---------- page tabs: on a narrow screen, a strip that starts at the open page ---------- */
+  const tabs = document.querySelector(".cases");
+  if (tabs) {
+    const more = () => {
+      tabs.classList.toggle("more-before", tabs.scrollLeft > 1);
+      tabs.classList.toggle("more-after", tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
+    };
+    const settle = () => {
+      const a = tabs.querySelector("[aria-current]");
+      if (a) tabs.scrollLeft = a.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;   // at once: nothing moves on arrival
+      more();
+    };
+    tabs.addEventListener("scroll", more, { passive: true });
+    new ResizeObserver(settle).observe(tabs);
+    if (document.fonts) document.fonts.ready.then(settle);
+  }
+
   /* ---------- search ---------- */
   const finder = $("finder"), input = $("finder-input"), form = $("finder-form"), opener = $("finder-open");
   const panel = $("finder-panel"), list = $("finder-list"), note = $("finder-note"), bar = document.querySelector("header.bar");
@@ -413,14 +430,7 @@
     });
     pre.before(wrap);
     wrap.append(b, pre);
-    /* code too wide for its box takes a Tab stop, so the arrow keys can scroll it; the rest does not */
-    const fit = () => {
-      const wide = pre.scrollWidth > pre.clientWidth;
-      if (wide === pre.hasAttribute("tabindex")) return;
-      const named = { tabindex: "0", role: "group", "aria-label": "Code, scrolls sideways" };
-      for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
-    };
-    new ResizeObserver(fit).observe(pre);
+    const fit = drawings.tabStop(pre, { role: "group", "aria-label": "Code, scrolls sideways" });
     document.fonts?.addEventListener("loadingdone", fit);   // a late font changes the code's width, not its box's
   });
 })();

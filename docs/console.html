@@ -172,7 +172,24 @@ sup { line-height: 0; }
 .cases a[aria-current="page"] { border-bottom-color: var(--ink); }
 .cases a[aria-current="page"] b { color: var(--ink); }
 .cases .synth { font-style: normal; color: var(--up-text); font-weight: 600; }
-@media (max-width: 520px) { .cases { gap: 0 12px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
+/* one row at every width: as wide as the header on a desktop, a little past the text on a small
+   one, and below that a strip that scrolls sideways, fading where there is more */
+@media (min-width: 1100px) { .cases { margin-inline: calc(50% - 520px); } }
+@media (min-width: 900px) and (max-width: 1099px) {
+  .cases { grid-template-columns: repeat(5, auto); justify-content: space-between; margin-inline: calc(50% - 430px); }
+}
+@media (max-width: 899px) {
+  .cases { display: flex; gap: 24px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain; scroll-padding-inline: 32px; }
+  .cases::-webkit-scrollbar { display: none; }
+  .cases a { flex: none; white-space: nowrap; margin-bottom: 0; }
+  .cases a:focus-visible { outline-offset: -2px; }
+  .cases { --before: 0px; --after: 0px;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent); }
+  .cases.more-before { --before: 28px; }
+  .cases.more-after { --after: 28px; }
+}
+@media (max-width: 520px) { .cases { gap: 20px; margin-bottom: 28px; } .cases b { font-size: 16px; } .cases span { font-size: 12px; } }
 .byline { font: 15px/1.5 var(--sans); color: var(--ink2); margin: 0 0 22px; }
 .byline b { color: var(--ink); font-weight: 600; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; margin: 0;
@@ -506,12 +523,6 @@ button.quiet:disabled { color: var(--ink2); text-decoration: none; cursor: defau
   .chapters > summary { display: list-item; cursor: pointer; padding: 11px 16px; font: 600 15px var(--sans); }
   .chapters[open] > summary { border-bottom: 1px solid var(--rule); }
   .chapters nav { position: static; max-height: none; padding: 12px 12px 10px; }
-}
-@media (max-width: 700px) {
-  .cases { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
-}
-@media (max-width: 520px) {
-  .cases { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 6px; }
 }
 
 /* ---------- chapter 13: the timings table ---------- */
@@ -1271,6 +1282,21 @@ window.LedgerMotion = (function () {
     }));
   }
 
+  /* a box takes a Tab stop only while its content overflows, so the arrow keys can scroll it and
+     nobody tabs to one that has nothing to scroll; `named` is set and removed with the stop */
+  function tabStop(box, named = {}) {
+    const set = { tabindex: "0", ...named };
+    const fit = () => {
+      const over = box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
+      if (over !== box.hasAttribute("tabindex"))
+        for (const k in set) if (over) box.setAttribute(k, set[k]); else box.removeAttribute(k);
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    if (box.firstElementChild) watch.observe(box.firstElementChild);   // new rows change the table, not its box
+    return fit;
+  }
+
   /* ---------- table view ---------- */
   function table(host, head, rows, caption) {
     const det = document.createElement("details");
@@ -1279,15 +1305,15 @@ window.LedgerMotion = (function () {
     const tbl = document.createElement("table");
     tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th scope="col">${h}</th>`).join("") + "</tr></thead><tbody>" +
       rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
-    /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
+    /* the box that scrolls is a labelled region, which keyboards can scroll too */
     const box = document.createElement("div");
     box.className = "table-scroll";
-    box.tabIndex = 0;
     box.setAttribute("role", "region");
     const title = host.closest("figure")?.querySelector("figcaption b")?.textContent;
     box.setAttribute("aria-label", [title || "Chart", caption || "data table"].join(": "));
     box.appendChild(tbl);
     det.appendChild(box);
+    tabStop(box);
     host.appendChild(det);
   }
   function legend(host, items) {
@@ -1928,6 +1954,9 @@ window.LedgerMotion = (function () {
     markCurrent();
   }
 
+  /* the page's own tables keep their stop without this script; with it, only where they scroll */
+  document.querySelectorAll(".table-scroll[tabindex]").forEach((box) => tabStop(box));
+
   /* a scroll hint above a wide table, shown only while the table overflows its box */
   document.querySelectorAll(".scroll-hint").forEach((hint) => {
     const box = hint.nextElementSibling;
@@ -1937,7 +1966,7 @@ window.LedgerMotion = (function () {
   });
 
   /* ui.js draws a second, larger copy of a chart in the enlarged view */
-  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip };
+  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip, tabStop };
 })();
 </script>
 <script>/* Loss Ledger SQL console. The casebook queries and the table names come from
@@ -2280,6 +2309,23 @@ window.LedgerMotion = (function () {
     place();
   }
 
+  /* ---------- page tabs: on a narrow screen, a strip that starts at the open page ---------- */
+  const tabs = document.querySelector(".cases");
+  if (tabs) {
+    const more = () => {
+      tabs.classList.toggle("more-before", tabs.scrollLeft > 1);
+      tabs.classList.toggle("more-after", tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
+    };
+    const settle = () => {
+      const a = tabs.querySelector("[aria-current]");
+      if (a) tabs.scrollLeft = a.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;   // at once: nothing moves on arrival
+      more();
+    };
+    tabs.addEventListener("scroll", more, { passive: true });
+    new ResizeObserver(settle).observe(tabs);
+    if (document.fonts) document.fonts.ready.then(settle);
+  }
+
   /* ---------- search ---------- */
   const finder = $("finder"), input = $("finder-input"), form = $("finder-form"), opener = $("finder-open");
   const panel = $("finder-panel"), list = $("finder-list"), note = $("finder-note"), bar = document.querySelector("header.bar");
@@ -2613,14 +2659,7 @@ window.LedgerMotion = (function () {
     });
     pre.before(wrap);
     wrap.append(b, pre);
-    /* code too wide for its box takes a Tab stop, so the arrow keys can scroll it; the rest does not */
-    const fit = () => {
-      const wide = pre.scrollWidth > pre.clientWidth;
-      if (wide === pre.hasAttribute("tabindex")) return;
-      const named = { tabindex: "0", role: "group", "aria-label": "Code, scrolls sideways" };
-      for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
-    };
-    new ResizeObserver(fit).observe(pre);
+    const fit = drawings.tabStop(pre, { role: "group", "aria-label": "Code, scrolls sideways" });
     document.fonts?.addEventListener("loadingdone", fit);   // a late font changes the code's width, not its box's
   });
 })();
