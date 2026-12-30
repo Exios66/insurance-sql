@@ -161,7 +161,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_casebook.py` | Every casebook query reproduces its mart from the published Parquet files alone, and every published file matches the warehouse |
 | `test_postgres.py` (`make postgres`) | The staging, quality and reserving models, bootstrap included, give the same tables on Postgres 16 as on DuckDB, and the functions Postgres is given agree with DuckDB's at edge inputs |
 | `test_performance.py` | Chapter 13's committed timings hold every case the page tells, each pair of queries gave the same answer, and the fixes it times are on by default |
-| `check_interface.cjs` (`make interface-check`) | Search, theme, quick menu, enlarged charts, copy buttons, text morphs and chart sliders work by pointer and keyboard in three browser engines, on a desktop and a phone, hold still under reduced motion, and every enlarged chart shows the same data as the one on the page |
+| `check_interface.cjs` (`make interface-check`) | Search, theme, quick menu, enlarged charts, copy buttons and text morphs work, and every chart and wide code block can be read, by pointer and keyboard in three browser engines, on a desktop and a phone, hold still under reduced motion, and every enlarged chart shows the same data as the one on the page |
 | `make lint` (sqlfluff) | Every model, dbt test and casebook query follows one style: lower-case keywords, explicit join types and sort directions, qualified columns, no implicit joins |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |

@@ -255,6 +255,10 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-f
 .crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
 .hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
 .hit:focus-visible { stroke: var(--green); stroke-width: 2; }
+.ring-band { fill: none; stroke: none; pointer-events: none; }
+.ring-band:has(+ .stepper:focus-visible) { stroke: var(--surface); stroke-width: 6; }
+.stepper { pointer-events: none; }   /* it lies over the marks, which still answer the pointer */
+@media (forced-colors: active) { .hit:focus-visible { stroke: Highlight; } }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -346,6 +350,7 @@ details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px;
 details.sql > summary code { font-weight: 400; }
 details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
 pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
+pre:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 pre.code code { background: none; padding: 0; font-size: inherit; }
 .tok-c { color: var(--ink2); }
 .tok-k { color: var(--down-text); }

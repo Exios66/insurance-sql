@@ -77,7 +77,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 [[versions_table]]
 <p>An <b>as-of join</b> answers a question about a date by reading, for each claim, the latest row on or before it. DuckDB's <code>ASOF JOIN</code> does this in one join; on Postgres the same query is a <code>LATERAL</code> subquery with <code>ORDER BY … LIMIT 1</code>. At each quarter end, one as-of join reads the claim's status version and a second its balances.</p>
 <figure class="feature">
-  <figcaption><b>The same claim, read at three quarter ends</b><span>Claim [[ex_id]]: its status versions (band), what had been paid and what was held in reserve (lines), in euros. The dashed lines are quarter ends. Hover a band or a quarter end for what the as-of join returns there.</span></figcaption>
+  <figcaption><b>The same claim, read at three quarter ends</b><span>Claim [[ex_id]]: its status versions (band), what had been paid and what was held in reserve (lines), in euros. The dashed lines are quarter ends. Hover a band or a quarter end, or focus the chart and use the arrow keys, for what the as-of join returns there.</span></figcaption>
   <div data-chart="timeline"></div>
 </figure>
 <p>On [[asof_first_date]] the join returns an open claim with adjuster [[asof_first_adj]] and a reserve of [[asof_first_reserve]] euros. On [[asof_closed_date]] it returns version [[asof_closed_version]]: closed, with [[asof_closed_paid]] euros paid and nothing in reserve. That was the truth on that date, though the claim reopened on [[ex_reopened]]; a query that read the current row instead would rewrite the past. By [[asof_final_date]] it had cost [[asof_final_paid]] euros.</p>
@@ -99,7 +99,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <h3 id="first-digits">First digits against Benford's law</h3>
 <p>Many amounts that span several orders of magnitude have first digits that follow <b>Benford's law</b>: a 1 about 30.1% of the time, a 9 about 4.6%. The query counts each first digit, sets it against Benford's share and adds up Pearson's chi-square over the nine digits; with 8 degrees of freedom the p-value has a closed form, so it runs in SQL too. This test reads the real claim amounts.</p>
 <figure>
-  <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur [[recurring_count]] times or more. Hover a digit for the counts.</span></figcaption>
+  <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur [[recurring_count]] times or more. Hover a digit, or focus a chart and use the arrow keys, for the counts.</span></figcaption>
   <div data-chart="benford"></div>
 </figure>
 <p>Across all [[n_all]] amounts, [[d1_all]] begin with a 1, against Benford's [[d1_benford]] (chi-square [[chi2_all]], [[p_all]]). Most of that is [[n_recurring]] amounts that recur hundreds or thousands of times: [[recurring_list]] euros, which look like a fixed settlement scale. Without them ([[n_rest]] amounts), 1 leads [[d1_rest]] of amounts, close to Benford's share, but the rest still misfit: 7 leads [[d7_rest]] against [[d7_benford]] (chi-square [[chi2_rest]], [[p_rest]]). Claim amounts that span only a few orders of magnitude need not follow Benford's law, so a misfit is a reason to look, not evidence that any amount is wrong.</p>
@@ -107,7 +107,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <h3 id="robust-z">Robust z-scores per adjuster</h3>
 <p>Does any adjuster's typical payment stand out from the others? A z-score built from the mean and standard deviation is pulled by the outliers it is meant to find. The robust version uses each adjuster's median payment, the median of those medians ([[median_of_medians]] euros here) and their median absolute deviation ([[mad]] euros), scaled by 0.6745 so that it reads like an ordinary z-score. Above 3.5 either way is the usual flag (Iglewicz and Hoaglin, 1993).</p>
 <figure>
-  <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the [[n_adjusters]] adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row for the numbers.</span></figcaption>
+  <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the [[n_adjusters]] adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row, or focus the chart and use the arrow keys, for the numbers.</span></figcaption>
   <div data-chart="adjusters"></div>
 </figure>
 <p>The scores run from [[z_lo]] to [[z_hi]] ([[z_hi_name]]). Since the generator gives claims to adjusters at random, a flag here could only be noise; that none appears is a check on the query, not a finding about anyone.</p>
@@ -116,7 +116,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 <h2 id="built"><span class="num">6</span>How it's built</h2>
 <p>The ledger models sit in the same dbt project as the other two cases, in their own folders, tagged <code>ledger</code>. They read only the French motor files, never the reserving data, and no other model reads them; a test checks both from dbt's lineage.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
-  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <thead><tr><th scope="col">Check</th><th scope="col">What it proves</th></tr></thead>
   <tbody>
     <tr><td>Unit tests by hand</td><td>Six dbt unit tests on fixtures typed in by hand: a term that crosses a year end and one in a leap year; a five-version history; two quarter ends read before and after a reopening; a reassignment inside an open episode; eight amounts with a recurring one; and three adjusters, one with a half-cent median. Each was broken on purpose and failed.</td></tr>
     <tr><td>The history is contiguous</td><td>A generic dbt test fails if any claim's versions overlap, leave a gap, or end with a <code>valid_to</code> that is not null.</td></tr>

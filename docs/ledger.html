@@ -276,6 +276,10 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-f
 .crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
 .hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
 .hit:focus-visible { stroke: var(--green); stroke-width: 2; }
+.ring-band { fill: none; stroke: none; pointer-events: none; }
+.ring-band:has(+ .stepper:focus-visible) { stroke: var(--surface); stroke-width: 6; }
+.stepper { pointer-events: none; }   /* it lies over the marks, which still answer the pointer */
+@media (forced-colors: active) { .hit:focus-visible { stroke: Highlight; } }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -367,6 +371,7 @@ details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px;
 details.sql > summary code { font-weight: 400; }
 details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
 pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
+pre:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 pre.code code { background: none; padding: 0; font-size: inherit; }
 .tok-c { color: var(--ink2); }
 .tok-k { color: var(--down-text); }
@@ -851,12 +856,12 @@ html { scroll-padding-bottom: 88px; }
 
 <h2 id="ledger"><span class="num">1</span>The ledger</h2>
 <p>The ledger is generated in SQL by dbt models, from the French motor files of the <a href="pricing.html">pricing case</a>. Every random draw is a hash of the seed (20051231), a name for the quantity and the claim's key, so the ledger is the same on every run and on every machine, and a Python copy of the hash reproduces every draw. The amounts come from the real file: 26,444 claim amounts whose policy is in the data (195 are not, and are left out).</p>
-<div class="table-scroll" tabindex="0" role="region" aria-label="How the ledger is simulated"><table class="metrics wrap-cells"><thead><tr><th>Simulated</th><th>How</th></tr></thead><tbody><tr><td>Policy terms</td><td>Each of the 678,013 real policies starts on a day drawn uniformly from the 730 days after 1 January 2005, and runs for its real exposure × 365 days.</td></tr><tr><td>Accident and report</td><td>The accident falls uniformly in the term; the report follows after an exponential lag with a mean of 20 days.</td></tr><tr><td>Payments</td><td>One to 4 payments, uniformly, splitting the real amount by random weights so that they add back to it to the cent, 45 days apart on average.</td></tr><tr><td>Reopening</td><td>10% of claims with two or more payments close early and reopen 30 days plus an exponential wait (mean 120 days) later.</td></tr><tr><td>Adjusters</td><td>12 adjusters, one drawn at random per claim; 20% of claims are handed to another while first open.</td></tr><tr><td>Case reserve</td><td>Set at report to the amount × a random factor from 0.5 to 1.5, and after each payment to what is left × a factor from 0.7 to 1.3; zero when the claim closes, and set again when it reopens.</td></tr></tbody></table></div>
+<div class="table-scroll" tabindex="0" role="region" aria-label="How the ledger is simulated"><table class="metrics wrap-cells"><thead><tr><th scope="col">Simulated</th><th scope="col">How</th></tr></thead><tbody><tr><td>Policy terms</td><td>Each of the 678,013 real policies starts on a day drawn uniformly from the 730 days after 1 January 2005, and runs for its real exposure × 365 days.</td></tr><tr><td>Accident and report</td><td>The accident falls uniformly in the term; the report follows after an exponential lag with a mean of 20 days.</td></tr><tr><td>Payments</td><td>One to 4 payments, uniformly, splitting the real amount by random weights so that they add back to it to the cent, 45 days apart on average.</td></tr><tr><td>Reopening</td><td>10% of claims with two or more payments close early and reopen 30 days plus an exponential wait (mean 120 days) later.</td></tr><tr><td>Adjusters</td><td>12 adjusters, one drawn at random per claim; 20% of claims are handed to another while first open.</td></tr><tr><td>Case reserve</td><td>Set at report to the amount × a random factor from 0.5 to 1.5, and after each payment to what is left × a factor from 0.7 to 1.3; zero when the claim closes, and set again when it reopens.</td></tr></tbody></table></div>
 <p>The result: accidents from 1 January 2005 to 30 December 2007, 2.5 payments per claim on average, 2,002 claims reopened and 5,341 reassigned, and the last claim closed on 19 December 2009. Payments add back to each claim's real amount to the cent, and every reserve ends at zero; dbt tests check both. The grain is one money movement in <code>fct_ledger__transactions</code>, one claim in <code>fct_ledger__claims</code>, and one status version in <code>dim_ledger__claim_status_scd2</code>.</p>
 
 <h2 id="exposure"><span class="num">2</span>How much exposure did each year earn?</h2>
 <p>A policy earns its exposure over its term, and a term that crosses 31 December earns in two calendar years. The query builds a spine of years with <code>generate_series</code> and joins each year to every policy term that overlaps it: a <b>range join</b>, on <code>start_date &lt; year_end and end_date &gt; year_start</code>, rather than an equality. Each policy's exposure is then split pro rata to its days in each year.</p>
-<p class="table-title">Earned exposure by calendar year. A term that crosses 31 December counts in both years, pro rata to its days</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Earned exposure by calendar year"><table class="metrics"><thead><tr><th>Calendar year</th><th>Policies in force</th><th>Wholly in the year</th><th>Earned car-years</th></tr></thead><tbody><tr><td>2005</td><td>339,241</td><td>160,632</td><td>109,655.0</td></tr><tr><td>2006</td><td>517,381</td><td>160,568</td><td>179,216.0</td></tr><tr><td>2007</td><td>178,204</td><td>0</td><td>69,489.1</td></tr><tr class="total"><td>All years</td><td></td><td></td><td>358,360.1</td></tr></tbody></table></div>
+<p class="table-title">Earned exposure by calendar year. A term that crosses 31 December counts in both years, pro rata to its days</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Earned exposure by calendar year"><table class="metrics"><thead><tr><th scope="col">Calendar year</th><th scope="col">Policies in force</th><th scope="col">Wholly in the year</th><th scope="col">Earned car-years</th></tr></thead><tbody><tr><td>2005</td><td>339,241</td><td>160,632</td><td>109,655.0</td></tr><tr><td>2006</td><td>517,381</td><td>160,568</td><td>179,216.0</td></tr><tr><td>2007</td><td>178,204</td><td>0</td><td>69,489.1</td></tr><tr class="total"><td>All years</td><td></td><td></td><td>358,360.1</td></tr></tbody></table></div>
 <p>The 3 calendar years add back to 358,360.1 car-years, the policies' total, which a dbt test checks. The exposures are real; the dates they fall on are simulated.</p>
 <details class="sql"><summary>Show the SQL: earned exposure by calendar year</summary>
 <p class="sql-note">A year spine from <code>generate_series</code>, range-joined to every policy term it overlaps; each term's exposure is split pro rata to its days in each year.</p>
@@ -905,10 +910,10 @@ in_year <span class="tok-k">as</span> (
 
 <h2 id="as-of"><span class="num">3</span>What did we believe about this claim on 30 June?</h2>
 <p>A claim changes over time: who handles it, whether it is open, what has been paid and what is held in reserve. A <b>type-2 slowly changing dimension</b> keeps every version as a row with the dates it was valid, instead of overwriting the last one. Claim 414446001 (real amount 6,999.30 euros) was reported on 16 January 2005 to adjuster 7, handed to adjuster 9 on 23 February 2005, closed, reopened on 5 July 2005, and closed for good on 17 September 2005:</p>
-<p class="table-title">Claim 414446001 in <code>dim_ledger__claim_status_scd2</code>: one row per version, each valid from its date up to, not including, the next</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="The example claim's status history"><table class="metrics text-cells"><thead><tr><th>Version</th><th>Status</th><th>Adjuster</th><th>Change</th><th>valid_from</th><th>valid_to</th></tr></thead><tbody><tr><td>1</td><td>open</td><td>7</td><td>reported</td><td>2005-01-16</td><td>2005-02-23</td></tr><tr><td>2</td><td>open</td><td>9</td><td>reassigned</td><td>2005-02-23</td><td>2005-05-06</td></tr><tr><td>3</td><td>closed</td><td>9</td><td>closed</td><td>2005-05-06</td><td>2005-07-05</td></tr><tr><td>4</td><td>open</td><td>9</td><td>reopened</td><td>2005-07-05</td><td>2005-09-17</td></tr><tr><td>5</td><td>closed</td><td>9</td><td>closed</td><td>2005-09-17</td><td>null (current)</td></tr></tbody></table></div>
+<p class="table-title">Claim 414446001 in <code>dim_ledger__claim_status_scd2</code>: one row per version, each valid from its date up to, not including, the next</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="The example claim's status history"><table class="metrics text-cells"><thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Adjuster</th><th scope="col">Change</th><th scope="col">valid_from</th><th scope="col">valid_to</th></tr></thead><tbody><tr><td>1</td><td>open</td><td>7</td><td>reported</td><td>2005-01-16</td><td>2005-02-23</td></tr><tr><td>2</td><td>open</td><td>9</td><td>reassigned</td><td>2005-02-23</td><td>2005-05-06</td></tr><tr><td>3</td><td>closed</td><td>9</td><td>closed</td><td>2005-05-06</td><td>2005-07-05</td></tr><tr><td>4</td><td>open</td><td>9</td><td>reopened</td><td>2005-07-05</td><td>2005-09-17</td></tr><tr><td>5</td><td>closed</td><td>9</td><td>closed</td><td>2005-09-17</td><td>null (current)</td></tr></tbody></table></div>
 <p>An <b>as-of join</b> answers a question about a date by reading, for each claim, the latest row on or before it. DuckDB's <code>ASOF JOIN</code> does this in one join; on Postgres the same query is a <code>LATERAL</code> subquery with <code>ORDER BY … LIMIT 1</code>. At each quarter end, one as-of join reads the claim's status version and a second its balances.</p>
 <figure class="feature" id="fig-timeline">
-  <figcaption><b>The same claim, read at three quarter ends</b><span>Claim 414446001: its status versions (band), what had been paid and what was held in reserve (lines), in euros. The dashed lines are quarter ends. Hover a band or a quarter end for what the as-of join returns there.</span></figcaption>
+  <figcaption><b>The same claim, read at three quarter ends</b><span>Claim 414446001: its status versions (band), what had been paid and what was held in reserve (lines), in euros. The dashed lines are quarter ends. Hover a band or a quarter end, or focus the chart and use the arrow keys, for what the as-of join returns there.</span></figcaption>
   <div data-chart="timeline"></div>
 </figure>
 <p>On 31 March the join returns an open claim with adjuster 9 and a reserve of 10,352.88 euros. On 30 June it returns version 3: closed, with 1,952.43 euros paid and nothing in reserve. That was the truth on that date, though the claim reopened on 5 July 2005; a query that read the current row instead would rewrite the past. By 30 September it had cost 6,999.30 euros.</p>
@@ -970,7 +975,7 @@ asof <span class="tok-k">left</span> <span class="tok-k">join</span> <span class
 
 <h2 id="episodes"><span class="num">4</span>When do claims reopen, and for how long?</h2>
 <p>A claim's versions fall into runs of one status, called <b>islands</b>: open (even across a reassignment), then closed, then open again if it reopens. Number a claim's versions in order, and separately number its versions of each status: the difference between the two numbers stays the same along a run and changes when the status does, so it names the run without a loop. Each run becomes one episode, with its start, end and length.</p>
-<p class="table-title">Status episodes of every claim, from the gaps-and-islands query. Days</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Status episodes"><table class="metrics"><thead><tr><th>Episode</th><th>Episodes</th><th>Median</th><th>90th percentile</th></tr></thead><tbody><tr><td>Open, first time</td><td>26,444</td><td>90</td><td>228</td></tr><tr><td>Closed, then reopened</td><td>2,002</td><td>116</td><td>305</td></tr><tr><td>Open again after reopening</td><td>2,002</td><td>51</td><td>153</td></tr></tbody></table></div>
+<p class="table-title">Status episodes of every claim, from the gaps-and-islands query. Days</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Status episodes"><table class="metrics"><thead><tr><th scope="col">Episode</th><th scope="col">Episodes</th><th scope="col">Median</th><th scope="col">90th percentile</th></tr></thead><tbody><tr><td>Open, first time</td><td>26,444</td><td>90</td><td>228</td></tr><tr><td>Closed, then reopened</td><td>2,002</td><td>116</td><td>305</td></tr><tr><td>Open again after reopening</td><td>2,002</td><td>51</td><td>153</td></tr></tbody></table></div>
 <p>In this simulation a first open episode lasts 90 days at the median and a reopened one 51; a claim that reopens sat closed for 116 days at the median and 305 at the 90th percentile. These describe the generator's settings, not claims handling. The unit test is a claim reassigned while open, whose two versions must make one episode whose end is still unknown.</p>
 <details class="sql"><summary>Show the SQL: gaps and islands</summary>
 <p class="sql-note">Two <code>row_number()</code>s, one over all a claim's versions and one over its versions with the same status: their difference is constant along a run of one status, so it names the run.</p>
@@ -1020,7 +1025,7 @@ episodes <span class="tok-k">as</span> (
 <h3 id="first-digits">First digits against Benford's law</h3>
 <p>Many amounts that span several orders of magnitude have first digits that follow <b>Benford's law</b>: a 1 about 30.1% of the time, a 9 about 4.6%. The query counts each first digit, sets it against Benford's share and adds up Pearson's chi-square over the nine digits; with 8 degrees of freedom the p-value has a closed form, so it runs in SQL too. This test reads the real claim amounts.</p>
 <figure id="fig-benford">
-  <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur 500 times or more. Hover a digit for the counts.</span></figcaption>
+  <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur 500 times or more. Hover a digit, or focus a chart and use the arrow keys, for the counts.</span></figcaption>
   <div data-chart="benford"></div>
 </figure>
 <p>Across all 26,444 amounts, 58.7% begin with a 1, against Benford's 30.1% (chi-square 10,736, p &lt; 10<sup>−2320</sup>). Most of that is 4 amounts that recur hundreds or thousands of times: 1,204 (4,792 claims), 1,128.12 (3,056 claims), 1,172 (2,071 claims), 1,128 (831 claims) euros, which look like a fixed settlement scale. Without them (15,694 amounts), 1 leads 30.4% of amounts, close to Benford's share, but the rest still misfit: 7 leads 9.1% against 5.8% (chi-square 785, p &lt; 10<sup>−163</sup>). Claim amounts that span only a few orders of magnitude need not follow Benford's law, so a misfit is a reason to look, not evidence that any amount is wrong.</p>
@@ -1107,7 +1112,7 @@ scored <span class="tok-k">as</span> (
 <h3 id="robust-z">Robust z-scores per adjuster</h3>
 <p>Does any adjuster's typical payment stand out from the others? A z-score built from the mean and standard deviation is pulled by the outliers it is meant to find. The robust version uses each adjuster's median payment, the median of those medians (304.27 euros here) and their median absolute deviation (4.69 euros), scaled by 0.6745 so that it reads like an ordinary z-score. Above 3.5 either way is the usual flag (Iglewicz and Hoaglin, 1993).</p>
 <figure id="fig-adjusters">
-  <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the 12 adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row for the numbers.</span></figcaption>
+  <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the 12 adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row, or focus the chart and use the arrow keys, for the numbers.</span></figcaption>
   <div data-chart="adjusters"></div>
 </figure>
 <p>The scores run from −0.76 to 2.11 (Adjuster 10). Since the generator gives claims to adjusters at random, a flag here could only be noise; that none appears is a check on the query, not a finding about anyone.</p>
@@ -1160,7 +1165,7 @@ cross <span class="tok-k">join</span> spread <span class="tok-k">as</span> s
 <h2 id="built"><span class="num">6</span>How it's built</h2>
 <p>The ledger models sit in the same dbt project as the other two cases, in their own folders, tagged <code>ledger</code>. They read only the French motor files, never the reserving data, and no other model reads them; a test checks both from dbt's lineage.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
-  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <thead><tr><th scope="col">Check</th><th scope="col">What it proves</th></tr></thead>
   <tbody>
     <tr><td>Unit tests by hand</td><td>Six dbt unit tests on fixtures typed in by hand: a term that crosses a year end and one in a leap year; a five-version history; two quarter ends read before and after a reopening; a reassignment inside an open episode; eight amounts with a recurring one; and three adjusters, one with a half-cent median. Each was broken on purpose and failed.</td></tr>
     <tr><td>The history is contiguous</td><td>A generic dbt test fails if any claim's versions overlap, leave a gap, or end with a <code>valid_to</code> that is not null.</td></tr>
@@ -1429,10 +1434,9 @@ window.LedgerMotion = (function () {
   /* ---------- tooltip ---------- */
   const tip = document.createElement("div");
   tip.className = "tooltip";
-  tip.setAttribute("role", "status");
+  tip.setAttribute("aria-hidden", "true");   // for the eye: a chart's slider says the same to a screen reader
   document.body.appendChild(tip);
-  function showTip(evt, html, silent) {   // silent: what is focused already says the same
-    tip.setAttribute("aria-live", silent ? "off" : "polite");
+  function showTip(evt, html) {
     tip.innerHTML = html;
     tip.style.display = "block";
     const r = tip.getBoundingClientRect();
@@ -1442,15 +1446,80 @@ window.LedgerMotion = (function () {
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
   function hideTip() { tip.style.display = "none"; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+
+  /* ---------- reading a chart by keyboard ---------- */
+  /* Each chart is one Tab stop: a slider over its points. Left and Right step one, Page Up and
+     Page Down ten, Home and End jump to the ends, and screen readers hear the tooltip's text as
+     its value. Nothing inside an image is sure to reach them, so the chart becomes a group with
+     its label, and the drawing is hidden. Up and Down follow the drawing: `down` is the step
+     Down takes, so in a list it goes to the next row and in a grid one row on. */
+  function slider(svg, box, label, count, { read, place, at, hide, down = -1 }) {
+    svg.setAttribute("role", "group");
+    [...svg.children].forEach((c) => c.setAttribute("aria-hidden", "true"));
+    const r = el("rect", Object.assign({ class: "hit", tabindex: 0, role: "slider", "aria-label": label,
+      "aria-valuemin": 1, "aria-valuemax": count }, box), svg);
+    if (down > 0) r.setAttribute("aria-orientation", "vertical");
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
+    let cur = 0;
+    function set(i) {
+      cur = i;
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(read(i)));
+    }
+    function go(i) { set(i); place(i, r); }
+    function show() { go(cur); showTip(at(cur, r), read(cur)); }
+    set(0);   // a slider has a value before anyone moves it
+    r.addEventListener("focus", show);
+    r.addEventListener("blur", () => { hide(); hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = count - 1, page = down > 0 ? 10 : -10;   // Page Down goes the way Down does
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: down, ArrowUp: -down, PageDown: page, PageUp: -page }[e.key];
+      let i;
+      if (step !== undefined) {
+        i = cur + step;
+        if (down > 1 && Math.abs(step) === down && (i < 0 || i > last)) i = cur;   // no row that way
+        i = Math.max(0, Math.min(last, i));
+      } else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      go(i);
+      r.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      show();
+    });
+    return { rect: r, go };
+  }
+
+  /* marks a pointer reads one at a time; keyboard() then lets the keyboard read them too */
+  const marks = new WeakMap();
   function hoverTarget(parent, attrs, html) {
-    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
-    t.removeAttribute("tag");
+    const t = el("rect", Object.assign({ class: "hit" }, attrs), parent);
     t.addEventListener("mousemove", (e) => showTip(e, html()));
     t.addEventListener("mouseleave", hideTip);
-    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
-      showTip({ clientX: b.right, clientY: b.top }, html()); });
-    t.addEventListener("blur", hideTip);
+    marks.set(t, html);
     return t;
+  }
+  /* the slider's rect moves onto the current mark, so its focus ring shows which one is read */
+  function keyboard(svg, opts) {
+    const all = [...svg.querySelectorAll(".hit")].filter((t) => marks.has(t));
+    const box = (i) => Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, all[i].getAttribute(k)]));
+    const s = slider(svg, box(0), svg.getAttribute("aria-label") + ". Use the arrow keys to step through it.", all.length,
+      Object.assign({
+        read: (i) => marks.get(all[i])(),
+        place: (i, r) => Object.entries(box(i)).forEach(([k, v]) => { r.setAttribute(k, v); band.setAttribute(k, v); }),
+        at: (i, r) => { const b = r.getBoundingClientRect(); return { clientX: b.right, clientY: b.top }; },
+        hide() {},
+      }, opts));
+    s.rect.classList.add("stepper");
+    /* a pale band under the ring keeps it visible on the darkest cells */
+    const band = el("rect", Object.assign({ class: "ring-band", "aria-hidden": "true" }, box(0)));
+    s.rect.before(band);
+    all.forEach((t, i) => t.addEventListener("click", (e) => {   // a pointer leaves the keyboard where it chose
+      s.go(i);
+      s.rect.focus({ preventScroll: true });
+      showTip(e, marks.get(t)());
+    }));
   }
 
   /* ---------- table view ---------- */
@@ -1459,7 +1528,7 @@ window.LedgerMotion = (function () {
     det.className = "table-view";
     det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
     const tbl = document.createElement("table");
-    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th scope="col">${h}</th>`).join("") + "</tr></thead><tbody>" +
       rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
     /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
     const box = document.createElement("div");
@@ -1484,58 +1553,29 @@ window.LedgerMotion = (function () {
   }
   function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
   function crosshair(f, xs, fn, label) {
-    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
-       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
-       readers hear the tooltip's text as the slider's value. Nothing inside an image is sure
-       to reach them, so the chart becomes a group with its label, and the drawing is hidden. */
-    f.svg.setAttribute("role", "group");
-    f.g.setAttribute("aria-hidden", "true");
+    /* nearest-x crosshair over the whole plot area, by pointer or by keyboard */
     const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
-    v.style.display = "none";
-    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
-      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
-    let cur = 0;
-    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
-    function set(i) {
-      cur = i;
-      r.setAttribute("aria-valuenow", i + 1);
-      r.setAttribute("aria-valuetext", plain(fn(i)));
-    }
-    function place(i) {
-      set(i);
-      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
-    }
-    set(0);   // a slider has a value before anyone moves it
-    function atPoint(i) {
-      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
-      const s = pt.matrixTransform(f.svg.getScreenCTM());
-      return { clientX: s.x, clientY: s.y };
-    }
-    r.addEventListener("mousemove", (e) => {
+    const hide = () => { v.style.display = "none"; };
+    hide();
+    const s = slider(f.svg, { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1] }, label, xs.length, {
+      read: fn, hide,
+      place(i) { v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = ""; },
+      at(i) {
+        const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+        const p = pt.matrixTransform(f.svg.getScreenCTM());
+        return { clientX: p.x, clientY: p.y };
+      },
+    });
+    s.rect.addEventListener("mousemove", (e) => {
       const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
       const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
-      place(best);
-      showTip(e, fn(best), true);
+      s.go(best);
+      showTip(e, fn(best));
     });
-    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur), true); });
-    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("keydown", (e) => {
-      const last = xs.length - 1;
-      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
-      let i;
-      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
-      else if (e.key === "Home") i = 0;
-      else if (e.key === "End") i = last;
-      else return;
-      e.preventDefault();
-      place(i);
-      showTip(atPoint(i), fn(i), true);
-    });
+    s.rect.addEventListener("mouseleave", () => { hide(); hideTip(); });
   }
-
 
   function roundedTop(x, y, w, h, r) {
     r = Math.min(r, w / 2, h);
@@ -1580,6 +1620,7 @@ window.LedgerMotion = (function () {
         `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
         (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
     });
+    keyboard(svg, { down: 1 });
     table(host, ["Step", "Rule", "Books remaining", "Removed"],
       rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
   }
@@ -1644,6 +1685,8 @@ window.LedgerMotion = (function () {
         d += `H${xk}V${top + (r + 1) * cs}`;
       });
       el("path", { d, class: "refline", fill: "none" }, svg);
+
+      keyboard(svg, { down: 10 });   // ten development years to a row
 
       const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
       const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
@@ -1747,6 +1790,7 @@ window.LedgerMotion = (function () {
     });
     el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
     text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    keyboard(f.svg);
     table(host, ["PIT range", "Books", "Expected if calibrated"],
       rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
   }
@@ -1782,6 +1826,7 @@ window.LedgerMotion = (function () {
           `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
       rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -1819,6 +1864,7 @@ window.LedgerMotion = (function () {
           `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
       rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -1861,6 +1907,7 @@ window.LedgerMotion = (function () {
           `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
           `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
       });
+      keyboard(svg, { down: 1 });
     }
     table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
       factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
@@ -1901,6 +1948,7 @@ window.LedgerMotion = (function () {
         `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
     });
     text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
       rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
         fmt(r.credibility_frequency, 4)]),
@@ -2029,6 +2077,7 @@ window.LedgerMotion = (function () {
         `<b>As of ${dateLabel(r.valuation_date, true)}</b><br>${r.status}, adjuster ${r.adjuster_id} (version ${r.version})` +
         `<br>Paid to date ${eur(r.paid_to_date)}<br>Case reserve ${eur(r.case_reserve)}`);
     });
+    keyboard(f.svg);
     table(host, ["As of", "Status", "Adjuster", "Version", "Paid to date", "Case reserve", "Incurred"],
       a.map((r) => [r.valuation_date, r.status, r.adjuster_id, r.version, eur(r.paid_to_date), eur(r.case_reserve), eur(r.incurred)]),
       "what the as-of join returns at each quarter end, euros");
@@ -2059,6 +2108,7 @@ window.LedgerMotion = (function () {
           `<b>First digit ${r.digit}</b><br>${thou(r.observed)} amounts, ${pct(r.observed_share, 1)}` +
           `<br>Benford's law: ${pct(r.benford_share, 1)} (${thou(r.expected)} expected)`);
       });
+      keyboard(f.svg);
     });
     table(host, ["Sample", "Digit", "Amounts", "Observed share", "Benford share", "Expected"],
       samples.flatMap((s) => B[s.key].digits.map((r) => [s.short, r.digit, thou(r.observed), pct(r.observed_share, 1),
@@ -2091,6 +2141,7 @@ window.LedgerMotion = (function () {
         `<br>Robust z ${fmt(r.robust_z, 2)}`);
     });
     text(svg, W - 16, H - 2, "robust z-score of the median payment", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Adjuster", "Payments", "Median payment", "Robust z"],
       rows.map((r) => [r.adjuster_name, thou(r.payments), eur(r.median_payment), fmt(r.robust_z, 3)]),
       `median of medians ${eur(rows[0].median_of_medians)}, MAD ${eur(rows[0].mad)}`);
@@ -2555,6 +2606,14 @@ window.LedgerMotion = (function () {
     });
     pre.before(wrap);
     wrap.append(b, pre);
+    /* code too wide for its box takes a Tab stop, so the arrow keys can scroll it; the rest does not */
+    const fit = () => {
+      const wide = pre.scrollWidth > pre.clientWidth;
+      if (wide === pre.hasAttribute("tabindex")) return;
+      const named = { tabindex: "0", role: "group", "aria-label": "Code, scrolls sideways" };
+      for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
+    };
+    new ResizeObserver(fit).observe(pre);
   });
 })();
 </script>

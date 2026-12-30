@@ -77,10 +77,9 @@
   /* ---------- tooltip ---------- */
   const tip = document.createElement("div");
   tip.className = "tooltip";
-  tip.setAttribute("role", "status");
+  tip.setAttribute("aria-hidden", "true");   // for the eye: a chart's slider says the same to a screen reader
   document.body.appendChild(tip);
-  function showTip(evt, html, silent) {   // silent: what is focused already says the same
-    tip.setAttribute("aria-live", silent ? "off" : "polite");
+  function showTip(evt, html) {
     tip.innerHTML = html;
     tip.style.display = "block";
     const r = tip.getBoundingClientRect();
@@ -90,15 +89,80 @@
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
   function hideTip() { tip.style.display = "none"; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+
+  /* ---------- reading a chart by keyboard ---------- */
+  /* Each chart is one Tab stop: a slider over its points. Left and Right step one, Page Up and
+     Page Down ten, Home and End jump to the ends, and screen readers hear the tooltip's text as
+     its value. Nothing inside an image is sure to reach them, so the chart becomes a group with
+     its label, and the drawing is hidden. Up and Down follow the drawing: `down` is the step
+     Down takes, so in a list it goes to the next row and in a grid one row on. */
+  function slider(svg, box, label, count, { read, place, at, hide, down = -1 }) {
+    svg.setAttribute("role", "group");
+    [...svg.children].forEach((c) => c.setAttribute("aria-hidden", "true"));
+    const r = el("rect", Object.assign({ class: "hit", tabindex: 0, role: "slider", "aria-label": label,
+      "aria-valuemin": 1, "aria-valuemax": count }, box), svg);
+    if (down > 0) r.setAttribute("aria-orientation", "vertical");
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
+    let cur = 0;
+    function set(i) {
+      cur = i;
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(read(i)));
+    }
+    function go(i) { set(i); place(i, r); }
+    function show() { go(cur); showTip(at(cur, r), read(cur)); }
+    set(0);   // a slider has a value before anyone moves it
+    r.addEventListener("focus", show);
+    r.addEventListener("blur", () => { hide(); hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = count - 1, page = down > 0 ? 10 : -10;   // Page Down goes the way Down does
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: down, ArrowUp: -down, PageDown: page, PageUp: -page }[e.key];
+      let i;
+      if (step !== undefined) {
+        i = cur + step;
+        if (down > 1 && Math.abs(step) === down && (i < 0 || i > last)) i = cur;   // no row that way
+        i = Math.max(0, Math.min(last, i));
+      } else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      go(i);
+      r.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      show();
+    });
+    return { rect: r, go };
+  }
+
+  /* marks a pointer reads one at a time; keyboard() then lets the keyboard read them too */
+  const marks = new WeakMap();
   function hoverTarget(parent, attrs, html) {
-    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
-    t.removeAttribute("tag");
+    const t = el("rect", Object.assign({ class: "hit" }, attrs), parent);
     t.addEventListener("mousemove", (e) => showTip(e, html()));
     t.addEventListener("mouseleave", hideTip);
-    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
-      showTip({ clientX: b.right, clientY: b.top }, html()); });
-    t.addEventListener("blur", hideTip);
+    marks.set(t, html);
     return t;
+  }
+  /* the slider's rect moves onto the current mark, so its focus ring shows which one is read */
+  function keyboard(svg, opts) {
+    const all = [...svg.querySelectorAll(".hit")].filter((t) => marks.has(t));
+    const box = (i) => Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, all[i].getAttribute(k)]));
+    const s = slider(svg, box(0), svg.getAttribute("aria-label") + ". Use the arrow keys to step through it.", all.length,
+      Object.assign({
+        read: (i) => marks.get(all[i])(),
+        place: (i, r) => Object.entries(box(i)).forEach(([k, v]) => { r.setAttribute(k, v); band.setAttribute(k, v); }),
+        at: (i, r) => { const b = r.getBoundingClientRect(); return { clientX: b.right, clientY: b.top }; },
+        hide() {},
+      }, opts));
+    s.rect.classList.add("stepper");
+    /* a pale band under the ring keeps it visible on the darkest cells */
+    const band = el("rect", Object.assign({ class: "ring-band", "aria-hidden": "true" }, box(0)));
+    s.rect.before(band);
+    all.forEach((t, i) => t.addEventListener("click", (e) => {   // a pointer leaves the keyboard where it chose
+      s.go(i);
+      s.rect.focus({ preventScroll: true });
+      showTip(e, marks.get(t)());
+    }));
   }
 
   /* ---------- table view ---------- */
@@ -107,7 +171,7 @@
     det.className = "table-view";
     det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
     const tbl = document.createElement("table");
-    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th scope="col">${h}</th>`).join("") + "</tr></thead><tbody>" +
       rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
     /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
     const box = document.createElement("div");
@@ -132,58 +196,29 @@
   }
   function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
   function crosshair(f, xs, fn, label) {
-    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
-       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
-       readers hear the tooltip's text as the slider's value. Nothing inside an image is sure
-       to reach them, so the chart becomes a group with its label, and the drawing is hidden. */
-    f.svg.setAttribute("role", "group");
-    f.g.setAttribute("aria-hidden", "true");
+    /* nearest-x crosshair over the whole plot area, by pointer or by keyboard */
     const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
-    v.style.display = "none";
-    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
-      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
-    let cur = 0;
-    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
-    function set(i) {
-      cur = i;
-      r.setAttribute("aria-valuenow", i + 1);
-      r.setAttribute("aria-valuetext", plain(fn(i)));
-    }
-    function place(i) {
-      set(i);
-      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
-    }
-    set(0);   // a slider has a value before anyone moves it
-    function atPoint(i) {
-      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
-      const s = pt.matrixTransform(f.svg.getScreenCTM());
-      return { clientX: s.x, clientY: s.y };
-    }
-    r.addEventListener("mousemove", (e) => {
+    const hide = () => { v.style.display = "none"; };
+    hide();
+    const s = slider(f.svg, { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1] }, label, xs.length, {
+      read: fn, hide,
+      place(i) { v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = ""; },
+      at(i) {
+        const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+        const p = pt.matrixTransform(f.svg.getScreenCTM());
+        return { clientX: p.x, clientY: p.y };
+      },
+    });
+    s.rect.addEventListener("mousemove", (e) => {
       const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
       const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
-      place(best);
-      showTip(e, fn(best), true);
+      s.go(best);
+      showTip(e, fn(best));
     });
-    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur), true); });
-    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("keydown", (e) => {
-      const last = xs.length - 1;
-      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
-      let i;
-      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
-      else if (e.key === "Home") i = 0;
-      else if (e.key === "End") i = last;
-      else return;
-      e.preventDefault();
-      place(i);
-      showTip(atPoint(i), fn(i), true);
-    });
+    s.rect.addEventListener("mouseleave", () => { hide(); hideTip(); });
   }
-
 
   function roundedTop(x, y, w, h, r) {
     r = Math.min(r, w / 2, h);
@@ -228,6 +263,7 @@
         `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
         (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
     });
+    keyboard(svg, { down: 1 });
     table(host, ["Step", "Rule", "Books remaining", "Removed"],
       rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
   }
@@ -292,6 +328,8 @@
         d += `H${xk}V${top + (r + 1) * cs}`;
       });
       el("path", { d, class: "refline", fill: "none" }, svg);
+
+      keyboard(svg, { down: 10 });   // ten development years to a row
 
       const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
       const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
@@ -395,6 +433,7 @@
     });
     el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
     text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    keyboard(f.svg);
     table(host, ["PIT range", "Books", "Expected if calibrated"],
       rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
   }
@@ -430,6 +469,7 @@
           `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
       rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -467,6 +507,7 @@
           `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
       rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -509,6 +550,7 @@
           `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
           `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
       });
+      keyboard(svg, { down: 1 });
     }
     table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
       factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
@@ -549,6 +591,7 @@
         `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
     });
     text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
       rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
         fmt(r.credibility_frequency, 4)]),
@@ -677,6 +720,7 @@
         `<b>As of ${dateLabel(r.valuation_date, true)}</b><br>${r.status}, adjuster ${r.adjuster_id} (version ${r.version})` +
         `<br>Paid to date ${eur(r.paid_to_date)}<br>Case reserve ${eur(r.case_reserve)}`);
     });
+    keyboard(f.svg);
     table(host, ["As of", "Status", "Adjuster", "Version", "Paid to date", "Case reserve", "Incurred"],
       a.map((r) => [r.valuation_date, r.status, r.adjuster_id, r.version, eur(r.paid_to_date), eur(r.case_reserve), eur(r.incurred)]),
       "what the as-of join returns at each quarter end, euros");
@@ -707,6 +751,7 @@
           `<b>First digit ${r.digit}</b><br>${thou(r.observed)} amounts, ${pct(r.observed_share, 1)}` +
           `<br>Benford's law: ${pct(r.benford_share, 1)} (${thou(r.expected)} expected)`);
       });
+      keyboard(f.svg);
     });
     table(host, ["Sample", "Digit", "Amounts", "Observed share", "Benford share", "Expected"],
       samples.flatMap((s) => B[s.key].digits.map((r) => [s.short, r.digit, thou(r.observed), pct(r.observed_share, 1),
@@ -739,6 +784,7 @@
         `<br>Robust z ${fmt(r.robust_z, 2)}`);
     });
     text(svg, W - 16, H - 2, "robust z-score of the median payment", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Adjuster", "Payments", "Median payment", "Robust z"],
       rows.map((r) => [r.adjuster_name, thou(r.payments), eur(r.median_payment), fmt(r.robust_z, 3)]),
       `median of medians ${eur(rows[0].median_of_medians)}, MAD ${eur(rows[0].mad)}`);
