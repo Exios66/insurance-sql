@@ -276,6 +276,10 @@ svg.chart { width: 100%; height: auto; display: block; overflow: visible; font-f
 .crosshair { stroke: var(--axis); stroke-width: 1; pointer-events: none; }
 .hit { fill: transparent; stroke: none; cursor: crosshair; outline: none; }
 .hit:focus-visible { stroke: var(--green); stroke-width: 2; }
+.ring-band { fill: none; stroke: none; pointer-events: none; }
+.ring-band:has(+ .stepper:focus-visible) { stroke: var(--surface); stroke-width: 6; }
+.stepper { pointer-events: none; }   /* it lies over the marks, which still answer the pointer */
+@media (forced-colors: active) { .hit:focus-visible { stroke: Highlight; } }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink2); margin: 4px 0 8px; }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -367,6 +371,7 @@ details.more > ul { margin: 10px 16px 14px; padding-left: 18px; font-size: 15px;
 details.sql > summary code { font-weight: 400; }
 details.sql .sql-note { margin: 10px 16px 0; font-size: 14px; color: var(--ink2); }
 pre.code { margin: 0; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.6 var(--mono); tab-size: 4; }
+pre:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 pre.code code { background: none; padding: 0; font-size: inherit; }
 .tok-c { color: var(--ink2); }
 .tok-k { color: var(--down-text); }
@@ -865,7 +870,7 @@ html { scroll-padding-bottom: 88px; }
 
 <h2 id="frequency"><span class="num">3</span>Frequency and severity by factor</h2>
 <p>One <code>GROUPING SETS</code> query gives every factor's levels and the all-policy total in a single pass, with <code>grouping()</code> naming the factor each row belongs to. Across all policies, frequency is 0.101 claims per car-year. By driver age:</p>
-<p class="table-title">Frequency and severity by driver age, all policies. Severity in euros, over the claim amounts that match a policy</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Frequency and severity by driver age"><table class="metrics"><thead><tr><th>Driver age</th><th>Car-years</th><th>Claims</th><th>Frequency</th><th>Claim amounts</th><th>Mean</th><th>Median</th><th>Share of amount in claims ≥ 100,000</th></tr></thead><tbody><tr><td>18–20</td><td>2,585</td><td>643</td><td>0.249</td><td>617</td><td>13,431</td><td>1,172</td><td>83%</td></tr><tr><td>21–25</td><td>13,643</td><td>2,198</td><td>0.161</td><td>1,786</td><td>2,251</td><td>1,172</td><td>25%</td></tr><tr><td>26–30</td><td>29,167</td><td>3,093</td><td>0.106</td><td>2,379</td><td>2,047</td><td>1,128</td><td>18%</td></tr><tr><td>31–40</td><td>83,898</td><td>7,522</td><td>0.090</td><td>5,800</td><td>2,144</td><td>1,153</td><td>22%</td></tr><tr><td>41–50</td><td>88,100</td><td>9,165</td><td>0.104</td><td>6,660</td><td>1,747</td><td>1,172</td><td>4%</td></tr><tr><td>51–60</td><td>75,700</td><td>7,254</td><td>0.096</td><td>5,233</td><td>1,863</td><td>1,172</td><td>7%</td></tr><tr><td>61–70</td><td>38,321</td><td>3,558</td><td>0.093</td><td>2,359</td><td>1,918</td><td>1,172</td><td>18%</td></tr><tr><td>71+</td><td>26,947</td><td>2,623</td><td>0.097</td><td>1,610</td><td>2,728</td><td>1,172</td><td>31%</td></tr></tbody></table></div>
+<p class="table-title">Frequency and severity by driver age, all policies. Severity in euros, over the claim amounts that match a policy</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Frequency and severity by driver age"><table class="metrics"><thead><tr><th scope="col">Driver age</th><th scope="col">Car-years</th><th scope="col">Claims</th><th scope="col">Frequency</th><th scope="col">Claim amounts</th><th scope="col">Mean</th><th scope="col">Median</th><th scope="col">Share of amount in claims ≥ 100,000</th></tr></thead><tbody><tr><td>18–20</td><td>2,585</td><td>643</td><td>0.249</td><td>617</td><td>13,431</td><td>1,172</td><td>83%</td></tr><tr><td>21–25</td><td>13,643</td><td>2,198</td><td>0.161</td><td>1,786</td><td>2,251</td><td>1,172</td><td>25%</td></tr><tr><td>26–30</td><td>29,167</td><td>3,093</td><td>0.106</td><td>2,379</td><td>2,047</td><td>1,128</td><td>18%</td></tr><tr><td>31–40</td><td>83,898</td><td>7,522</td><td>0.090</td><td>5,800</td><td>2,144</td><td>1,153</td><td>22%</td></tr><tr><td>41–50</td><td>88,100</td><td>9,165</td><td>0.104</td><td>6,660</td><td>1,747</td><td>1,172</td><td>4%</td></tr><tr><td>51–60</td><td>75,700</td><td>7,254</td><td>0.096</td><td>5,233</td><td>1,863</td><td>1,172</td><td>7%</td></tr><tr><td>61–70</td><td>38,321</td><td>3,558</td><td>0.093</td><td>2,359</td><td>1,918</td><td>1,172</td><td>18%</td></tr><tr><td>71+</td><td>26,947</td><td>2,623</td><td>0.097</td><td>1,610</td><td>2,728</td><td>1,172</td><td>31%</td></tr></tbody></table></div>
 <p>Frequency is easy to read: drivers aged 18 to 20 claim 0.249 times per car-year, 2.4 times the rate of drivers aged 41 to 50. Severity is not. The median claim barely moves between age bands, but the mean swings, because a handful of large claims carry much of the cost: the 41 claims of 100,000 or more are 25% of the total amount, and for the youngest drivers 83%. At the other end, three exact amounts (1,204, 1,128.12, 1,172) make up 38% of all claims, which looks more like a fixed settlement scale than an assessed cost; the data do not say. A severity model would need a large-loss treatment first, so the rest of this case prices frequency.</p>
 <details class="sql"><summary>Show the SQL: frequency and severity by factor</summary>
 <p class="sql-note">Every factor and the total in one <code>GROUPING SETS</code> query; <code>FILTER</code> counts policies with a claim and the large-claim share; <code>nullif</code> keeps every ratio safe.</p>
@@ -961,7 +966,7 @@ cross <span class="tok-k">join</span> overall <span class="tok-k">as</span> o
 <p>Regions differ in size by a factor of 179: the smallest has 459 car-years in training, the largest 82,078. A small region's frequency is noisy, so pricing it on its own experience overreacts, and ignoring that experience misses real differences. <b>Bühlmann–Straub credibility</b> settles the weight from the data: it compares how much frequencies vary between regions with how much they vary within one, and gives each region the weight <i>Z</i> = <i>w</i> / (<i>w</i> + <i>k</i>) on its own experience, where <i>w</i> is its exposure.</p>
 <p>Both variance components are computed in SQL. Here <i>k</i> = 1,556 car-years, so a region needs that much exposure to earn half weight. The smallest region gets Z = 0.23 and the largest 0.98.</p>
 <figure id="fig-credibility">
-  <figcaption><b>Small regions are pulled towards the whole portfolio</b><span>Each region's training frequency on its own (ring) and its credibility estimate (dot), smallest region first, with exposure in car-years (on wider screens) and Z beside its name. The vertical line is the collective frequency. Hover a row for the numbers.</span></figcaption>
+  <figcaption><b>Small regions are pulled towards the whole portfolio</b><span>Each region's training frequency on its own (ring) and its credibility estimate (dot), smallest region first, with exposure in car-years (on wider screens) and Z beside its name. The vertical line is the collective frequency. Hover a row, or focus the chart and use the arrow keys, for the numbers.</span></figcaption>
   <div data-chart="credibility"></div>
 </figure>
 <p><b>Did it help?</b> Each region's hold-out claims were predicted from its hold-out exposure at three training frequencies, and scored by Poisson deviance (lower is better). The credibility estimate scored 40.0, against 44.2 for each region's own frequency and 181.1 for one frequency for all. It beat both, but only narrowly against the regions' own experience: 13 of the 22 regions have a Z of 0.75 or more, so there is little to shrink.</p>
@@ -1077,7 +1082,7 @@ cross <span class="tok-k">join</span> credibility_mean <span class="tok-k">as</s
 <p>A multiplicative plan needs one relativity per level of each factor, fitted together, so that each factor is credited only with what the others do not explain. Bailey's <b>minimum-bias</b> method (1963) asks that, for every level of every factor, the claims the plan predicts equal the claims observed. Solving that for one factor with the others held fixed gives a closed-form update. The query repeats it, one factor per step, as a <b>recursive CTE</b>: 30 sweeps over the seven factors, on the 45,361 rating cells of the training sample.</p>
 <p>Those balance equations are exactly the score equations of a Poisson GLM with a log link (Mildenhall 1999), so the fixed point is the GLM's maximum-likelihood fit. A test refits the plan with statsmodels from the raw file, with no SQL in the path. Every relativity agrees within a relative 10<sup>−9</sup>, far inside the 0.5% the milestone asked for.</p>
 <figure class="feature" id="fig-relativities">
-  <figcaption><b>One factor at a time overstates</b><span>Relativity to each factor's base level (marked *, the level with the most exposure), on a log scale. Ring: the level's own frequency against the base level's. Dot: the minimum-bias relativity, with the other six factors held fixed. Hover a row for the numbers.</span></figcaption>
+  <figcaption><b>One factor at a time overstates</b><span>Relativity to each factor's base level (marked *, the level with the most exposure), on a log scale. Ring: the level's own frequency against the base level's. Dot: the minimum-bias relativity, with the other six factors held fixed. Hover a row, or focus the chart and use the arrow keys, for the numbers.</span></figcaption>
   <div data-chart="relativities"></div>
 </figure>
 <p>The gap between ring and dot is what a one-way table gets wrong. Drivers aged 18 to 20 claim ×2.30 times the base rate on their own, but only ×1.12 with the other factors fitted: 93% of them are rated 81 or above on bonus-malus, against 12% of all policies, and the bonus-malus factor takes over most of their excess. Brand B12 falls from ×1.52 to ×1.12 the same way. Bonus-malus itself moves the other way: its worst band goes from ×4.63 to ×5.55 with the other factors fitted.</p>
@@ -1234,7 +1239,7 @@ cross <span class="tok-k">join</span> base</code></pre>
   <figcaption><b>Seven factors rank better than the best one</b><span>Ordered Lorenz curves on the 135,991 hold-out policies. The diagonal is a plan that cannot rank. Hover, or focus the chart and use the arrow keys, to read both curves.</span></figcaption>
   <div data-chart="lorenz"></div>
 </figure>
-<p class="table-title">Every plan on the hold-out: 135,991 policies, 7,120 claims. Each one-factor plan prices with that factor's training frequencies</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Every plan on the hold-out"><table class="metrics"><thead><tr><th>Plan</th><th>Gini</th><th>Poisson deviance</th><th>Claims predicted</th></tr></thead><tbody><tr><td>All seven factors (minimum bias)</td><td>0.277</td><td>42,137</td><td>7,224</td></tr><tr><td>Bonus-malus level alone</td><td>0.163</td><td>43,422</td><td>7,245</td></tr><tr><td>Vehicle age alone</td><td>0.135</td><td>43,303</td><td>7,220</td></tr><tr><td>Area (A rural to F urban) alone</td><td>0.090</td><td>44,179</td><td>7,244</td></tr><tr><td>Vehicle brand alone</td><td>0.072</td><td>44,174</td><td>7,245</td></tr><tr><td>Driver age alone</td><td>0.067</td><td>44,118</td><td>7,249</td></tr><tr><td>Vehicle power alone</td><td>0.027</td><td>44,343</td><td>7,249</td></tr><tr><td>Fuel alone</td><td>0.017</td><td>44,349</td><td>7,251</td></tr><tr><td>Flat rate (control)</td><td>0.000</td><td>44,357</td><td>7,249</td></tr></tbody></table></div>
+<p class="table-title">Every plan on the hold-out: 135,991 policies, 7,120 claims. Each one-factor plan prices with that factor's training frequencies</p><p class="scroll-hint" hidden>Scroll the table sideways to see every column.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Every plan on the hold-out"><table class="metrics"><thead><tr><th scope="col">Plan</th><th scope="col">Gini</th><th scope="col">Poisson deviance</th><th scope="col">Claims predicted</th></tr></thead><tbody><tr><td>All seven factors (minimum bias)</td><td>0.277</td><td>42,137</td><td>7,224</td></tr><tr><td>Bonus-malus level alone</td><td>0.163</td><td>43,422</td><td>7,245</td></tr><tr><td>Vehicle age alone</td><td>0.135</td><td>43,303</td><td>7,220</td></tr><tr><td>Area (A rural to F urban) alone</td><td>0.090</td><td>44,179</td><td>7,244</td></tr><tr><td>Vehicle brand alone</td><td>0.072</td><td>44,174</td><td>7,245</td></tr><tr><td>Driver age alone</td><td>0.067</td><td>44,118</td><td>7,249</td></tr><tr><td>Vehicle power alone</td><td>0.027</td><td>44,343</td><td>7,249</td></tr><tr><td>Fuel alone</td><td>0.017</td><td>44,349</td><td>7,251</td></tr><tr><td>Flat rate (control)</td><td>0.000</td><td>44,357</td><td>7,249</td></tr></tbody></table></div>
 <p>Every single factor ranks some risk, bonus-malus most, but the seven together reach 0.277, and they also have the lowest Poisson deviance. All plans predicted slightly more hold-out claims than happened (7,224 for the full plan against 7,120), because the hold-out happened to claim a little less often than the training policies.</p>
 <details class="sql"><summary>Show the SQL: the Lorenz curve and the Gini</summary>
 <p class="sql-note">Ties are grouped before the running sums, then the area under the curve is summed as trapezoids.</p>
@@ -1323,7 +1328,7 @@ fit <span class="tok-k">as</span> (
 <h2 id="built"><span class="num">7</span>How it's built</h2>
 <p>The pricing models sit in the same dbt project as the reserving case, in their own folders: staging reads the two files, intermediate models band, cap and split the policies, and marts answer the four questions. Python fetches the data, exports the marts to <code>results.json</code> and writes this page.</p>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Checks"><table class="metrics wrap-cells">
-  <thead><tr><th>Check</th><th>What it proves</th></tr></thead>
+  <thead><tr><th scope="col">Check</th><th scope="col">What it proves</th></tr></thead>
   <tbody>
     <tr><td>Relativities vs statsmodels</td><td>A Poisson GLM, fitted from the raw file with pandas and statsmodels, gives every relativity and the base rate within a relative 10<sup>−8</sup>. Cut the iteration to one sweep and the test fails.</td></tr>
     <tr><td>Gini by hand</td><td>A dbt unit test feeds ten hand-made policies, two of them tied, to the Gini model and expects the value worked out on paper (5/11). Splitting tied policies into separate steps makes it fail.</td></tr>
@@ -1600,25 +1605,95 @@ window.LedgerMotion = (function () {
   tip.className = "tooltip";
   tip.setAttribute("role", "status");
   document.body.appendChild(tip);
-  function showTip(evt, html) {
-    tip.innerHTML = html;
-    tip.style.display = "block";
+  /* read by pointer, the tooltip announces itself; it is silent while a focused slider says the same */
+  let shown = "";
+  function showTip(evt, html, silent = false) {
+    if (html !== shown) {   // moving within one mark must not say it again
+      tip.setAttribute("aria-live", silent ? "off" : "polite");
+      tip.innerHTML = shown = html;
+      tip.style.display = "block";
+    }
     const r = tip.getBoundingClientRect();
     let x = evt.clientX + 14, y = evt.clientY + 14;
     if (x + r.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - r.width - 14);
     if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
-  function hideTip() { tip.style.display = "none"; }
+  function hideTip() { tip.style.display = "none"; shown = ""; }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+
+  /* ---------- reading a chart by keyboard ---------- */
+  /* Each chart is one Tab stop: a slider over its points. Left and Right step one, Page Up and
+     Page Down ten, Home and End jump to the ends, and screen readers hear the tooltip's text as
+     its value. Nothing inside an image is sure to reach them, so the chart becomes a group with
+     its label, and the drawing is hidden. Up and Down follow the drawing: `down` is the step
+     Down takes, so in a list it goes to the next row and in a grid one row on. */
+  function slider(svg, box, label, count, { read, place, at, hide, down = -1 }) {
+    svg.setAttribute("role", "group");
+    [...svg.children].forEach((c) => c.setAttribute("aria-hidden", "true"));
+    const r = el("rect", Object.assign({ class: "hit", tabindex: 0, role: "slider", "aria-label": label,
+      "aria-valuemin": 1, "aria-valuemax": count }, box), svg);
+    if (down > 0) r.setAttribute("aria-orientation", "vertical");
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
+    let cur = 0;
+    function set(i) {
+      cur = i;
+      r.setAttribute("aria-valuenow", i + 1);
+      r.setAttribute("aria-valuetext", plain(read(i)));
+    }
+    function go(i) { set(i); place(i, r); }
+    function show() { go(cur); showTip(at(cur, r), read(cur), true); }
+    set(0);   // a slider has a value before anyone moves it
+    r.addEventListener("focus", show);
+    r.addEventListener("blur", () => { hide(); hideTip(); });
+    r.addEventListener("keydown", (e) => {
+      const last = count - 1, page = down > 0 ? 10 : -10;   // Page Down goes the way Down does
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: down, ArrowUp: -down, PageDown: page, PageUp: -page }[e.key];
+      let i;
+      if (step !== undefined) {
+        i = cur + step;
+        if (down > 1 && Math.abs(step) === down && (i < 0 || i > last)) i = cur;   // no row that way
+        i = Math.max(0, Math.min(last, i));
+      } else if (e.key === "Home") i = 0;
+      else if (e.key === "End") i = last;
+      else return;
+      e.preventDefault();
+      go(i);
+      r.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      show();
+    });
+    return { rect: r, go };
+  }
+
+  /* marks a pointer reads one at a time; keyboard() then lets the keyboard read them too */
+  const marks = new WeakMap();
   function hoverTarget(parent, attrs, html) {
-    const t = el(attrs.tag || "rect", Object.assign({ class: "hit", tabindex: 0 }, attrs), parent);
-    t.removeAttribute("tag");
+    const t = el("rect", Object.assign({ class: "hit" }, attrs), parent);
     t.addEventListener("mousemove", (e) => showTip(e, html()));
     t.addEventListener("mouseleave", hideTip);
-    t.addEventListener("focus", () => { const b = t.getBoundingClientRect();
-      showTip({ clientX: b.right, clientY: b.top }, html()); });
-    t.addEventListener("blur", hideTip);
+    marks.set(t, html);
     return t;
+  }
+  /* the slider's rect moves onto the current mark, so its focus ring shows which one is read */
+  function keyboard(svg, opts) {
+    const all = [...svg.querySelectorAll(".hit")].filter((t) => marks.has(t));
+    const box = (i) => Object.fromEntries(["x", "y", "width", "height"].map((k) => [k, all[i].getAttribute(k)]));
+    const s = slider(svg, box(0), svg.getAttribute("aria-label") + ". Use the arrow keys to step through it.", all.length,
+      Object.assign({
+        read: (i) => marks.get(all[i])(),
+        place: (i, r) => Object.entries(box(i)).forEach(([k, v]) => { r.setAttribute(k, v); band.setAttribute(k, v); }),
+        at: (i, r) => { const b = r.getBoundingClientRect(); return { clientX: b.right, clientY: b.top }; },
+        hide() {},
+      }, opts));
+    s.rect.classList.add("stepper");
+    /* a pale band under the ring keeps it visible on the darkest cells */
+    const band = el("rect", Object.assign({ class: "ring-band", "aria-hidden": "true" }, box(0)));
+    s.rect.before(band);
+    all.forEach((t, i) => t.addEventListener("click", (e) => {   // a pointer leaves the keyboard where it chose
+      s.go(i);
+      s.rect.focus({ preventScroll: true });
+      showTip(e, marks.get(t)(), true);
+    }));
   }
 
   /* ---------- table view ---------- */
@@ -1627,7 +1702,7 @@ window.LedgerMotion = (function () {
     det.className = "table-view";
     det.innerHTML = `<summary>Table view${caption ? ": " + caption : ""}</summary>`;
     const tbl = document.createElement("table");
-    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th>${h}</th>`).join("") + "</tr></thead><tbody>" +
+    tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th scope="col">${h}</th>`).join("") + "</tr></thead><tbody>" +
       rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
     /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
     const box = document.createElement("div");
@@ -1652,51 +1727,29 @@ window.LedgerMotion = (function () {
   }
   function dot(g, x, y, cls, r) { return el("circle", { cx: x, cy: y, r: r || 4.5, class: "dot " + cls }, g); }
   function crosshair(f, xs, fn, label) {
-    /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
-       step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
-       readers hear the same text as the tooltip. */
+    /* nearest-x crosshair over the whole plot area, by pointer or by keyboard */
     const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
-    v.style.display = "none";
-    const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
-      tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
-    let cur = 0;
-    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "");
-    function place(i) {
-      cur = i;
-      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
-      r.setAttribute("aria-valuenow", i + 1);
-      r.setAttribute("aria-valuetext", plain(fn(i)));
-    }
-    function atPoint(i) {
-      const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
-      const s = pt.matrixTransform(f.svg.getScreenCTM());
-      return { clientX: s.x, clientY: s.y };
-    }
-    r.addEventListener("mousemove", (e) => {
+    const hide = () => { v.style.display = "none"; };
+    hide();
+    const s = slider(f.svg, { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1] }, label, xs.length, {
+      read: fn, hide,
+      place(i) { v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = ""; },
+      at(i) {
+        const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
+        const p = pt.matrixTransform(f.svg.getScreenCTM());
+        return { clientX: p.x, clientY: p.y };
+      },
+    });
+    s.rect.addEventListener("mousemove", (e) => {
       const pt = f.svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
       const loc = pt.matrixTransform(f.svg.getScreenCTM().inverse());
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
-      place(best);
-      showTip(e, fn(best));
+      s.go(best);
+      showTip(e, fn(best), document.activeElement === s.rect);
     });
-    r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur)); });
-    r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("keydown", (e) => {
-      const last = xs.length - 1;
-      const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];
-      let i;
-      if (step !== undefined) i = Math.max(0, Math.min(last, cur + step));
-      else if (e.key === "Home") i = 0;
-      else if (e.key === "End") i = last;
-      else return;
-      e.preventDefault();
-      place(i);
-      showTip(atPoint(i), fn(i));
-    });
+    s.rect.addEventListener("mouseleave", () => { hide(); hideTip(); });
   }
-
 
   function roundedTop(x, y, w, h, r) {
     r = Math.min(r, w / 2, h);
@@ -1741,6 +1794,7 @@ window.LedgerMotion = (function () {
         `<b>${ruleLabel(r.rule)}</b><br>${r.triangles} books remain` +
         (prev != null ? `<br>${prev - r.triangles} removed by this rule` : ""));
     });
+    keyboard(svg, { down: 1 });
     table(host, ["Step", "Rule", "Books remaining", "Removed"],
       rows.map((r, i) => [r.step, r.rule, r.triangles, i ? rows[i - 1].triangles - r.triangles : "–"]));
   }
@@ -1805,6 +1859,8 @@ window.LedgerMotion = (function () {
         d += `H${xk}V${top + (r + 1) * cs}`;
       });
       el("path", { d, class: "refline", fill: "none" }, svg);
+
+      keyboard(svg, { down: 10 });   // ten development years to a row
 
       const inside = b.actual_reserve >= b.reserve_p02_5 && b.actual_reserve <= b.reserve_p97_5;
       const where = inside ? "Inside" : (b.actual_reserve < b.reserve_p02_5 ? "Below" : "Above");
@@ -1908,6 +1964,7 @@ window.LedgerMotion = (function () {
     });
     el("line", { x1: f.px[0], x2: f.px[1], y1: f.y(expect), y2: f.y(expect), class: "refline" }, f.g);
     text(f.g, f.x(4.5), f.y(expect) - 7, `${Math.round(expect)} per bar if calibrated`, "ref-label halo", "middle");
+    keyboard(f.svg);
     table(host, ["PIT range", "Books", "Expected if calibrated"],
       rows.map((r) => [`${(r.decile / 10).toFixed(1)}–${((r.decile + 1) / 10).toFixed(1)}`, r.triangles, expect.toFixed(1)]));
   }
@@ -1943,6 +2000,7 @@ window.LedgerMotion = (function () {
           `<br>${r.triangles} books · ${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Median estimate ${signedPct(r.median_error_pct_of_reserve)} against the outcome`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Line of business", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Median error, % of reserve (+ ran over)"],
       rows.map((r) => [D.lobNames[r.lob], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -1980,6 +2038,7 @@ window.LedgerMotion = (function () {
           `<br>${pct(r.share_above_95)} above, ${pct(r.share_below_95)} below the 95% interval` +
           `<br>Mean interval score ${r.mean_interval_score_95.toFixed(2)} per unit of premium (lower is better)`);
       });
+      keyboard(svg, { down: 1 });
     });
     table(host, ["Method", "Books", "In 95% interval", "In 50% interval", "Above 95%", "Below 95%", "Mean 95% interval score per unit of premium"],
       rows.map((r) => [D.methodNames[r.method], r.triangles, pct(r.coverage_95), pct(r.coverage_50), pct(r.share_above_95),
@@ -2022,6 +2081,7 @@ window.LedgerMotion = (function () {
           `<br>Minimum bias ×${fmt(r.relativity, 3)} · one-way ×${fmt(r.one_way_relativity, 3)}` +
           `<br>${thou(r.exposure)} car-years, ${thou(r.claims)} claims in training`);
       });
+      keyboard(svg, { down: 1 });
     }
     table(host, ["Factor", "Level", "Training car-years", "Claims", "One-way relativity", "Minimum-bias relativity"],
       factors.flatMap((f) => rows.filter((r) => r.factor === f).sort((a, b) => a.level_order - b.level_order)
@@ -2062,6 +2122,7 @@ window.LedgerMotion = (function () {
         `<br>Z = ${fmt(r.credibility, 3)}: ${pct(r.credibility)} weight on its own experience`);
     });
     text(svg, W - 16, H - 2, "claims per car-year", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Region", "Training car-years", "Claims", "Own frequency", "Z", "Credibility estimate"],
       rows.map((r) => [r.region, thou(r.exposure), thou(r.claims), fmt(r.own_frequency, 4), fmt(r.credibility, 3),
         fmt(r.credibility_frequency, 4)]),
@@ -2190,6 +2251,7 @@ window.LedgerMotion = (function () {
         `<b>As of ${dateLabel(r.valuation_date, true)}</b><br>${r.status}, adjuster ${r.adjuster_id} (version ${r.version})` +
         `<br>Paid to date ${eur(r.paid_to_date)}<br>Case reserve ${eur(r.case_reserve)}`);
     });
+    keyboard(f.svg);
     table(host, ["As of", "Status", "Adjuster", "Version", "Paid to date", "Case reserve", "Incurred"],
       a.map((r) => [r.valuation_date, r.status, r.adjuster_id, r.version, eur(r.paid_to_date), eur(r.case_reserve), eur(r.incurred)]),
       "what the as-of join returns at each quarter end, euros");
@@ -2220,6 +2282,7 @@ window.LedgerMotion = (function () {
           `<b>First digit ${r.digit}</b><br>${thou(r.observed)} amounts, ${pct(r.observed_share, 1)}` +
           `<br>Benford's law: ${pct(r.benford_share, 1)} (${thou(r.expected)} expected)`);
       });
+      keyboard(f.svg);
     });
     table(host, ["Sample", "Digit", "Amounts", "Observed share", "Benford share", "Expected"],
       samples.flatMap((s) => B[s.key].digits.map((r) => [s.short, r.digit, thou(r.observed), pct(r.observed_share, 1),
@@ -2252,6 +2315,7 @@ window.LedgerMotion = (function () {
         `<br>Robust z ${fmt(r.robust_z, 2)}`);
     });
     text(svg, W - 16, H - 2, "robust z-score of the median payment", "tick small", "end");
+    keyboard(svg, { down: 1 });
     table(host, ["Adjuster", "Payments", "Median payment", "Robust z"],
       rows.map((r) => [r.adjuster_name, thou(r.payments), eur(r.median_payment), fmt(r.robust_z, 3)]),
       `median of medians ${eur(rows[0].median_of_medians)}, MAD ${eur(rows[0].mad)}`);
@@ -2716,6 +2780,15 @@ window.LedgerMotion = (function () {
     });
     pre.before(wrap);
     wrap.append(b, pre);
+    /* code too wide for its box takes a Tab stop, so the arrow keys can scroll it; the rest does not */
+    const fit = () => {
+      const wide = pre.scrollWidth > pre.clientWidth;
+      if (wide === pre.hasAttribute("tabindex")) return;
+      const named = { tabindex: "0", role: "group", "aria-label": "Code, scrolls sideways" };
+      for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
+    };
+    new ResizeObserver(fit).observe(pre);
+    document.fonts?.addEventListener("loadingdone", fit);   // a late font changes the code's width, not its box's
   });
 })();
 </script>

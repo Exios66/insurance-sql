@@ -467,10 +467,10 @@ def context(res: dict) -> dict:
 
     contrast_table = (
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Pre-registered contrasts with the chain-ladder bootstrap">'
-        '<table class="metrics wrap-cells"><thead><tr><th>Against the chain-ladder bootstrap</th>'
-        '<th class="num">In 95% interval</th><th class="num">In 50% interval</th>'
-        '<th class="num">Score difference D (95% CI)</th><th class="num">Scored better on</th>'
-        '<th class="num">Holm-adjusted p</th><th>Pre-registered wording</th></tr></thead><tbody>\n'
+        '<table class="metrics wrap-cells"><thead><tr><th scope="col">Against the chain-ladder bootstrap</th>'
+        '<th scope="col" class="num">In 95% interval</th><th scope="col" class="num">In 50% interval</th>'
+        '<th scope="col" class="num">Score difference D (95% CI)</th><th scope="col" class="num">Scored better on</th>'
+        '<th scope="col" class="num">Holm-adjusted p</th><th scope="col">Pre-registered wording</th></tr></thead><tbody>\n'
         + contrast_row("E1", e1, bf) + "\n" + contrast_row("E2", e2, cc)
         + "\n</tbody></table></div>")
     point_rows = "\n".join(
@@ -480,8 +480,8 @@ def context(res: dict) -> dict:
         for m in ("paid_cl", "paid_bf", "paid_cc", "carried"))
     point_table = (
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Point estimates against the paid outcome">'
-        '<table class="metrics wrap-cells"><thead><tr><th>Estimate</th><th class="num">Median error, % of the estimate</th>'
-        '<th class="num">Ran over</th><th class="num">Median error, % of premium</th></tr></thead>'
+        '<table class="metrics wrap-cells"><thead><tr><th scope="col">Estimate</th><th scope="col" class="num">Median error, % of the estimate</th>'
+        '<th scope="col" class="num">Ran over</th><th scope="col" class="num">Median error, % of premium</th></tr></thead>'
         f"<tbody>\n{point_rows}\n</tbody></table></div>")
 
 
@@ -491,8 +491,8 @@ def context(res: dict) -> dict:
         for r in res["sensitivity"])
     sensitivity_table = (
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Sensitivity of coverage to the subset of books">'
-        '<table class="metrics"><thead><tr><th>Books</th><th class="num">Count</th>'
-        '<th class="num">In 95% interval</th><th class="num">In 50% interval</th></tr></thead>'
+        '<table class="metrics"><thead><tr><th scope="col">Books</th><th scope="col" class="num">Count</th>'
+        '<th scope="col" class="num">In 95% interval</th><th scope="col" class="num">In 50% interval</th></tr></thead>'
         f"<tbody>\n{sens_rows}\n</tbody></table></div>")
 
     f1 = ex2["factors"][0]
@@ -734,8 +734,8 @@ def pricing_context(res: dict) -> dict:
         'claim amounts that match a policy</p>' + SCROLL_HINT +
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Frequency and severity by driver age">'
         '<table class="metrics">'
-        '<thead><tr><th>Driver age</th><th>Car-years</th><th>Claims</th><th>Frequency</th><th>Claim amounts</th>'
-        '<th>Mean</th><th>Median</th><th>Share of amount in claims ≥ 100,000</th></tr></thead><tbody>'
+        '<thead><tr><th scope="col">Driver age</th><th scope="col">Car-years</th><th scope="col">Claims</th><th scope="col">Frequency</th><th scope="col">Claim amounts</th>'
+        '<th scope="col">Mean</th><th scope="col">Median</th><th scope="col">Share of amount in claims ≥ 100,000</th></tr></thead><tbody>'
         + "".join(driver_row(r) for r in ages) + "</tbody></table></div>")
     gini_rows = "".join(
         f'<tr><td>{PLAN_LABELS[g["plan"]]}</td><td>{g["gini"]:.3f}</td><td>{thousands(g["poisson_deviance"])}</td>'
@@ -746,7 +746,7 @@ def pricing_context(res: dict) -> dict:
         + SCROLL_HINT +
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Every plan on the hold-out">'
         '<table class="metrics">'
-        '<thead><tr><th>Plan</th><th>Gini</th><th>Poisson deviance</th><th>Claims predicted</th></tr></thead><tbody>'
+        '<thead><tr><th scope="col">Plan</th><th scope="col">Gini</th><th scope="col">Poisson deviance</th><th scope="col">Claims predicted</th></tr></thead><tbody>'
         + gini_rows + "</tbody></table></div>")
     top = p["top_claim_amounts"]
     sha = res["data_sha256"]
@@ -897,8 +897,8 @@ def ledger_context(res: dict) -> dict:
         '<p class="table-title">Earned exposure by calendar year. A term that crosses 31 December counts in both years, '
         'pro rata to its days</p>' + SCROLL_HINT +
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Earned exposure by calendar year">'
-        '<table class="metrics"><thead><tr><th>Calendar year</th><th>Policies in force</th><th>Wholly in the year</th>'
-        '<th>Earned car-years</th></tr></thead><tbody>' + "".join(year_row(r) for r in years) +
+        '<table class="metrics"><thead><tr><th scope="col">Calendar year</th><th scope="col">Policies in force</th><th scope="col">Wholly in the year</th>'
+        '<th scope="col">Earned car-years</th></tr></thead><tbody>' + "".join(year_row(r) for r in years) +
         f'<tr class="total"><td>All years</td><td></td><td></td><td>{sum(r["earned_exposure"] for r in years):,.1f}</td></tr>'
         "</tbody></table></div>")
     version_rows = "".join(
@@ -908,14 +908,14 @@ def ledger_context(res: dict) -> dict:
         f'<p class="table-title">Claim {claim["claim_id"]} in <code>dim_ledger__claim_status_scd2</code>: one row per '
         'version, each valid from its date up to, not including, the next</p>' + SCROLL_HINT +
         '<div class="table-scroll" tabindex="0" role="region" aria-label="The example claim\'s status history">'
-        '<table class="metrics text-cells"><thead><tr><th>Version</th><th>Status</th><th>Adjuster</th><th>Change</th>'
-        '<th>valid_from</th><th>valid_to</th></tr></thead><tbody>' + version_rows + "</tbody></table></div>")
+        '<table class="metrics text-cells"><thead><tr><th scope="col">Version</th><th scope="col">Status</th><th scope="col">Adjuster</th><th scope="col">Change</th>'
+        '<th scope="col">valid_from</th><th scope="col">valid_to</th></tr></thead><tbody>' + version_rows + "</tbody></table></div>")
     kinds = [("first open", "Open, first time"), ("closed before reopening", "Closed, then reopened"),
              ("reopened", "Open again after reopening")]
     reopen_table = (
         '<p class="table-title">Status episodes of every claim, from the gaps-and-islands query. Days</p>' + SCROLL_HINT +
         '<div class="table-scroll" tabindex="0" role="region" aria-label="Status episodes">'
-        '<table class="metrics"><thead><tr><th>Episode</th><th>Episodes</th><th>Median</th><th>90th percentile</th>'
+        '<table class="metrics"><thead><tr><th scope="col">Episode</th><th scope="col">Episodes</th><th scope="col">Median</th><th scope="col">90th percentile</th>'
         '</tr></thead><tbody>' + "".join(
             f'<tr><td>{label}</td><td>{thousands(summary[k]["episodes"])}</td><td>{summary[k]["median_days"]:.0f}</td>'
             f'<td>{summary[k]["p90_days"]:.0f}</td></tr>' for k, label in kinds) + "</tbody></table></div>")
@@ -936,7 +936,7 @@ def ledger_context(res: dict) -> dict:
     ]
     generator_table = (
         '<div class="table-scroll" tabindex="0" role="region" aria-label="How the ledger is simulated">'
-        '<table class="metrics wrap-cells"><thead><tr><th>Simulated</th><th>How</th></tr></thead><tbody>'
+        '<table class="metrics wrap-cells"><thead><tr><th scope="col">Simulated</th><th scope="col">How</th></tr></thead><tbody>'
         + "".join(f"<tr><td>{a}</td><td>{b}</td></tr>" for a, b in generator_rows) + "</tbody></table></div>")
     return {
         "author": AUTHOR, "repo": REPO, "pages_url": PAGES_URL, "portfolio_url": PORTFOLIO_URL,
