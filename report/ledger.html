@@ -15,7 +15,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%232c5b4b'/%3E%3Cpath d='M7 7h18v4.5h-4.5V16H16v4.5h-4.5V25H7z' fill='%23fafbf8'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
-<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash;
+   the js class shows the controls that need a script */
+document.documentElement.classList.add("js");
 try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
 <style>/*__STYLE__*/</style>
 </head>
@@ -27,7 +29,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
     <nav class="toc" aria-label="Sections">
       <a href="#ledger">The ledger</a><a href="#exposure">Exposure</a><a href="#as-of">As of a date</a><a href="#episodes">Reopening</a><a href="#screening">Screening</a><a href="#built">How it's built</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a>
     </nav>
-    <button id="theme-toggle" type="button">Dark mode</button>
+[[bar_tools]]
   </div>
 </header>
 <div class="wrap" id="top">
@@ -94,7 +96,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 
 <h2 id="screening"><span class="num">5</span>How do you screen payment streams in SQL?</h2>
 <p>Two screening queries that an audit team might run on a payment ledger. Both are shown here as patterns only. On synthetic data a flag would measure the generator, not the method, so no detection results are reported.</p>
-<h3>First digits against Benford's law</h3>
+<h3 id="first-digits">First digits against Benford's law</h3>
 <p>Many amounts that span several orders of magnitude have first digits that follow <b>Benford's law</b>: a 1 about 30.1% of the time, a 9 about 4.6%. The query counts each first digit, sets it against Benford's share and adds up Pearson's chi-square over the nine digits; with 8 degrees of freedom the p-value has a closed form, so it runs in SQL too. This test reads the real claim amounts.</p>
 <figure>
   <figcaption><b>The real claim amounts do not follow Benford's law</b><span>Share of amounts with each first digit (bars) against Benford's law (dots), for all amounts and without the amounts that recur [[recurring_count]] times or more. Hover a digit for the counts.</span></figcaption>
@@ -102,7 +104,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
 </figure>
 <p>Across all [[n_all]] amounts, [[d1_all]] begin with a 1, against Benford's [[d1_benford]] (chi-square [[chi2_all]], [[p_all]]). Most of that is [[n_recurring]] amounts that recur hundreds or thousands of times: [[recurring_list]] euros, which look like a fixed settlement scale. Without them ([[n_rest]] amounts), 1 leads [[d1_rest]] of amounts, close to Benford's share, but the rest still misfit: 7 leads [[d7_rest]] against [[d7_benford]] (chi-square [[chi2_rest]], [[p_rest]]). Claim amounts that span only a few orders of magnitude need not follow Benford's law, so a misfit is a reason to look, not evidence that any amount is wrong.</p>
 [[sql_benford]]
-<h3>Robust z-scores per adjuster</h3>
+<h3 id="robust-z">Robust z-scores per adjuster</h3>
 <p>Does any adjuster's typical payment stand out from the others? A z-score built from the mean and standard deviation is pulled by the outliers it is meant to find. The robust version uses each adjuster's median payment, the median of those medians ([[median_of_medians]] euros here) and their median absolute deviation ([[mad]] euros), scaled by 0.6745 so that it reads like an ordinary z-score. Above 3.5 either way is the usual flag (Iglewicz and Hoaglin, 1993).</p>
 <figure>
   <figcaption><b>No adjuster stands out, as expected when adjusters are drawn at random</b><span>Each of the [[n_adjusters]] adjusters' median payment as a robust z-score, with the payments each made. The dashed lines are the usual flag at 3.5. Hover a row for the numbers.</span></figcaption>
@@ -162,7 +164,10 @@ make report    # rebuilds every page from results/results.json</code></pre>
   <p>Data: the claim amounts and exposures are freMTPL2sev and freMTPL2freq from C. Dutang and A. Charpentier, <i>CASdatasets: Insurance datasets</i> (R package), via OpenML datasets 41214 and 41215; everything else is synthetic. Methods: F. Benford, "The law of anomalous numbers," <i>Proceedings of the American Philosophical Society</i> 78, 1938; M. J. Nigrini, <i>Benford's Law: Applications for Forensic Accounting, Auditing, and Fraud Detection</i>, Wiley, 2012; B. Iglewicz and D. C. Hoaglin, <i>How to Detect and Handle Outliers</i>, ASQC, 1993. Every number on this page is generated by the pipeline in the repository.</p>
 </footer>
 </div>
+[[quick_menu]]
 <script>/*__DATA__*/</script>
+<script>/*__MOTION__*/</script>
 <script>/*__CHARTS__*/</script>
+<script>/*__UI__*/</script>
 </body>
 </html>

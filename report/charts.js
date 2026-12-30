@@ -1,9 +1,9 @@
 /* Loss Ledger report charts: vanilla SVG, theme tokens from CSS custom properties.
-   Helpers (frame, scales, tooltip, table view, nav, theme toggle) are shared with the
+   Helpers (frame, scales, tooltip, table view, nav) are shared with the
    Telematics Risk Model report. Every chart has a hover layer and a table view. */
 (function () {
   "use strict";
-  const D = window.CASE_DATA;
+  const D = window.CASE_DATA, M = window.LedgerMotion;
   const NS = "http://www.w3.org/2000/svg";
   const fmt = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
   const pct = (v, d = 0) => (v == null ? "–" : (100 * v).toFixed(d) + "%");
@@ -244,8 +244,10 @@
 
     function draw() {
       const b = books[current];
+      const before = [...verdict.querySelectorAll(".stat-v")].map((v) => v.textContent);
       area.innerHTML = ""; verdict.innerHTML = ""; tableHost.innerHTML = "";
-      const W = Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
+      /* the enlarged view scales a fixed drawing, so it must not be redrawn at the scaled width */
+      const W = +host.dataset.width || Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
       const narrow = W < 560, left = narrow ? 40 : 52, top = 22;
       const cs = Math.min(44, Math.floor((W - left - 4) / 10)), H = top + cs * 10 + 6;
       const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
@@ -290,6 +292,8 @@
       stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
       stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
         inside ? "hit-ok" : "miss");
+      /* choosing another book turns each figure into the next one */
+      if (before.length) verdict.querySelectorAll(".stat-v").forEach((v, i) => M.morph(v, v.textContent, before[i]));
       table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
         b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),
           f.realized_factor == null ? "–" : f.realized_factor.toFixed(4),
@@ -772,13 +776,6 @@
     window.addEventListener("resize", fit, { passive: true });
   });
 
-  /* theme toggle: stamps data-theme on <html>, remembered per viewer (applied early in <head>) */
-  const btn = document.getElementById("theme-toggle");
-  const root = document.documentElement;
-  if (!btn) return; /* embedded copies let the host set the theme */
-  function current() { return root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
-  function sync() { btn.textContent = current() === "dark" ? "Light mode" : "Dark mode"; }
-  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* ignore */ } sync(); });
-  sync();
+  /* ui.js draws a second, larger copy of a chart in the enlarged view */
+  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip };
 })();

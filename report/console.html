@@ -17,7 +17,9 @@
 <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash;
+   the js class shows the controls that need a script */
+document.documentElement.classList.add("js");
 try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
 <style>/*__STYLE__*/</style>
 </head>
@@ -29,7 +31,7 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
     <nav class="toc" aria-label="Sections">
       <a href="#console">Console</a><a href="#tables">The tables</a><a href="#elsewhere">Run them elsewhere</a><a href="#checked">How they're checked</a>
     </nav>
-    <button id="theme-toggle" type="button">Dark mode</button>
+[[bar_tools]]
   </div>
 </header>
 <div class="wrap wide" id="top">
@@ -51,9 +53,9 @@ try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") 
     <p class="query-meta" id="query-meta">[[first_meta]]</p>
     <p class="query-note" id="query-note" hidden></p>
     <label class="sr-only" for="sql">SQL to run</label>
-    <textarea id="sql" class="editor" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="24" data-stem="[[first_stem]]">[[first_sql]]</textarea>
+    <div class="sheet" id="sheet"><textarea id="sql" class="editor" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" rows="24" data-stem="[[first_stem]]">[[first_sql]]</textarea></div>
     <div class="run-bar">
-      <button class="btn" id="run" type="button">Run query</button>
+      <button class="btn" id="run" type="button" data-state="idle"><span class="swap" aria-hidden="true"><svg class="icon run-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><svg class="icon run-spin" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></svg><svg class="icon run-done" viewBox="0 0 24 24"><path class="tick-path" pathLength="1" d="m4 12.5 5 5L20 6.5"/></svg></span><span id="run-label">Run query</span></button>
       <button class="quiet" id="restore" type="button" disabled>Restore the casebook version</button>
       <span class="kbd-hint" id="kbd-hint">or press Ctrl + Enter</span>
     </div>
@@ -97,8 +99,11 @@ create view cas_cells as select * from 'cas_cells.parquet';
   <p>Engine: <a href="https://duckdb.org/docs/api/wasm/overview">DuckDB-WASM</a> [[duckdb_wasm]], loaded from jsDelivr. Data: the CAS Loss Reserve Database (NAIC Schedule P), and freMTPL2freq and freMTPL2sev from C. Dutang and A. Charpentier's CASdatasets via OpenML; the ledger is synthetic apart from those amounts and exposures.</p>
 </footer>
 </div>
+[[quick_menu]]
 <script>/*__DATA__*/</script>
+<script>/*__MOTION__*/</script>
 <script>/*__CHARTS__*/</script>
 <script>/*__CONSOLE__*/</script>
+<script>/*__UI__*/</script>
 </body>
 </html>

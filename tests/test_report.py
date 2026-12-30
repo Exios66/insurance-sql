@@ -175,3 +175,37 @@ def test_every_page_has_the_five_tabs():
         assert re.findall(r'href="([^"]+)"', tabs) == ["index.html", "pricing.html", "ledger.html", "console.html",
                                                        "performance.html"]
         assert re.findall(r'href="([^"]+)" aria-current="page"', tabs) == [name]
+
+
+def test_committed_search_index_is_current():
+    committed = (ROOT / "docs" / "search-index.js").read_text()
+    assert committed == build_report.render_search_index(), (
+        "docs/search-index.js is stale: run `make report` and commit the result")
+
+
+def test_every_search_result_opens_a_real_place():
+    pages = {name: render() for name, render in PAGES.items()}
+    stems = {p.stem for p in (ROOT / "casebook").glob("*.sql")}
+    entries = build_report.search_index(pages)
+    for e in entries:
+        page, _, anchor = e["url"].partition("#")
+        ids = re.findall(r'\bid="([^"]+)"', pages[page])
+        assert not anchor or ids.count(anchor) == 1 or (page == "console.html" and anchor in stems), e
+        assert e["title"] and "<" not in e["title"] + e["text"], e
+    # every chart, glossary term, query and published table can be found
+    everything = re.sub(r"<script>.*?</script>", "", "".join(pages.values()), flags=re.S)
+    kinds = [e["kind"] for e in entries]
+    assert kinds.count("Chart") == everything.count("<figure")
+    assert kinds.count("Term") == everything.count("<dt ") and "<dt>" not in everything
+    assert kinds.count("Query") == len(stems)
+    assert kinds.count("Table") == len(console_payload(pages["console.html"])["tables"])
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_quick_menu_leads_to_the_next_page_and_the_portfolio(name):
+    menu = re.search(r'<nav class="quick".*?</nav>', PAGES[name](), re.S).group(0)
+    links = re.findall(r'<a href="([^"]+)"', menu)
+    order = list(dict.fromkeys(h for h, _, _ in build_report.TABS))
+    following = order[(order.index(name) + 1) % len(order)]
+    assert following in links and name not in links and len(links) == len(set(links))
+    assert any(h.startswith(build_report.PORTFOLIO_URL) for h in links)

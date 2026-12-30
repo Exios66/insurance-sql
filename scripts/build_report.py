@@ -1,7 +1,7 @@
 """Build the published report, docs/index.html (the reserving case), docs/pricing.html
 (the pricing case), docs/ledger.html (SQL patterns on a synthetic ledger),
 docs/console.html (the SQL console) and docs/performance.html (chapter 13, query
-performance), from the pipeline's outputs.
+performance), and docs/search-index.js, which their search reads, from the pipeline's outputs.
 
 Inputs: results/results.json, results/backtest_by_triangle.csv, results/performance.json
 (made by `make performance`, as its timings depend on the machine), the dbt model files
@@ -31,6 +31,7 @@ OUT = ROOT / "docs" / "index.html"
 PRICING_OUT = ROOT / "docs" / "pricing.html"
 LEDGER_OUT = ROOT / "docs" / "ledger.html"
 CONSOLE_OUT = ROOT / "docs" / "console.html"
+SEARCH_OUT = ROOT / "docs" / "search-index.js"
 CASEBOOK = ROOT / "casebook"
 CONSOLE_DATA = ROOT / "docs" / "data"
 FONTS = ASSETS / "fonts"
@@ -141,15 +142,118 @@ TABS = CASES + [("console.html", "SQL console", "Runs in your browser"),
 
 
 CURRENT_PAGE = ' aria-current="page"'
+TAB_RULE = '<i class="tab-rule"></i>'
 
 
 def cases_nav(current: str) -> str:
     """The switcher at the top of each page: a tab for each case and one for the console,
     the current one ruled off."""
     tabs = "".join(
-        f'<a href="{href}"{CURRENT_PAGE if href == current else ""}><b>{name}</b><span>{data}</span></a>'
+        f'<a href="{href}"{CURRENT_PAGE if href == current else ""}><b>{name}</b><span>{data}</span>'
+        f'{TAB_RULE if href == current else ""}</a>'
         for href, name, data in TABS)
     return f'<nav class="cases" aria-label="The three cases, the SQL console and query performance">{tabs}</nav>'
+
+
+# ---------- the quick menu: a button that follows the reader down the page ----------
+ICONS = {   # drawn on a 24-unit grid; shapes follow Lucide (ISC licence), as the portfolio's do
+    "top": '<path d="m5 11 7-7 7 7"/><path d="M12 20V4"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/>',
+    "next": '<path d="M4 12h16"/><path d="m13 5 7 7-7 7"/>',
+    "console": '<path d="m5 8 4 4-4 4"/><path d="M12 17h7"/>',
+    "code": '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+    "portfolio": '<path d="M12 7v13"/><path d="M3 18V4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v14h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/>',
+}
+
+
+def quick_menu(current: str) -> str:
+    """The menu at the bottom right. Its next page follows the order of the tabs, and the
+    console is left out where it is the current or the next page. Shown by ui.js."""
+    pages = [href for href, _, _ in TABS]
+    following = TABS[(pages.index(current) + 1) % len(TABS)]
+    links = [("portfolio", f"{PORTFOLIO_URL}projects/loss-ledger.html", "Case study on the portfolio"),
+             ("code", REPO, "Code on GitHub")]
+    if "console.html" not in (current, following[0]):
+        links.append(("console", "console.html", "SQL console"))
+    links.append(("next", following[0], f"Next: {following[1]}"))
+
+    def icon(name: str) -> str:
+        return f'<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg>'
+
+    rows = [f'<li><a href="{href}">{label}{icon(name)}</a></li>' for name, href, label in links]
+    rows.append(f'<li><button type="button" id="quick-search">Search{icon("search")}</button></li>')
+    rows.append(f'<li><a href="#top" id="quick-top">Back to top{icon("top")}</a></li>')
+    return (f'<nav class="quick" id="quick" aria-label="Quick menu" hidden>'
+            f'<ul id="quick-list" hidden>{"".join(rows)}</ul>'
+            '<button class="quick-toggle" id="quick-toggle" type="button" aria-label="Quick menu" aria-expanded="false" '
+            'aria-controls="quick-list"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true">'
+            '<path class="r1" d="M4 6h16"/><path class="r2" d="M4 12h16"/><path class="r3" d="M4 18h16"/></svg></button></nav>')
+
+
+# ---------- search: every heading, chart, term, query and table on the five pages ----------
+def plain(fragment: str) -> str:
+    """The words of a piece of HTML."""
+    fragment = re.sub(r'<span class="num">.*?</span>', "", fragment)
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", fragment))).strip()
+
+
+def snippet(text: str, limit: int = 150) -> str:
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(" ,;:.(") + "…"
+
+
+def slug(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+
+
+def add_anchors(page: str) -> str:
+    """Give each chart and glossary term an id, so a search result can open at it. A chart is
+    named by its function, since its caption holds numbers that change."""
+    def figure(m: re.Match) -> str:
+        source = re.search(r'data-source="([^"]+)"', m[2])
+        name = re.search(r'data-chart="([^"]+)"', m[2])[1] + (f"-{source[1]}" if source else "")
+        return f'<figure{m[1]} id="fig-{slug(name)}">{m[2]}</figure>'
+
+    page = re.sub(r"<figure((?:(?! id=)[^>])*)>(.*?)</figure>", figure, page, flags=re.S)
+    return re.sub(r"<dt>(.*?)</dt>", lambda m: f'<dt id="term-{slug(plain(m[1]))}">{m[1]}</dt>', page)
+
+
+def search_index(pages: dict[str, str]) -> list[dict]:
+    """One entry per place a reader might look for, read from the built pages themselves, so
+    the index cannot name a section or quote a number the pages do not show."""
+    entries = [{"kind": "Page", "title": name, "page": name, "url": href, "text": plain(data)}
+               for href, name, data in TABS]
+    for href, name, _ in TABS:
+        page = pages[href]
+
+        def add(kind: str, title: str, anchor: str, text: str) -> None:
+            entries.append({"kind": kind, "title": plain(title), "page": name, "url": f"{href}#{anchor}",
+                            "text": snippet(plain(text))})
+
+        for m in re.finditer(r'<h([23])[^>]* id="([^"]+)"[^>]*>(.*?)</h\1>(.*?)(?=<h[23]|</main>)', page, re.S):
+            if m[2] == "query-title":   # the console's open query; every query is listed below
+                continue
+            para = re.search(r"<(p|li)\b(?![^>]*chips-h)[^>]*>(.*?)</\1>", m[4], re.S)
+            add("Section", m[3], m[2], para[2] if para else "")
+        for m in re.finditer(r'<figure[^>]* id="([^"]+)"[^>]*>.*?<figcaption>\s*<b>(.*?)</b>(.*?)</figcaption>', page, re.S):
+            add("Chart", m[2], m[1], m[3])
+        for m in re.finditer(r'<dt id="([^"]+)">(.*?)</dt><dd>(.*?)</dd>', page, re.S):
+            add("Term", m[2], m[1], m[3])
+        if href == "console.html":
+            for q in casebook():
+                add("Query", html.escape(q["title"]), q["stem"], f'Chapter {q["chapter"]}, reads {", ".join(q["reads"])}')
+            for m in re.finditer(r'<tr><td><a href="data/[^"]+" download><code>(.*?)</code></a></td><td>(.*?)</td>', page, re.S):
+                add("Table", m[1], "tables", m[2])
+    return entries
+
+
+def render_search_index(pages: dict[str, str] | None = None) -> str:
+    """docs/search-index.js, loaded when a reader first reaches for the search."""
+    pages = pages or {"index.html": render(), "pricing.html": render_pricing(), "ledger.html": render_ledger(),
+                      "console.html": render_console(), "performance.html": render_performance()}
+    rows = ",\n".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) for e in search_index(pages))
+    return f"window.LEDGER_INDEX = [\n{rows}\n];\n"
 
 
 # ---------- context ----------
@@ -1302,11 +1406,15 @@ def fill(template: str, ctx: dict) -> str:
 
 
 def assemble(template: str, ctx: dict, data: dict) -> str:
-    page = fill((ASSETS / template).read_text(), ctx)
+    href = "index.html" if template == "page.html" else template
+    shared = {"bar_tools": (ASSETS / "bar-tools.html").read_text().rstrip(), "quick_menu": quick_menu(href)}
+    page = add_anchors(fill((ASSETS / template).read_text(), {**shared, **ctx}))
     data_js = "window.CASE_DATA = " + json.dumps(data, separators=(",", ":")) + ";"
     page = page.replace("/*__STYLE__*/", (ASSETS / "style.css").read_text())
     page = page.replace("/*__DATA__*/", data_js.replace("</", "<\\/"))
+    page = page.replace("/*__MOTION__*/", (ASSETS / "motion.js").read_text())
     page = page.replace("/*__CHARTS__*/", (ASSETS / "charts.js").read_text())
+    page = page.replace("/*__UI__*/", (ASSETS / "ui.js").read_text())
     page = page.replace("/*__CONSOLE__*/", (ASSETS / "console.js").read_text())
     return page
 
@@ -1340,19 +1448,23 @@ def main() -> int:
     # build every page before writing any, so a failed check leaves the old set whole
     page, pricing, ledger, console = render(), render_pricing(), render_ledger(), render_console()
     performance = render_performance()
+    index = render_search_index({"index.html": page, "pricing.html": pricing, "ledger.html": ledger,
+                                 "console.html": console, "performance.html": performance})
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(page)
     PRICING_OUT.write_text(pricing)
     LEDGER_OUT.write_text(ledger)
     CONSOLE_OUT.write_text(console)
     PERFORMANCE_OUT.write_text(performance)
+    SEARCH_OUT.write_text(index)
     (OUT.parent / ".nojekyll").touch()
     fonts = OUT.parent / "fonts"
     if fonts.exists():
         shutil.rmtree(fonts)
     shutil.copytree(FONTS, fonts)
     print(f"wrote {OUT.relative_to(ROOT)} ({len(page) / 1024:.0f} KB), {PRICING_OUT.relative_to(ROOT)}, "
-          f"{LEDGER_OUT.relative_to(ROOT)}, {CONSOLE_OUT.relative_to(ROOT)} and {PERFORMANCE_OUT.relative_to(ROOT)}")
+          f"{LEDGER_OUT.relative_to(ROOT)}, {CONSOLE_OUT.relative_to(ROOT)}, {PERFORMANCE_OUT.relative_to(ROOT)} "
+          f"and {SEARCH_OUT.relative_to(ROOT)}")
     return 0
 
 

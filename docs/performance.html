@@ -16,7 +16,9 @@
 <link rel="preload" href="fonts/newsreader-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/inter-latin-wght.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/jetbrains-mono-core.woff2" as="font" type="font/woff2" crossorigin>
-<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash */
+<script>/* apply a saved theme before first paint, so a dark-mode reader never sees a light flash;
+   the js class shows the controls that need a script */
+document.documentElement.classList.add("js");
 try { var t = localStorage.getItem("theme"); if (t === "dark" || t === "light") document.documentElement.dataset.theme = t; } catch (e) { /* storage blocked */ }</script>
 <style>/* Loss Ledger report. The look is an actuary's ledger: ruled paper, blue-black register ink,
    bottle-green binding, and red ink kept for one meaning, a shortfall or a miss. Type is shared
@@ -123,14 +125,12 @@ header.bar { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var
   padding: 6px 0; border-bottom: 2px solid transparent; }
 .toc a:hover { color: var(--ink); }
 .toc a[aria-current="true"] { color: var(--ink); border-bottom-color: var(--green); }
-#theme-toggle { font: 500 14px var(--sans); color: var(--ink); background: transparent;
-  border: 1px solid var(--rule); border-radius: 4px; padding: 6px 12px; cursor: pointer;
-  flex: none; margin-left: auto; min-height: 36px; }
-#theme-toggle:hover { border-color: var(--green); }
 @media (max-width: 860px) {
   header.bar { position: static; }
   .bar-in { flex-wrap: wrap; row-gap: 2px; }
   .toc { order: 3; flex-basis: 100%; }
+  /* searching from far down the page brings the header to the reader */
+  header.bar.is-finding { position: sticky; }
 }
 
 /* ---------- type ---------- */
@@ -427,7 +427,7 @@ pre.code code { background: none; padding: 0; font-size: inherit; }
   --accent-wash: rgba(44, 91, 75, 0.08);
   --link: #22594a; --cta: #2c5b4b; --cta-ink: #ffffff; --tip-shadow: rgba(23, 32, 46, 0.18);
   }
-  header.bar, .skip, .actions, .cases, #theme-toggle { display: none !important; }
+  header.bar, .skip, .actions, .cases, .quick, .copy, .enlarge, .lightbox { display: none !important; }
   body { background: #fff; }
   figure, .statement, .glance { break-inside: avoid; }
   h2 { break-after: avoid; }
@@ -513,6 +513,274 @@ table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: r
 .perf-table td { white-space: normal; vertical-align: top; }
 .perf-table td:first-child { min-width: 11em; }
 .perf-table td:last-child { min-width: 13em; }
+
+/* ================= Motion and controls (motion.js, ui.js) =================
+   Durations and easing carry the portfolio's names and values, so the two sites move alike.
+   Motion answers what the reader does; nothing loops except the light on a running query. */
+:root {
+  --motion-ease: cubic-bezier(.2, .7, .2, 1);
+  --motion-fast: 150ms; --motion-med: 320ms; --motion-slow: 420ms; --motion-theme: 280ms;
+  /* arrives a little past its mark and settles back */
+  --motion-settle: cubic-bezier(.3, 1.35, .5, 1);
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active), print {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+  *::backdrop { transition: none !important; }
+  *::details-content { transition: none !important; }
+}
+html:not(.js) .tools { display: none; }
+
+/* icons */
+.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round; }
+.tools { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.finder-open, #theme-toggle, .round { width: 40px; height: 40px; padding: 0; border: 1px solid var(--rule); border-radius: 50%;
+  background: transparent; color: var(--ink2); cursor: pointer; }
+.round { display: grid; place-items: center; background: var(--surface); }
+.finder-open:hover, #theme-toggle:hover, .round:hover { border-color: var(--green); color: var(--ink); }
+
+/* theme: both bodies turn about one point below the button, so each travels an arc */
+#theme-toggle { position: relative; overflow: hidden; }
+#theme-toggle .icon { position: absolute; left: 10px; top: 10px; transform-origin: 50% 46px;
+  transition: transform var(--motion-slow) var(--motion-settle), opacity var(--motion-med) var(--motion-ease); }
+#theme-toggle[data-mode="light"] .i-sun, #theme-toggle:not([data-mode]) .i-sun { transform: rotate(80deg); opacity: 0; }
+#theme-toggle[data-mode="dark"] .i-moon { transform: rotate(-80deg); opacity: 0; }
+
+/* the colour tokens themselves cross-fade, so text, rules and every chart mark change together */
+@property --page { syntax: "<color>"; inherits: true; initial-value: #e6ede7; }
+@property --surface { syntax: "<color>"; inherits: true; initial-value: #fafbf8; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #17202e; }
+@property --ink2 { syntax: "<color>"; inherits: true; initial-value: #47525d; }
+@property --rule { syntax: "<color>"; inherits: true; initial-value: #b7c9bc; }
+@property --grid { syntax: "<color>"; inherits: true; initial-value: #dbe4dd; }
+@property --axis { syntax: "<color>"; inherits: true; initial-value: #98ab9e; }
+@property --green { syntax: "<color>"; inherits: true; initial-value: #2c5b4b; }
+@property --s1 { syntax: "<color>"; inherits: true; initial-value: #2f5ba8; }
+@property --s2 { syntax: "<color>"; inherits: true; initial-value: #c23a2c; }
+@property --s3 { syntax: "<color>"; inherits: true; initial-value: #3b7a63; }
+@property --seq-lo { syntax: "<color>"; inherits: true; initial-value: #d4e5d8; }
+@property --seq-hi { syntax: "<color>"; inherits: true; initial-value: #1f4a3c; }
+@property --link { syntax: "<color>"; inherits: true; initial-value: #22594a; }
+@property --cta { syntax: "<color>"; inherits: true; initial-value: #2c5b4b; }
+@property --cta-ink { syntax: "<color>"; inherits: true; initial-value: #ffffff; }
+html.theme-switching { transition-duration: var(--motion-theme); transition-timing-function: ease;
+  transition-property: --page, --surface, --ink, --ink2, --rule, --grid, --axis, --green, --s1, --s2, --s3,
+    --seq-lo, --seq-hi, --link, --cta, --cta-ink; }
+
+/* section marker */
+.toc { position: relative; }
+.toc-ink { position: absolute; bottom: 4px; height: 2px; background: var(--green); opacity: 0; pointer-events: none; }
+.toc-ink.is-on { opacity: 1; }
+.toc-ink[data-to="right"] { transition: right 200ms var(--motion-ease), left 380ms var(--motion-ease), opacity 150ms; }
+.toc-ink[data-to="left"] { transition: left 200ms var(--motion-ease), right 380ms var(--motion-ease), opacity 150ms; }
+.toc.has-ink a[aria-current="true"] { border-bottom-color: transparent; }
+.toc { transition: opacity var(--motion-fast) var(--motion-ease); }
+
+/* search: the round button widens leftwards into the field, and its lens rides the edge */
+.finder { position: relative; width: 40px; height: 40px; z-index: 2; }
+.finder-box { position: absolute; top: 0; right: 0; width: 40px; height: 40px; display: flex; align-items: center;
+  overflow: hidden; border: 1px solid var(--rule); border-radius: 20px; background: transparent;
+  transition: width var(--motion-med) var(--motion-ease), border-radius var(--motion-med) var(--motion-ease),
+    border-color var(--motion-fast), background-color var(--motion-fast); }
+.finder:hover .finder-box { border-color: var(--green); }
+.finder-open { position: absolute; inset: 0; border-color: transparent; }
+.finder-open:hover { border-color: transparent; }
+.finder-lens { position: absolute; right: 10px; top: 11px; color: var(--ink2); pointer-events: none;
+  transition: right var(--motion-med) var(--motion-ease), color var(--motion-fast); }
+.finder:hover .finder-lens { color: var(--ink); }
+.finder.is-open .finder-box { width: var(--open-w, 320px); border-radius: 6px; border-color: var(--green);
+  background: var(--surface); transition: width var(--motion-slow) var(--motion-ease), border-radius var(--motion-slow) var(--motion-ease); }
+.finder.is-open .finder-lens { right: calc(var(--open-w, 320px) - 30px); color: var(--green);
+  transition: right var(--motion-slow) var(--motion-ease), color var(--motion-fast); animation: lens-lean var(--motion-slow) var(--motion-ease); }
+/* a small wind-up, then the lens leans into the move and rights itself */
+@keyframes lens-lean { 0% { transform: none; } 18% { transform: scale(.82); } 55% { transform: rotate(-16deg) scale(1.08); } 100% { transform: none; } }
+.finder.is-open .finder-open { visibility: hidden; }
+#finder-input { flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0 6px 0 40px; border: 0; outline: 0; background: none;
+  color: var(--ink); font: 16px/1 var(--sans); opacity: 0; transition: opacity var(--motion-fast); }
+#finder-input::placeholder { color: var(--ink2); opacity: 1; }
+.finder.is-open #finder-input { opacity: 1; transition: opacity var(--motion-med) 120ms; }
+.finder-close { flex: none; width: 38px; height: 38px; display: grid; place-items: center; padding: 0; border: 0; background: none;
+  color: var(--ink2); cursor: pointer; opacity: 0; transform: rotate(-90deg) scale(.4);
+  transition: transform var(--motion-med) var(--motion-ease), opacity var(--motion-fast); }
+.finder-close:hover { color: var(--ink); }
+.finder-close:focus-visible { outline-offset: -4px; }
+.finder.is-open .finder-close { opacity: 1; transform: none; transition-delay: 140ms; }
+.finder-panel { position: absolute; top: 46px; right: 0; width: var(--open-w, 320px); max-height: min(70vh, 520px); overflow-y: auto;
+  overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--rule); border-top: 2px solid var(--green);
+  box-shadow: 0 14px 34px var(--tip-shadow); animation: panel-drop var(--motion-med) var(--motion-ease) 90ms backwards; }
+.finder-panel[hidden] { display: none; }
+@keyframes panel-drop { from { clip-path: inset(0 0 100% 36%); } to { clip-path: inset(0 -40px -60px -40px); } }
+.finder-note { margin: 0; padding: 10px 14px 8px; font: 13px/1.45 var(--sans); color: var(--ink2); }
+.hit-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 14px; padding: 9px 14px 10px; color: var(--ink);
+  font: 13.5px/1.45 var(--sans); text-decoration: none; border-top: 1px solid var(--grid); border-left: 3px solid transparent; }
+.hit-row b { font: 600 16.5px/1.3 var(--serif); }
+.hit-where { color: var(--ink2); font-size: 12.5px; padding-top: 3px; }
+.hit-text { grid-column: 1 / -1; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-row:hover, .hit-row[aria-selected="true"] { background: var(--accent-wash); border-left-color: var(--green); }
+.hit-row mark { background: none; color: var(--link); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.hit-row.is-new { animation: row-in var(--motion-med) var(--motion-ease) calc(110ms + var(--i, 0) * 28ms) backwards; }
+@keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
+.brand { transition: opacity var(--motion-fast); }
+@media (min-width: 861px) { .is-finding .toc { opacity: 0; } }
+@media (max-width: 860px) { .is-finding .brand { opacity: 0; visibility: hidden; } }
+@media (max-width: 560px) { .hit-row { grid-template-columns: minmax(0, 1fr); } }
+/* what a search opened glows once, so the eye lands on it */
+dt:target, figure:target { animation: found 1.6s var(--motion-ease); }
+dt[id] { scroll-margin-top: 90px; }
+figure[id] { scroll-margin-top: 72px; }
+dt:focus, figure:focus, h2:focus, h3:focus { outline: none; }
+@keyframes found { 0%, 45% { box-shadow: 0 0 0 1.5px var(--green), 0 0 26px color-mix(in srgb, var(--green) 45%, transparent); }
+  100% { box-shadow: 0 0 0 1.5px transparent, 0 0 26px transparent; } }
+
+/* edge light: a thin glow on the border itself, never over the content */
+.statement, figure, .sheet { position: relative; }
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@media (hover: hover) and (pointer: fine) {
+  .statement::after, main figure::after { content: ""; position: absolute; inset: -1px; pointer-events: none; padding: 2px; opacity: 0;
+    background: radial-gradient(260px circle at var(--gx, 50%) var(--gy, 0), var(--green), transparent 72%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+    transition: opacity var(--motion-med) var(--motion-ease); }
+  .statement:hover::after, main figure:hover::after { opacity: 1; }
+  .statement, main figure { transition: box-shadow var(--motion-med) var(--motion-ease); }
+  .statement:hover, main figure:hover { transition-duration: 120ms;
+    box-shadow: calc(var(--lx, 0) * 9px) calc(var(--ly, 0) * 9px) 26px -2px color-mix(in srgb, var(--green) 38%, transparent); }
+}
+/* the light runs round the sheet while DuckDB works */
+.sheet { margin: 14px 0 0; }
+.sheet textarea.editor { margin: 0; }
+.sheet::after { content: ""; position: absolute; inset: -1px; pointer-events: none; padding: 2px; opacity: 0;
+  background: conic-gradient(from var(--turn), transparent 62%, var(--green) 88%, transparent);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  transition: opacity var(--motion-med) var(--motion-ease); }
+.sheet.is-running::after { opacity: 1; animation: turn 1.5s linear infinite; }
+@keyframes turn { to { --turn: 360deg; } }
+
+/* icon swaps: the old one shrinks away as the new one lands */
+.swap { display: inline-grid; place-items: center; }
+.swap > .icon { grid-area: 1 / 1; transition: opacity var(--motion-fast), transform var(--motion-med) var(--motion-settle); }
+.tick-path { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.run-bar .btn { position: relative; gap: 9px; }
+.run-bar .btn .icon { width: 16px; height: 16px; }
+.run-play path { fill: currentColor; }
+#run[data-state="idle"] .icon:not(.run-play), #run[data-state="running"] .icon:not(.run-spin),
+#run[data-state="done"] .icon:not(.run-done) { opacity: 0; transform: scale(.3); }
+#run[data-state="running"] .run-spin path { animation: spin 800ms linear infinite; transform-origin: 12px 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#run[data-state="done"] .tick-path, .copy.is-done .tick-path { animation: tick var(--motion-med) var(--motion-ease) 60ms backwards; }
+@keyframes tick { from { stroke-dashoffset: 1; } }
+#run-label { display: inline-block; white-space: nowrap; }
+.result:not([hidden]) { animation: result-in var(--motion-med) var(--motion-ease); }
+@keyframes result-in { from { opacity: 0; transform: translateY(-8px); } }
+
+/* pressing a button squashes it slightly; letting go springs it back */
+.btn, .copy, .round, #theme-toggle, .quick-toggle, .controls button { transition: transform var(--motion-med) var(--motion-settle),
+  background-color var(--motion-fast), border-color var(--motion-fast), color var(--motion-fast), opacity var(--motion-med) var(--motion-ease); }
+.btn:active, .copy:active, .controls button:active { transform: scale(1.02, .94); transition-duration: 70ms; }
+.round:active, #theme-toggle:active, .quick-toggle:active { transform: scale(.92); transition-duration: 70ms; }
+
+/* text morph: letters on a hidden layer over the finished label */
+.morph { position: absolute; left: 0; top: 0; pointer-events: none; }
+.morph > span { position: absolute; white-space: pre; }
+.is-morphing { -webkit-text-fill-color: transparent; }
+.stat-v, .bench { position: relative; }
+
+/* copy */
+.code-box { position: relative; }
+/* room above the code for its button, so the first line is never covered */
+.code-box pre.code { padding-top: 46px; }
+@media (max-width: 720px) { .code-box pre.repro { padding-top: 46px; } }
+.copy { position: absolute; top: 8px; right: 8px; z-index: 1; display: inline-flex; align-items: center; gap: 7px; min-height: 32px;
+  padding: 4px 11px 4px 9px; border: 1px solid var(--rule); border-radius: 4px; background: var(--surface); color: var(--ink2);
+  font: 500 13px var(--sans); cursor: pointer; }
+.copy:hover { border-color: var(--green); color: var(--ink); }
+.copy .icon { width: 15px; height: 15px; }
+.copy-label { display: inline-block; white-space: nowrap; }
+.copy.is-done { color: var(--link); border-color: var(--green); }
+.copy:not(.is-done) .swap-b, .copy.is-done .swap-a { opacity: 0; transform: scale(.3); }
+
+/* enlarge */
+.enlarge { position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; }
+.enlarge .icon { width: 16px; height: 16px; }
+.enlarge g { transition: transform var(--motion-med) var(--motion-settle); }
+.enlarge:hover .ne { transform: translate(1.5px, -1.5px); }
+.enlarge:hover .sw { transform: translate(-1.5px, 1.5px); }
+.can-enlarge figcaption { padding-right: 40px; }
+.lightbox { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 20px; border: 0;
+  background: transparent; overflow: hidden; color: var(--ink); }
+.lightbox[open] { display: grid; place-items: center; }
+.lightbox::backdrop { background: color-mix(in srgb, #0a1410 62%, transparent); opacity: 0; transition: opacity var(--motion-med) var(--motion-ease); }
+.lightbox.is-shown::backdrop { opacity: 1; }
+.lightbox-sheet { width: min(1120px, 100%); max-height: 100%; margin: 0; padding: 22px 26px 18px; overflow: auto; overscroll-behavior: contain;
+  border-top: 3px solid var(--green); }
+.lightbox-sheet figcaption { padding-right: 52px; }
+.lightbox-sheet figcaption b { font-size: 24px; }
+.lightbox-close { position: absolute; top: 14px; right: 14px; z-index: 1; }
+.lightbox-pan { overflow-x: auto; }
+.lightbox-chart { min-width: 720px; }
+.genie { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.genie > div { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; will-change: transform; }
+@media (max-width: 720px) { .lightbox { padding: 10px; } .lightbox-sheet { padding: 16px 14px 12px; } .lightbox-sheet figcaption b { font-size: 20px; } }
+
+/* quick menu */
+.quick { position: fixed; right: max(20px, env(safe-area-inset-right)); bottom: max(20px, env(safe-area-inset-bottom)); z-index: 15;
+  font-family: var(--sans); }
+.quick[hidden], #quick-list[hidden] { display: none; }
+.quick-toggle { display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: var(--cta); color: var(--cta-ink); opacity: 0; transform: translateY(24px) scale(.6);
+  box-shadow: 0 6px 18px var(--tip-shadow); }
+.quick.is-on .quick-toggle { opacity: 1; transform: none; }
+.quick.is-on .quick-toggle:active { transform: scale(.92); }
+.quick-toggle:hover { box-shadow: 0 0 0 1px var(--page), 0 0 0 2.5px var(--green), 0 0 22px color-mix(in srgb, var(--green) 45%, transparent); }
+.quick-toggle:focus-visible { outline-offset: 4px; }
+.quick-toggle .icon { width: 22px; height: 22px; }
+/* three ruled lines fold into a cross */
+.quick-toggle path { transform-origin: 12px 12px; transition: transform var(--motion-med) var(--motion-settle), opacity var(--motion-fast); }
+.quick-toggle[aria-expanded="true"] .r1 { transform: translateY(6px) rotate(45deg); }
+.quick-toggle[aria-expanded="true"] .r2 { transform: scaleX(0); opacity: 0; }
+.quick-toggle[aria-expanded="true"] .r3 { transform: translateY(-6px) rotate(-45deg); }
+.quick-toggle .r1, .quick-toggle .r3 { transform-box: view-box; }
+.quick-toggle .r1 { transform-origin: 12px 6px; } .quick-toggle .r3 { transform-origin: 12px 18px; }
+#quick-list { position: absolute; right: 4px; bottom: 64px; margin: 0; padding: 0; list-style: none; display: grid; justify-items: end; gap: 8px; }
+#quick-list li { margin: 0; }
+#quick-list :is(a, button) { display: flex; align-items: center; gap: 11px; min-height: 44px; padding: 0 13px 0 17px; border: 1px solid var(--rule);
+  border-radius: 22px; background: var(--surface); color: var(--ink); font: 500 14.5px var(--sans); white-space: nowrap; text-decoration: none;
+  cursor: pointer; box-shadow: 0 4px 14px var(--tip-shadow); transition: border-color var(--motion-fast), box-shadow var(--motion-fast); }
+#quick-list :is(a, button):hover { border-color: var(--green); box-shadow: 0 0 0 1px var(--green), 0 0 18px color-mix(in srgb, var(--green) 32%, transparent); }
+#quick-list .icon { color: var(--green); }
+/* a control reached by Tab never stops under the quick menu */
+html { scroll-padding-bottom: 88px; }
+
+/* drawers open to their own height where the browser can animate it */
+@supports (interpolate-size: allow-keywords) and selector(::details-content) {
+  :root { interpolate-size: allow-keywords; }
+  details:is(.sql, .more, .table-view)::details-content { height: 0; overflow: clip; overflow-clip-margin: 6px;
+    transition: height var(--motion-med) var(--motion-ease), content-visibility var(--motion-med) allow-discrete; }
+  details:is(.sql, .more, .table-view)[open]::details-content { height: auto; }
+}
+
+/* page to page, and to and from the portfolio, which shares this origin and these names: the
+   header holds still, the heading moves into the next one, and the open tab's rule slides across */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @view-transition { navigation: auto; }
+  @media (min-width: 861px) { header.bar { view-transition-name: site-header; } }
+  h1 { view-transition-name: page-title; }
+  .tab-rule { view-transition-name: tab-rule; }
+  ::view-transition-old(root) { animation: vt-out var(--motion-fast) var(--motion-ease) both; }
+  ::view-transition-new(root) { animation: vt-in var(--motion-med) var(--motion-ease) 60ms both; }
+  /* two headings, or two headers, are never legible at once: the old one goes, then the new one comes */
+  ::view-transition-old(page-title), ::view-transition-old(site-header) { animation: vt-out 110ms ease-out both; }
+  ::view-transition-new(page-title), ::view-transition-new(site-header) { animation: vt-fade var(--motion-med) var(--motion-ease) 70ms both; }
+  @keyframes vt-fade { from { opacity: 0; } }
+  @keyframes vt-out { to { opacity: 0; } }
+  @keyframes vt-in { from { opacity: 0; transform: translateY(6px); } }
+  ::view-transition-group(page-title), ::view-transition-group(tab-rule) { animation-duration: var(--motion-slow); animation-timing-function: var(--motion-ease); }
+  ::view-transition-old(page-title), ::view-transition-new(page-title) { height: 100%; object-fit: contain; object-position: left top; }
+}
+.cases a { position: relative; }
+.cases a[aria-current="page"] { border-bottom-color: transparent; }
+.tab-rule { position: absolute; left: 0; right: 0; bottom: -4px; height: 4px; border: solid var(--ink); border-width: 1px 0; }
 </style>
 </head>
 <body>
@@ -523,13 +791,28 @@ table.metrics.perf-table td.num, table.metrics.perf-table th.num { text-align: r
     <nav class="toc" aria-label="Sections">
       <a href="#timings">The timings</a><a href="#statistics">Statistics</a><a href="#hash">A repeated hash</a><a href="#pre-aggregation">Pre-aggregation</a><a href="#layout">File layout</a><a href="#method">How it's timed</a>
     </nav>
-    <button id="theme-toggle" type="button">Dark mode</button>
+    <div class="tools">
+      <div class="finder" id="finder">
+        <form class="finder-box" id="finder-form" role="search" action="#" inert>
+          <label class="sr-only" for="finder-input">Search all five pages</label>
+          <input id="finder-input" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="finder-list" placeholder="Search charts and terms" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+          <button class="finder-close" id="finder-close" type="button" aria-label="Close search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+        </form>
+        <button class="finder-open" id="finder-open" type="button" aria-label="Search" aria-expanded="false" aria-controls="finder-form" aria-keyshortcuts="/" title="Search (press /)"></button>
+        <svg class="icon finder-lens" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/></svg>
+        <div class="finder-panel" id="finder-panel" hidden>
+          <p class="finder-note" id="finder-note" role="status"></p>
+          <div id="finder-list" role="listbox" aria-label="Search results"></div>
+        </div>
+      </div>
+      <button id="theme-toggle" type="button" aria-label="Switch theme"><svg class="icon i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg><svg class="icon i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></svg></button>
+    </div>
   </div>
 </header>
 <div class="wrap" id="top">
 <main id="main">
 <section class="hero">
-<nav class="cases" aria-label="The three cases, the SQL console and query performance"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a><a href="performance.html" aria-current="page"><b>Query performance</b><span>Chapter 13, timed</span></a></nav>
+<nav class="cases" aria-label="The three cases, the SQL console and query performance"><a href="index.html"><b>Reserving backtest</b><span>Real Schedule P filings</span></a><a href="pricing.html"><b>Motor pricing</b><span>Real French motor policies</span></a><a href="ledger.html"><b>SQL patterns</b><span><em class="synth">Synthetic</em> claims ledger</span></a><a href="console.html"><b>SQL console</b><span>Runs in your browser</span></a><a href="performance.html" aria-current="page"><b>Query performance</b><span>Chapter 13, timed</span><i class="tab-rule"></i></a></nav>
 <h1>Why is this query slow, and what fixed it?</h1>
 <p class="lede">Chapter 13 of the casebook. Four queries from this warehouse that were slow, or could have been: each is timed before and after one fix, on the engine where it mattered, with what the query plan showed and a check that both versions give the same answer.</p>
 <p class="byline">By <b>Jack J. Burleson</b>. Timed on 4 CPU cores (Linux, x86_64), 2026-12-21.</p>
@@ -671,13 +954,201 @@ make report         # rebuilds this page from it</code></pre>
   <p>Engines: DuckDB 2.0.1 and PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1). Data: the CAS Loss Reserve Database (NAIC Schedule P) and the bootstrap built from it. Every number on this page is generated by <code>scripts/performance_study.py</code>.</p>
 </footer>
 </div>
+<nav class="quick" id="quick" aria-label="Quick menu" hidden><ul id="quick-list" hidden><li><a href="https://exios66.github.io/resume/projects/loss-ledger.html">Case study on the portfolio<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v13"/><path d="M3 18V4h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5v14h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></a></li><li><a href="https://github.com/Exios66/insurance-sql">Code on GitHub<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></a></li><li><a href="console.html">SQL console<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 17h7"/></svg></a></li><li><a href="index.html">Next: Reserving backtest<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path d="m13 5 7 7-7 7"/></svg></a></li><li><button type="button" id="quick-search">Search<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-5-5"/></svg></button></li><li><a href="#top" id="quick-top">Back to top<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 11 7-7 7 7"/><path d="M12 20V4"/></svg></a></li></ul><button class="quick-toggle" id="quick-toggle" type="button" aria-label="Quick menu" aria-expanded="false" aria-controls="quick-list"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path class="r1" d="M4 6h16"/><path class="r2" d="M4 12h16"/><path class="r3" d="M4 18h16"/></svg></button></nav>
 <script>window.CASE_DATA = {};</script>
+<script>/* Loss Ledger motion: the few moves the controls share. Each answers something the reader
+   did, and each is skipped under reduced motion or forced colours, when the end state is
+   simply shown. Durations and easing match the portfolio's (--motion-* in style.css).
+     morph(el, text)          one label turns into the next, letter by letter
+     arc(el, dx, dy, opts)    an element travels a curve between an offset and its seat
+     genie(el, target, opts)  a sheet is drawn into, or poured out of, a small button */
+window.LedgerMotion = (function () {
+  "use strict";
+  const query = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
+  const still = () => query.matches || !Element.prototype.animate;
+  const EASE = "cubic-bezier(.2, .7, .2, 1)";
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const smooth = (t) => t * t * (3 - 2 * t);
+
+  /* ---------- text morph ---------- */
+  /* Which letters stay: in a short label the longest common subsequence, in a long one only
+     the shared start and end, so letters never fly across a sentence. Returns new -> old. */
+  function kept(a, b) {
+    const map = new Map();
+    let i = 0, j = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) { map.set(i, i); i++; }
+    while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) {
+      map.set(b.length - 1 - j, a.length - 1 - j); j++;
+    }
+    const m = a.length - i - j, n = b.length - i - j;
+    if (Math.max(a.length, b.length) > 24 || !m || !n) return map;
+    const L = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let x = m - 1; x >= 0; x--) for (let y = n - 1; y >= 0; y--)
+      L[x][y] = a[i + x] === b[i + y] ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+    for (let x = 0, y = 0; x < m && y < n;) {
+      if (a[i + x] === b[i + y]) map.set(i + y++, i + x++);
+      else if (L[x + 1][y] >= L[x][y + 1]) x++; else y++;
+    }
+    return map;
+  }
+  function boxes(el) {
+    const node = el.firstChild, range = document.createRange(), out = [];
+    if (!node || node.nodeType !== 3) return out;
+    for (let i = 0; i < node.length; i++) {
+      range.setStart(node, i); range.setEnd(node, i + 1);
+      out.push(range.getBoundingClientRect());
+    }
+    return out;
+  }
+  const morphing = new WeakMap();
+  /* The element holds its new text from the first frame, so screen readers, selection and
+     tests never see a half-morphed word; the letters that move are a hidden overlay. */
+  function morph(el, to, from) {
+    if (morphing.has(el)) morphing.get(el)();
+    if (from === undefined) from = el.textContent;
+    if (from === to || still() || from.length > 120 || to.length > 120 || !el.getClientRects().length) {
+      el.textContent = to;
+      return;
+    }
+    el.textContent = from;
+    const before = boxes(el), w0 = el.getBoundingClientRect().width;
+    el.textContent = to;
+    const after = boxes(el), w1 = el.getBoundingClientRect().width;
+    const host = el.offsetParent || document.body, frame = host.getBoundingClientRect();
+    const ox = frame.left + host.clientLeft - host.scrollLeft, oy = frame.top + host.clientTop - host.scrollTop;
+    const cs = getComputedStyle(el), layer = document.createElement("span");
+    layer.className = "morph";
+    layer.setAttribute("aria-hidden", "true");
+    // one by one: the browser reports no `font` shorthand once a property outside it is set
+    for (const p of ["fontFamily", "fontSize", "fontWeight", "fontStyle", "fontKerning", "fontVariantNumeric",
+      "fontOpticalSizing", "letterSpacing", "color"]) layer.style[p] = cs[p];
+    const moves = [], map = kept(from, to), used = new Set(map.values());
+    const letter = (ch, r, frames, options) => {
+      if (!ch.trim() || !r) return;
+      const s = document.createElement("span");
+      s.textContent = ch;
+      s.style.cssText = `left:${r.left - ox}px;top:${r.top - oy}px;line-height:${r.height}px`;
+      layer.appendChild(s);
+      moves.push([s, frames, options]);
+    };
+    [...from].forEach((ch, i) => { if (!used.has(i)) letter(ch, before[i],
+      [{ opacity: 1 }, { opacity: 0, transform: "translateY(-.32em) scale(.9)", filter: "blur(2px)" }],
+      { duration: 170, easing: "ease-in" }); });
+    [...to].forEach((ch, i) => {
+      if (map.has(i)) {
+        const a = before[map.get(i)], b = after[i];
+        if (a && b) letter(ch, b, [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }],
+          { duration: 320, easing: EASE });
+      } else letter(ch, after[i],
+        [{ opacity: 0, transform: "translateY(.36em) scale(.9)", filter: "blur(2px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }],
+        { duration: 260, delay: 60 + Math.min(i, 20) * 9, easing: EASE });
+    });
+    host.appendChild(layer);
+    el.classList.add("is-morphing");
+    const running = moves.map(([s, f, o]) => s.animate(f, { fill: "both", ...o }));
+    if (cs.display !== "block" && w0 !== w1)
+      running.push(el.animate([{ width: w0 + "px" }, { width: w1 + "px" }], { duration: 320, easing: EASE }));
+    let over = false;
+    const end = () => {
+      if (over) return;
+      over = true;
+      running.forEach((a) => a.cancel());
+      layer.remove();
+      el.classList.remove("is-morphing");
+      morphing.delete(el);
+    };
+    morphing.set(el, end);
+    Promise.all(running.map((a) => a.finished)).then(end, end);
+    setTimeout(end, 700);   // a browser may stall animations; the label must show regardless
+  }
+
+  /* ---------- arc ---------- */
+  /* a quadratic curve from (dx, dy) to the element's own place, bowed sideways by `bend` */
+  function arc(el, dx, dy, { bend = 0.35, back = false, duration = 360, delay = 0 } = {}) {
+    if (still()) return null;
+    const cx = dx / 2 + dy * bend, cy = dy / 2 - dx * bend, frames = [];
+    for (let k = 0; k <= 12; k++) {
+      const t = k / 12, u = 1 - t;
+      frames.push({ transform: `translate(${u * u * dx + 2 * u * t * cx}px, ${u * u * dy + 2 * u * t * cy}px) scale(${mix(0.4, 1, t)})`,
+        opacity: clamp(t * 2.4) });
+    }
+    return el.animate(back ? frames.reverse() : frames,
+      { duration, delay, easing: back ? "cubic-bezier(.5, 0, .8, .4)" : "cubic-bezier(.2, .9, .25, 1.06)", fill: "both" });
+  }
+
+  /* ---------- genie ---------- */
+  /* The sheet is cut into bands. Each frame places every band's top and bottom edge on the
+     curve between the sheet and the button, and a projective transform fits the band between
+     them, so the outline stays smooth with few bands. The rows nearest the button go first;
+     where the button lies behind the sheet, the shorter side goes in as one piece. */
+  function genie(el, target, { back = false, layer = document.body, duration = 480 } = {}) {
+    if (still()) return Promise.resolve();
+    const r = el.getBoundingClientRect(), t = target.getBoundingClientRect();
+    if (!r.width || !r.height) return Promise.resolve();
+    const tx = t.left + t.width / 2, ty = t.top + t.height / 2, tw = Math.max(4, t.width * 0.7);
+    const source = el.cloneNode(true);
+    source.querySelectorAll(".hit, .sr-only, details > :not(summary)").forEach((n) => n.remove());
+    source.removeAttribute("id");
+    source.style.cssText = `position:absolute;left:0;margin:0;width:${r.width}px;height:${r.height}px;max-width:none;max-height:none;visibility:visible`;
+    const nodes = source.querySelectorAll("*").length;
+    const N = Math.max(6, Math.min(16, Math.floor(6000 / nodes))), h = r.height / N;
+    const ghost = document.createElement("div");
+    ghost.className = "genie";
+    ghost.setAttribute("aria-hidden", "true");
+    ghost.inert = true;
+    const bands = Array.from({ length: N }, (_, i) => {
+      const band = document.createElement("div"), copy = i ? source.cloneNode(true) : source;
+      band.style.cssText = `width:${r.width}px;height:${h + (i < N - 1 ? 1 : 0)}px`;
+      copy.style.top = -i * h + "px";
+      band.appendChild(copy);
+      ghost.appendChild(band);
+      return band;
+    });
+    layer.appendChild(ghost);
+    bands.forEach((b) => { b.firstChild.scrollTop = el.scrollTop; });
+    el.style.visibility = "hidden";
+    const down = r.bottom - ty > ty - r.top, reach = Math.max(1, down ? r.bottom - ty : ty - r.top);
+    const edge = (v, p) => {
+      const y0 = r.top + v * r.height, far = Math.max(0, down ? y0 - ty : ty - y0) / reach;
+      const qx = smooth(clamp((p - far * 0.34) / 0.56)), qy = Math.pow(clamp((p - 0.12 - far * 0.2) / 0.68), 1.8);
+      const w = mix(r.width, tw, qx);
+      return { x: mix(r.left + r.width / 2, tx, qx) - w / 2, y: mix(y0, ty, qy), w };
+    };
+    const place = (p) => {
+      ghost.style.opacity = 1 - clamp((p - 0.88) / 0.12);
+      let a = edge(0, p);
+      for (let i = 0; i < N; i++) {
+        const b = edge((i + 1) / N, p), k = a.w / b.w, g = (k - 1) / h;
+        bands[i].style.transform = `matrix3d(${a.w / r.width},0,0,0, ${(b.x * k - a.x) / h},${(b.y * k - a.y) / h},0,${g}, 0,0,1,0, ${a.x},${a.y},0,1)`;
+        a = b;
+      }
+    };
+    return new Promise((resolve) => {
+      let t0 = null, painted = false;   // the clock starts once the bands have been painted
+      const finish = () => { ghost.remove(); el.style.visibility = ""; resolve(); };
+      const step = (now) => {
+        if (!ghost.isConnected) return finish();
+        if (!painted) { painted = true; return requestAnimationFrame(step); }
+        if (t0 === null) t0 = now;
+        const p = clamp((now - t0) / duration);
+        place(back ? p : 1 - p);
+        if (p < 1) requestAnimationFrame(step); else finish();
+      };
+      place(back ? 0 : 1);
+      requestAnimationFrame(step);
+    });
+  }
+
+  return { still, morph, arc, genie };
+})();
+</script>
 <script>/* Loss Ledger report charts: vanilla SVG, theme tokens from CSS custom properties.
-   Helpers (frame, scales, tooltip, table view, nav, theme toggle) are shared with the
+   Helpers (frame, scales, tooltip, table view, nav) are shared with the
    Telematics Risk Model report. Every chart has a hover layer and a table view. */
 (function () {
   "use strict";
-  const D = window.CASE_DATA;
+  const D = window.CASE_DATA, M = window.LedgerMotion;
   const NS = "http://www.w3.org/2000/svg";
   const fmt = (v, d = 2) => (v == null || isNaN(v) ? "–" : Number(v).toFixed(d));
   const pct = (v, d = 0) => (v == null ? "–" : (100 * v).toFixed(d) + "%");
@@ -918,8 +1389,10 @@ make report         # rebuilds this page from it</code></pre>
 
     function draw() {
       const b = books[current];
+      const before = [...verdict.querySelectorAll(".stat-v")].map((v) => v.textContent);
       area.innerHTML = ""; verdict.innerHTML = ""; tableHost.innerHTML = "";
-      const W = Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
+      /* the enlarged view scales a fixed drawing, so it must not be redrawn at the scaled width */
+      const W = +host.dataset.width || Math.max(280, Math.round(area.getBoundingClientRect().width) || 720);
       const narrow = W < 560, left = narrow ? 40 : 52, top = 22;
       const cs = Math.min(44, Math.floor((W - left - 4) / 10)), H = top + cs * 10 + 6;
       const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart", role: "img",
@@ -964,6 +1437,8 @@ make report         # rebuilds this page from it</code></pre>
       stat(verdict, thou(b.actual_reserve), "Actually paid afterwards ($000)");
       stat(verdict, `${where} the interval`, `PIT ${b.pit.toFixed(2)}, coefficient of variation ${(100 * b.mack_cv).toFixed(1)}%`,
         inside ? "hit-ok" : "miss");
+      /* choosing another book turns each figure into the next one */
+      if (before.length) verdict.querySelectorAll(".stat-v").forEach((v, i) => M.morph(v, v.textContent, before[i]));
       table(tableHost, ["From year", "Estimated factor", `Realized after ${VY}`, "Difference"],
         b.factors.map((f) => [`${f.from_lag} → ${f.from_lag + 1}`, f.dev_factor.toFixed(4),
           f.realized_factor == null ? "–" : f.realized_factor.toFixed(4),
@@ -1446,15 +1921,426 @@ make report         # rebuilds this page from it</code></pre>
     window.addEventListener("resize", fit, { passive: true });
   });
 
-  /* theme toggle: stamps data-theme on <html>, remembered per viewer (applied early in <head>) */
-  const btn = document.getElementById("theme-toggle");
-  const root = document.documentElement;
-  if (!btn) return; /* embedded copies let the host set the theme */
-  function current() { return root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); }
-  function sync() { btn.textContent = current() === "dark" ? "Light mode" : "Dark mode"; }
-  btn.addEventListener("click", () => { root.dataset.theme = current() === "dark" ? "light" : "dark";
-    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) { /* ignore */ } sync(); });
-  sync();
+  /* ui.js draws a second, larger copy of a chart in the enlarged view */
+  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip };
+})();
+</script>
+<script>/* Loss Ledger controls: search, theme, the quick menu, enlarged charts, copy buttons and the
+   section marker. The markup is in bar-tools.html and quick_menu() in build_report.py; the
+   moves are in motion.js. Everything works by keyboard and without motion. */
+(function () {
+  "use strict";
+  const M = window.LedgerMotion, root = document.documentElement;
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const icon = (paths, cls) => `<svg class="icon ${cls || ""}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
+
+  /* ---------- theme: the sun sets as the moon rises, and the ink cross-fades ---------- */
+  const toggle = $("theme-toggle");
+  if (toggle) {
+    const current = () => root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    const sync = () => {
+      const dark = current() === "dark";
+      toggle.dataset.mode = dark ? "dark" : "light";
+      toggle.setAttribute("aria-label", dark ? "Switch to light theme" : "Switch to dark theme");
+    };
+    let fading;
+    toggle.addEventListener("click", () => {
+      const next = current() === "dark" ? "light" : "dark";
+      root.classList.add("theme-switching");
+      clearTimeout(fading);
+      fading = setTimeout(() => root.classList.remove("theme-switching"), 340);
+      root.dataset.theme = next;
+      try { localStorage.setItem("theme", next); } catch (e) { /* storage blocked */ }
+      sync();
+    });
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", sync);
+    sync();
+  }
+
+  /* ---------- edge light: it follows a mouse along the border of a sheet ---------- */
+  if (matchMedia("(hover: hover) and (pointer: fine)").matches && !M.still()) {
+    let queued = null;
+    document.addEventListener("pointermove", (e) => {
+      const first = !queued;
+      queued = e;
+      if (first) requestAnimationFrame(() => {
+        const at = queued, sheet = at.target.closest && at.target.closest(".statement, figure, .sheet");
+        queued = null;
+        if (!sheet) return;
+        const r = sheet.getBoundingClientRect();
+        sheet.style.setProperty("--gx", at.clientX - r.left + "px");
+        sheet.style.setProperty("--gy", at.clientY - r.top + "px");
+        // the halo leans towards the pointer: -1 to 1 across the sheet
+        sheet.style.setProperty("--lx", ((at.clientX - r.left) / r.width * 2 - 1).toFixed(2));
+        sheet.style.setProperty("--ly", ((at.clientY - r.top) / r.height * 2 - 1).toFixed(2));
+      });
+    }, { passive: true });
+  }
+
+  /* ---------- section marker: one rule slides between the section links ---------- */
+  const toc = document.querySelector(".toc");
+  if (toc) {
+    const ink = make("i", "toc-ink");
+    ink.setAttribute("aria-hidden", "true");
+    toc.appendChild(ink);
+    let last = null;
+    const place = () => {
+      const a = toc.querySelector('a[aria-current="true"]');
+      ink.classList.toggle("is-on", !!a);
+      if (!a) { last = null; return; }
+      const left = a.offsetLeft;
+      // the leading edge moves first and the trailing edge catches up, so the rule stretches
+      ink.dataset.to = last === null ? "none" : left > last ? "right" : "left";
+      ink.style.left = left + "px";
+      ink.style.right = toc.clientWidth - left - a.offsetWidth + "px";
+      if (left !== last && (left < toc.scrollLeft + 24 || left + a.offsetWidth > toc.scrollLeft + toc.clientWidth - 24))
+        toc.scrollTo({ left: left - toc.clientWidth / 2 + a.offsetWidth / 2, behavior: M.still() ? "auto" : "smooth" });
+      last = left;
+    };
+    toc.classList.add("has-ink");
+    new MutationObserver(place).observe(toc, { subtree: true, attributes: true, attributeFilter: ["aria-current"] });
+    addEventListener("resize", place, { passive: true });
+    if (document.fonts) document.fonts.ready.then(place);
+    place();
+  }
+
+  /* ---------- search ---------- */
+  const finder = $("finder"), input = $("finder-input"), form = $("finder-form"), opener = $("finder-open");
+  const panel = $("finder-panel"), list = $("finder-list"), note = $("finder-note"), bar = document.querySelector("header.bar");
+  const here = location.pathname.split("/").pop() || "index.html";
+  let loading = null, picked = -1, returnTo = null;
+
+  // a script rather than a fetch, so search also works on a page opened from a cloned folder
+  function load() {
+    if (!loading) loading = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "search-index.js";
+      s.onload = () => (window.LEDGER_INDEX ? resolve(window.LEDGER_INDEX) : reject(new Error("empty index")));
+      s.onerror = () => { s.remove(); loading = null; reject(new Error("no index")); };
+      document.head.appendChild(s);
+    });
+    return loading;
+  }
+  const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[–—‑]/g, "-").replace(/[’]/g, "'");
+  const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+  function score(entry, words, whole) {
+    // the address counts too: a query's file name says "gini" where its title asks a question
+    const title = fold(entry.title), text = fold([entry.text, entry.page, entry.kind, entry.url.replace(/[-_#.]/g, " ")].join(" "));
+    let total = title === whole ? 40 : title.startsWith(whole) ? 20 : 0;
+    for (const w of words) {
+      const starts = new RegExp("(^|[^a-z0-9])" + escapeRe(w));
+      if (starts.test(title)) total += 10;
+      else if (title.includes(w)) total += 5;
+      else if (starts.test(text)) total += 2;
+      else if (w.length > 2 && text.includes(w)) total += 1;
+      else return 0;
+    }
+    return total + (entry.url.split("#")[0] === here ? 0.5 : 0);
+  }
+  function marked(parent, text, words) {
+    const re = words.length ? new RegExp("(" + words.map(escapeRe).join("|") + ")", "ig") : null;
+    (re ? text.split(re) : [text]).forEach((part, i) => {
+      if (part) parent.appendChild(i % 2 ? make("mark", "", part) : document.createTextNode(part));
+    });
+  }
+  function pick(i) {
+    const options = [...list.children];
+    if (options[picked]) options[picked].setAttribute("aria-selected", "false");
+    picked = options.length ? (i + options.length) % options.length : -1;
+    if (picked < 0) { input.removeAttribute("aria-activedescendant"); return; }
+    options[picked].setAttribute("aria-selected", "true");
+    options[picked].scrollIntoView({ block: "nearest" });
+    input.setAttribute("aria-activedescendant", options[picked].id);
+  }
+  async function search() {
+    const typed = input.value.trim();
+    let index;
+    try { index = await load(); } catch (e) {
+      list.textContent = "";
+      note.textContent = "The search index did not load. Check your connection and type again.";
+      return;
+    }
+    if (typed !== input.value.trim() || !finder.classList.contains("is-open")) return;   // the reader typed on
+    const words = fold(typed).split(/\s+/).filter(Boolean);
+    const found = words.length
+      ? index.map((e, i) => [score(e, words, fold(typed)), i]).filter(([s]) => s > 0)
+        .sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(([, i]) => index[i])
+      : index.filter((e) => e.kind === "Page");
+    const shown = found.slice(0, 8), before = list.children.length;
+    list.textContent = "";
+    shown.forEach((e, i) => {
+      const a = make("a", "hit-row");
+      a.href = e.url;
+      a.id = "finder-" + i;
+      a.tabIndex = -1;
+      a.setAttribute("role", "option");
+      a.setAttribute("aria-selected", "false");
+      // rows already on screen stay put while the reader types; only new ones arrive
+      if (i >= before) { a.classList.add("is-new"); a.style.setProperty("--i", i - before); }
+      const title = make("b"), where = make("span", "hit-where", e.kind === "Page" ? "Page" : `${e.kind}, ${e.page}`), text = make("span", "hit-text");
+      marked(title, e.title, words);
+      marked(text, e.text, words);
+      a.append(title, " ", where, " ", text);
+      list.appendChild(a);
+    });
+    input.setAttribute("aria-expanded", String(shown.length > 0));
+    note.textContent = !words.length ? "Go to a page, or type to search all five."
+      : !found.length ? `Nothing matches “${typed}”. Try a method, a chart or a term, such as “interval”.`
+      : found.length > shown.length ? `The first ${shown.length} of ${found.length} results`
+      : `${found.length} ${found.length === 1 ? "result" : "results"}`;
+    picked = -1;
+    if (words.length) pick(0); else input.removeAttribute("aria-activedescendant");
+  }
+  function openFinder(from) {
+    if (finder.classList.contains("is-open")) { input.focus(); return; }
+    returnTo = from || opener;
+    bar.classList.add("is-finding");
+    const slot = finder.getBoundingClientRect(), inner = bar.querySelector(".bar-in"), pad = parseFloat(getComputedStyle(inner).paddingLeft);
+    const start = matchMedia("(max-width: 860px)").matches ? inner.getBoundingClientRect().left + pad
+      : bar.querySelector(".brand").getBoundingClientRect().right + 20;
+    finder.style.setProperty("--open-w", Math.min(600, slot.right - start) + "px");
+    finder.classList.add("is-open");
+    opener.setAttribute("aria-expanded", "true");
+    form.inert = false;
+    if (toc && getComputedStyle(toc).order === "0") toc.inert = true;   // the bar covers it
+    panel.hidden = false;
+    input.focus({ preventScroll: true });
+    search();
+  }
+  function closeFinder(refocus) {
+    if (!finder.classList.contains("is-open")) return;
+    finder.classList.remove("is-open");
+    bar.classList.remove("is-finding");
+    opener.setAttribute("aria-expanded", "false");
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+    if (toc) toc.inert = false;
+    form.inert = true;
+    panel.hidden = true;
+    input.value = "";
+    list.textContent = "";
+    if (refocus && returnTo) returnTo.focus({ preventScroll: true });
+  }
+  function arrive(url) {
+    const hash = url.hash.slice(1);
+    closeFinder(false);
+    const goal = $(hash) || (hash ? $("console") : $("top"));   // a query's stem has no element: it opens in the console
+    if (location.hash !== url.hash) location.hash = url.hash;
+    if (!goal) return;
+    const fold = goal.closest("details");
+    if (fold) fold.open = true;
+    goal.scrollIntoView({ block: "start" });
+    if (!goal.hasAttribute("tabindex")) goal.tabIndex = -1;
+    goal.focus({ preventScroll: true });
+  }
+  if (finder) {
+    opener.addEventListener("click", () => openFinder(opener));
+    for (const type of ["pointerenter", "focus"]) opener.addEventListener(type, () => load().catch(() => {}), { once: true });
+    $("finder-close").addEventListener("click", () => closeFinder(true));
+    input.addEventListener("input", search);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") { e.preventDefault(); pick(picked + 1); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); pick(picked < 0 ? -1 : picked - 1); }
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const a = list.children[picked];
+      if (a) a.click();
+    });
+    list.addEventListener("click", (e) => {
+      const a = e.target.closest("a");
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const url = new URL(a.href);
+      if ((url.pathname.split("/").pop() || "index.html") === here) { e.preventDefault(); arrive(url); }
+    });
+    finder.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeFinder(true); } });
+    document.addEventListener("pointerdown", (e) => { if (!finder.contains(e.target)) closeFinder(false); });
+    finder.addEventListener("focusout", (e) => { if (e.relatedTarget && !finder.contains(e.relatedTarget)) closeFinder(false); });
+    addEventListener("resize", () => { if (innerWidth !== openFinder.width) closeFinder(false); openFinder.width = innerWidth; });
+    openFinder.width = innerWidth;
+    addEventListener("pageshow", (e) => { if (e.persisted) closeFinder(false); });
+    document.addEventListener("keydown", (e) => {
+      const slash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey;
+      const k = e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+      if (!slash && !k) return;
+      if (slash && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      if (document.querySelector("dialog[open]")) return;
+      e.preventDefault();
+      openFinder(document.activeElement !== document.body ? document.activeElement : opener);
+    });
+  }
+
+  /* ---------- quick menu: appears once the header is behind the reader ---------- */
+  const menu = $("quick"), menuBtn = $("quick-toggle"), items = $("quick-list");
+  if (menu) {
+    menu.hidden = false;
+    const rows = [...items.children].reverse();   // the nearest to the button moves first
+    let closing = null;
+    const fly = (back) => {
+      const b = menuBtn.getBoundingClientRect();
+      return rows.map((li, i) => {
+        const r = li.getBoundingClientRect();
+        return M.arc(li, b.left + b.width / 2 - (r.right - 24), b.top + b.height / 2 - (r.top + r.height / 2),
+          { back, duration: back ? 180 : 380, delay: back ? (rows.length - 1 - i) * 18 : i * 38 });
+      }).filter(Boolean);
+    };
+    const setMenu = (open, refocus) => {
+      if ((menuBtn.getAttribute("aria-expanded") === "true") === open) return;
+      menuBtn.setAttribute("aria-expanded", String(open));
+      menuBtn.setAttribute("aria-label", open ? "Close quick menu" : "Quick menu");
+      rows.forEach((li) => li.getAnimations().forEach((a) => a.cancel()));
+      if (open) {
+        closing = null;
+        items.hidden = false;
+        fly(false).forEach((a) => a.finished.then(() => a.cancel(), () => {}));
+      } else {
+        const moves = closing = fly(true);
+        items.inert = true;
+        const over = new Promise((resolve) => setTimeout(resolve, 600));   // close even if the browser stalls the moves
+        Promise.race([Promise.all(moves.map((a) => a.finished)), over]).then(() => {
+          if (closing !== moves) return;
+          items.hidden = true;
+          items.inert = false;
+          moves.forEach((a) => a.cancel());
+        }, () => {});
+      }
+      if (open) items.inert = false;
+      if (refocus) menuBtn.focus({ preventScroll: true });
+    };
+    const isOpen = () => menuBtn.getAttribute("aria-expanded") === "true";
+    const show = () => {
+      const on = scrollY > 420;
+      if (on === menu.classList.contains("is-on")) return;
+      if (!on) setMenu(false);
+      menu.classList.toggle("is-on", on);
+      menu.inert = !on;
+    };
+    menu.inert = true;
+    addEventListener("scroll", show, { passive: true });
+    show();
+    menuBtn.addEventListener("click", () => setMenu(!isOpen()));
+    menu.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && isOpen()) { setMenu(false, true); return; }
+      if (!isOpen() || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+      e.preventDefault();
+      const stops = [...items.querySelectorAll("a, button"), menuBtn], at = stops.indexOf(document.activeElement);
+      stops[(at + (e.key === "ArrowUp" ? -1 : 1) + stops.length) % stops.length].focus();
+    });
+    menu.addEventListener("focusout", (e) => { if (e.relatedTarget && !menu.contains(e.relatedTarget)) setMenu(false); });
+    document.addEventListener("pointerdown", (e) => { if (!menu.contains(e.target)) setMenu(false); });
+    items.addEventListener("click", (e) => {
+      const stop = e.target.closest("a, button");
+      if (!stop) return;
+      setMenu(false);
+      if (stop.id === "quick-search") openFinder(menuBtn);
+      if (stop.id === "quick-top") {
+        e.preventDefault();
+        scrollTo({ top: 0, behavior: M.still() ? "auto" : "smooth" });
+        document.querySelector(".brand").focus({ preventScroll: true });
+      }
+    });
+  }
+
+  /* ---------- enlarge a chart: poured out of its button, and drawn back into it ---------- */
+  const GROW = '<path d="M14 10 20 4M15 4h5v5"/>', GROW2 = '<path d="M10 14 4 20M9 20H4v-5"/>';
+  const drawings = window.LedgerCharts;
+  if (drawings && typeof HTMLDialogElement === "function") {
+    const box = make("dialog", "lightbox");
+    box.innerHTML = `<figure class="lightbox-sheet"><button class="round lightbox-close" type="button" aria-label="Close the enlarged chart">${
+      icon('<path d="M18 6 6 18"/><path d="m6 6 12 12"/>')}</button><figcaption></figcaption><div class="lightbox-pan" tabindex="0" role="region"><div class="lightbox-chart"></div></div></figure>`;
+    document.body.appendChild(box);
+    const sheet = box.firstElementChild, caption = box.querySelector("figcaption"), pan = box.querySelector(".lightbox-pan");
+    const stage = box.querySelector(".lightbox-chart");
+    let button = null, busy = false;
+    const open = async (btn, figure, host) => {
+      if (busy || box.open) return;
+      busy = true;
+      button = btn;
+      caption.innerHTML = figure.querySelector("figcaption").innerHTML;
+      const title = caption.querySelector("b");
+      if (title) { title.id = "lightbox-title"; box.setAttribute("aria-labelledby", "lightbox-title"); pan.setAttribute("aria-labelledby", "lightbox-title"); }
+      box.showModal();
+      box.appendChild(drawings.tip);   // a dialog covers the page, so the tooltip comes with it
+      // drawn at its full desktop size, then scaled up to the sheet; a phone pans across it
+      stage.style.width = "760px";
+      stage.innerHTML = "";
+      for (const k in stage.dataset) delete stage.dataset[k];
+      Object.assign(stage.dataset, host.dataset, { width: 760 });   // the same data, methods and all
+      drawings.draw(host.dataset.chart, stage);
+      const chosen = [...host.querySelectorAll(".controls button")].findIndex((b) => b.getAttribute("aria-pressed") === "true");
+      if (chosen > 0) stage.querySelectorAll(".controls button")[chosen].click();   // and the same book
+      stage.style.width = "";
+      sheet.scrollTop = pan.scrollLeft = 0;
+      box.classList.add("is-shown");
+      await M.genie(sheet, btn, { layer: box });
+      busy = false;
+    };
+    const close = async () => {
+      if (busy || !box.open) return;
+      busy = true;
+      drawings.hideTip();
+      box.classList.remove("is-shown");
+      await M.genie(sheet, button, { layer: box, back: true, duration: 440 });
+      box.close();
+    };
+    box.addEventListener("close", () => {   // also reached when the browser closes it without asking
+      busy = false;
+      box.classList.remove("is-shown");
+      drawings.hideTip();
+      document.body.appendChild(drawings.tip);
+      stage.innerHTML = "";
+      if (button) button.focus({ preventScroll: true });
+    });
+    box.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    box.addEventListener("click", (e) => { if (e.target === box || e.target.closest(".lightbox-close")) close(); });
+    document.querySelectorAll("main figure").forEach((figure) => {
+      const host = figure.querySelector("[data-chart]"), title = figure.querySelector("figcaption b");
+      if (!host || !title) return;
+      const b = make("button", "round enlarge");
+      b.type = "button";
+      b.setAttribute("aria-label", `Enlarge chart: ${title.textContent}`);
+      b.title = "Enlarge";
+      b.innerHTML = icon(`<g class="ne">${GROW}</g><g class="sw">${GROW2}</g>`);
+      b.addEventListener("click", () => open(b, figure, host));
+      figure.classList.add("can-enlarge");
+      figure.insertBefore(b, figure.querySelector("figcaption").nextSibling);
+    });
+  }
+
+  /* ---------- copy a block of code ---------- */
+  const said = make("p", "sr-only");
+  said.setAttribute("role", "status");
+  document.body.appendChild(said);
+  document.querySelectorAll("pre.code, pre.repro").forEach((pre) => {
+    const wrap = make("div", "code-box"), b = make("button", "copy"), label = make("span", "copy-label", "Copy");
+    b.type = "button";
+    b.innerHTML = `<span class="swap" aria-hidden="true">${
+      icon('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16a2 2 0 0 1-1-1.7V5a2 2 0 0 1 2-2h9.3A2 2 0 0 1 16 4"/>', "swap-a")}${
+      icon('<path class="tick-path" pathLength="1" d="m4 12.5 5 5L20 6.5"/>', "swap-b")}</span>`;
+    b.appendChild(label);
+    let timer;
+    b.addEventListener("click", async () => {
+      let done = "Copied";
+      try { await navigator.clipboard.writeText(pre.textContent); } catch (e) {
+        getSelection().selectAllChildren(pre);   // no clipboard here: leave it selected for the reader to copy
+        done = "Selected";
+      }
+      b.classList.toggle("is-done", done === "Copied");
+      M.morph(label, done);
+      said.textContent = done === "Copied" ? "Code copied" : "Code selected";
+      clearTimeout(timer);
+      timer = setTimeout(() => { b.classList.remove("is-done"); M.morph(label, "Copy"); said.textContent = ""; }, 1800);
+    });
+    pre.before(wrap);
+    wrap.append(b, pre);
+  });
 })();
 </script>
 </body>

@@ -186,6 +186,22 @@ Chapter 9 turns the headline into a comparison (M3, built). Bornhuetter–Fergus
    > **Loss Ledger** — *Insurance data warehouse, reserving backtest & pricing · SQL (DuckDB, Postgres, dbt)*
    > Built a dbt + DuckDB warehouse over real Schedule P data, with paid chain-ladder and Mack reserving written in pure SQL and verified to the dollar against Mack (1993). Backtested on 332 real insurer books at one valuation date: nominal 95% reserve intervals captured only 76% of realized outcomes (95% CI 71–80%). Priced French motor insurance in SQL as a separate case, and ran the reserving models unchanged on Postgres 16 with the same results.
 
+### Interface and motion
+
+The pages keep the ledger look and move the way the portfolio does: the same easing and durations under the same names (`--motion-*` in `report/style.css`), and, since both sites share an origin, the same names for page transitions, so a reader who follows the portfolio's link sees one site. The moves are in `report/motion.js`, the controls in `report/ui.js`.
+
+| Control | What it does | How it moves |
+|---|---|---|
+| Search (`/`, or Ctrl/⌘ + K) | Finds any section, chart, term, query or table on the five pages, from an index built out of the pages themselves | The round button widens into the field and its lens rides the edge; the results unroll a beat later, row by row |
+| Theme button | Light or dark, shared with the portfolio | The sun sets and the moon rises on one arc, while the colour tokens cross-fade, chart marks included |
+| Quick menu | Appears once the header is behind the reader: top, search, next page, console, code, portfolio | Items leave the button one after another, each on a curve; three ruled lines fold into a cross |
+| Enlarge a chart | The full desktop drawing, scaled up; a phone pans across it | A genie: the sheet pours out of its button and is drawn back into it |
+| Run, Copy, choosing a query or a book | | The label turns into the next one letter by letter, and its icon swaps; a light runs round the SQL while DuckDB works |
+
+How Disney's twelve principles are used here, and where they stop: **squash and stretch** on a pressed button and on the section marker, whose leading edge outruns its trailing one; **anticipation** in the lens, which draws in before it goes; **staging**, as the section links and the page step back behind the search or an enlarged chart; **pose to pose**, since every move is defined by its two end states; **follow-through and overlap** in rows and menu items that settle after the thing that carries them; **slow in and slow out** and **timing** from the shared tokens (150 to 480 ms, and leaving is quicker than arriving); **arcs** for the menu and the theme; **secondary action** in the edge light and the tick; **exaggeration** kept to a few per cent of overshoot; **solid drawing** in icons on one 24-unit grid and one stroke; and **appeal**, which here means restraint.
+
+Three rules keep it safe. Nothing moves unless the reader does something, and only a running query loops. The finished state is in the page from the first frame, so screen readers, tests and a fast typist never wait for a move. Under reduced motion or forced colours, and in print, every control works with nothing moving.
+
 ### Repository layout
 
 ```
@@ -202,7 +218,7 @@ insurance-sql/
 │   └── tests/                 # custom data tests
 ├── casebook/NN_<question>.sql # the 13 showcase queries, each standalone
 ├── tests/                     # pytest golden tests
-├── report/                    # page template, CSS and charts for the generated report
+├── report/                    # page templates, CSS, charts, controls and motion for the generated report
 ├── prototype/                 # the feasibility prototype (kept for provenance)
 ```
 

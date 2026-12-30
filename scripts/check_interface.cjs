@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+/* Use the published pages' controls as a reader would, in Chromium, Firefox and WebKit:
+   search, theme, quick menu, enlarged charts, copy buttons and text morphs, by pointer and
+   by keyboard, on a desktop and a phone, with motion, with reduced motion and with no
+   JavaScript.
+
+   Needs Node 18+ and Playwright with its browsers (see check_console.cjs).
+
+     make interface-check
+     node scripts/check_interface.cjs chromium            one engine                  */
+"use strict";
+const fs = require("fs");
+const http = require("http");
+const path = require("path");
+const playwright = require("playwright");
+
+const DOCS = path.resolve(__dirname, "..", "docs");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".woff2": "font/woff2" };
+const PAGES = ["index.html", "pricing.html", "ledger.html", "console.html", "performance.html"];
+const DESKTOP = { viewport: { width: 1280, height: 900 } }, PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true };
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(DOCS, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    if (!file.startsWith(DOCS) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+async function check(engine, url) {
+  const failures = [];
+  let browser;
+  const expect = (ok, what) => { if (!ok) failures.push(`${engine}: ${what}`); };
+  const open = async (name, options = {}) => {
+    const context = await browser.newContext({ ...DESKTOP, colorScheme: "light", ...options });
+    context.setDefaultTimeout(LIMIT);
+    const page = await context.newPage();
+    page.on("pageerror", (e) => failures.push(`${engine}: ${name}: page error: ${e.message}`));
+    await page.goto(url + name);
+    return page;
+  };
+  const until = async (page, fn, what, arg) => {
+    try { await page.waitForFunction(fn, arg, { timeout: 5000 }); return true; } catch { expect(false, what); return false; }
+  };
+  const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.className);
+
+  // a click that cannot land should say so soon, not after Playwright's half minute
+  const LIMIT = 8000;
+  const tasks = {
+    async search() {
+      const page = await open("index.html");
+      await page.click("#finder-open");
+      expect(await focused(page) === "finder-input", "opening the search does not focus its field");
+      await until(page, () => document.querySelectorAll(".hit-row").length === 5, "an empty search does not offer the five pages");
+      await page.keyboard.type("cape cod");
+      await until(page, () => /Cape Cod/.test(document.querySelector('.hit-row[aria-selected="true"] b')?.textContent), "Cape Cod is not the first result");
+      expect(await page.evaluate(() => document.getElementById(document.activeElement.getAttribute("aria-activedescendant"))?.getAttribute("aria-selected")) === "true",
+        "the selected result is not announced");
+      await page.keyboard.press("Enter");
+      await until(page, () => location.hash === "#term-cape-cod", "Enter does not go to the selected result");
+      await until(page, () => { const r = document.getElementById("term-cape-cod").getBoundingClientRect(); return r.top > 40 && r.bottom < innerHeight; },
+        "the result is not scrolled into view");
+      expect(await page.evaluate(() => !document.querySelector(".finder.is-open") && !document.querySelector(".toc").inert), "the search stays open after a result");
+      await page.evaluate(() => document.activeElement.blur());
+      await page.keyboard.press("/");
+      expect(await focused(page) === "finder-input", "/ does not open the search");
+      await page.keyboard.type("zzqq");
+      await until(page, () => /Nothing matches/.test(document.getElementById("finder-note").textContent), "a search with no match says nothing");
+      await page.keyboard.press("Escape");
+      expect(await focused(page) === "finder-open", "Escape does not return focus to the search button");
+      // a result on another page, opened by its kind
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("gini query");
+      await until(page, () => document.querySelector(".hit-row"), "no query found for gini");
+      await page.click(".hit-row");
+      await page.waitForURL(/console\.html#05_gini/).catch(() => expect(false, "a query result does not open the console"));
+      await until(page, () => /Chapter 5/.test(document.getElementById("query-title").textContent), "the console does not open the query searched for");
+      // the slash belongs to the SQL while the reader types there, and a query on this page opens in place
+      await page.focus("#sql");
+      await page.keyboard.press("/");
+      expect(await focused(page) === "sql", "/ in the SQL editor opens the search");
+      await page.keyboard.press("Control+k");
+      await page.keyboard.type("benford query");
+      await until(page, () => document.querySelector(".hit-row"), "no query found for Benford");
+      await page.keyboard.press("Enter");
+      await until(page, () => /Chapter 12/.test(document.getElementById("query-title").textContent), "a query on the open page is not chosen");
+    },
+    async theme() {
+      const page = await open("index.html");
+      const back = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      const light = await back();
+      await page.click("#theme-toggle");
+      await page.waitForTimeout(450);
+      expect(await back() !== light, "the theme button changes nothing");
+      expect(await page.getAttribute("#theme-toggle", "aria-label") === "Switch to light theme", "the theme button's label is stale");
+      await page.goto(url + "pricing.html");
+      expect(await page.evaluate(() => document.documentElement.dataset.theme) === "dark", "the theme is not kept on the next page");
+    },
+    async quickMenu() {
+      for (const size of [DESKTOP, PHONE]) {
+        const page = await open("pricing.html", size);
+        expect(await page.evaluate(() => document.getElementById("quick").inert), "the quick menu can be reached before it shows");
+        await page.evaluate(() => scrollTo({ top: 1600, behavior: "instant" }));
+        await until(page, () => document.querySelector(".quick.is-on"), "the quick menu does not appear on scrolling");
+        await page.click("#quick-toggle");
+        await page.waitForTimeout(700);
+        const inside = await page.evaluate(() => [...document.querySelectorAll("#quick-list a, #quick-list button")]
+          .every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.height >= 44; }));
+        expect(inside, "a quick menu item is off screen or under 44 px");
+        await page.keyboard.press("ArrowUp");
+        expect(await focused(page) === "quick-top", "the arrow keys do not move through the quick menu");
+        await page.keyboard.press("Escape");
+        await until(page, () => document.getElementById("quick-list").hidden, "Escape does not close the quick menu");
+        expect(await focused(page) === "quick-toggle", "Escape does not return focus to the quick menu's button");
+        // opening while it is still closing must leave it open and usable
+        await page.evaluate(() => { const b = document.getElementById("quick-toggle"); b.click(); b.click(); b.click(); });
+        await page.waitForTimeout(700);
+        expect(await page.evaluate(() => { const l = document.getElementById("quick-list"); return !l.hidden && !l.inert; }), "a quick double press leaves the menu stuck");
+        await page.click("#quick-search");
+        expect(await focused(page) === "finder-input", "Search in the quick menu does not open the search");
+        await until(page, () => { const r = document.getElementById("finder-input").getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight; },
+          "the search opened from the quick menu is off screen");
+      }
+    },
+    async enlarge() {
+      for (const [name, size] of [["index.html", DESKTOP], ["index.html", PHONE], ["pricing.html", DESKTOP], ["ledger.html", PHONE]]) {
+        const page = await open(name, size);
+        const count = await page.locator(".enlarge").count();
+        expect(count === await page.locator("main figure").count(), `${name}: a chart has no enlarge button`);
+        for (let i = 0; i < count; i++) {
+          const button = page.locator(".enlarge").nth(i), what = await button.getAttribute("aria-label");
+          await button.scrollIntoViewIfNeeded();
+          await button.click();
+          await until(page, () => document.querySelector("dialog.is-shown") && !document.querySelector(".genie"), `${what}: does not open`);
+          const state = await page.evaluate(() => ({ svg: document.querySelectorAll(".lightbox-chart svg").length,
+            seen: getComputedStyle(document.querySelector(".lightbox-sheet")).visibility, tip: !!document.querySelector("dialog .tooltip") }));
+          expect(state.svg > 0 && state.seen === "visible" && state.tip, `${what}: is empty or hidden`);
+          const same = await page.evaluate((n) => {
+            const data = (box) => [...box.querySelectorAll("details.table-view")].map((d) => d.textContent).join();
+            const small = data(document.querySelectorAll("main figure")[n]);
+            return small && small === data(document.querySelector(".lightbox-chart"));
+          }, i);
+          expect(same, `${what}: the enlarged chart shows other data`);
+          if (i === 1 && name === "index.html") {   // choosing another book keeps the drawing's scale
+            const width = () => page.evaluate(() => document.querySelector(".lightbox-chart rect.cell").getBoundingClientRect().width);
+            const before = await width();
+            await page.locator(".lightbox-chart .controls button").nth(1).click();
+            expect(Math.abs(await width() - before) < 0.5, "the enlarged triangle changes size with the book");
+          }
+          await page.keyboard.press("Escape");
+          await until(page, () => !document.querySelector("dialog[open]") && !document.querySelector(".genie"), `${what}: does not close`);
+          await until(page, (l) => document.activeElement.getAttribute("aria-label") === l && !document.querySelector("dialog .tooltip"),
+            `${what}: focus or the tooltip is not returned`, what);
+        }
+      }
+    },
+    async labels() {
+      const page = await open("console.html");
+      await page.locator(".ch-list a").nth(3).click();
+      const title = await page.locator(".ch-list a").nth(3).locator(".ch-q").textContent();
+      expect((await page.textContent("#query-title")).endsWith(title), "a morphing title does not hold its new text at once");
+      await until(page, () => !document.querySelector(".morph"), "a finished morph leaves its letters behind");
+      const copy = page.locator(".copy").first();
+      await copy.scrollIntoViewIfNeeded();
+      await copy.click();
+      await until(page, () => /^(Copied|Selected)$/.test(document.querySelector(".copy-label").textContent), "the copy button does not confirm");
+      await until(page, () => document.querySelector(".copy-label").textContent === "Copy", "the copy button does not reset");
+    },
+    async calm() {   // reduced motion: the same controls, with nothing moving
+      const page = await open("index.html", { reducedMotion: "reduce" });
+      const moving = () => page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".genie, .morph").length);
+      await page.click("#finder-open");
+      expect(await moving() === 0, "the search moves under reduced motion");
+      await page.keyboard.press("Escape");
+      await page.locator("#triangle .controls button").nth(1).click();
+      expect(await moving() === 0, "figures morph under reduced motion");
+      await page.locator(".enlarge").first().click();
+      expect(await page.evaluate(() => document.querySelector("dialog").open) && await moving() === 0, "a chart opens with motion under reduced motion");
+      await page.keyboard.press("Escape");
+      await until(page, () => !document.querySelector("dialog[open]"), "a chart does not close under reduced motion");
+      await page.click("#quick-toggle");
+      expect(await moving() === 0, "the quick menu moves under reduced motion");
+      await page.click("#quick-toggle");
+      await until(page, () => document.getElementById("quick-list").hidden, "the quick menu does not close under reduced motion");
+    },
+    async pages() {
+      for (const name of PAGES) for (const size of [DESKTOP, PHONE, { viewport: { width: 320, height: 640 } }]) {
+        const page = await open(name, size);
+        await page.waitForLoadState("load");
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(over <= 0, `${name} at ${size.viewport.width} px scrolls sideways by ${over} px`);
+        await page.click("#finder-open");
+        await page.waitForTimeout(500);
+        const fits = await page.evaluate(() => { const r = document.querySelector(".finder-box").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width > 180; });
+        expect(fits, `${name} at ${size.viewport.width} px: the open search does not fit`);
+        await page.context().close();
+      }
+      const bare = await open("index.html", { javaScriptEnabled: false });
+      expect(!await bare.locator(".tools").isVisible() && !await bare.locator("#quick").isVisible(), "without JavaScript, dead controls show");
+    },
+  };
+  browser = await playwright[engine].launch();
+  await Promise.all(Object.entries(tasks).map(([name, task]) => task().catch((e) => failures.push(`${engine}: ${name}: ${e.message.split("\n")[0]}`))));
+  await browser.close();
+  return failures;
+}
+
+(async () => {
+  const engines = process.argv.length > 2 ? process.argv.slice(2) : ["chromium", "firefox", "webkit"];
+  const server = await serve(), url = `http://127.0.0.1:${server.address().port}/`;
+  const failures = (await Promise.all(engines.map((e) => check(e, url)))).flat();
+  server.close();
+  console.log(failures.length ? `${failures.length} failed:\n  ${failures.join("\n  ")}` : `every control works in ${engines.join(", ")}`);
+  process.exit(failures.length ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
