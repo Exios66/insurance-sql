@@ -29,7 +29,7 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-async function check(engine, url) {
+async function check(engine, url, taken) {
   const failures = [];
   let browser;
   const expect = (ok, what) => { if (!ok) failures.push(`${engine}: ${what}`); };
@@ -318,6 +318,15 @@ async function check(engine, url) {
         expect(r.rows === 1 && !r.wraps, `${what} are not one row of single lines`);
         expect(!r.over && !r.up, `${what} make something scroll that should not`);
         if (width >= 1024) expect(r.fits, `${what} do not all fit`);
+        await page.locator(".cases a").first().focus();
+        for (let i = 1; i < 5; i++) {
+          await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
+          const whole = () => {
+            const a = document.activeElement.getBoundingClientRect(), nav = document.activeElement.closest(".cases"), box = nav?.getBoundingClientRect();
+            return !!nav && a.left >= box.left + (nav.scrollLeft > 1 ? 28 : -1) && a.right <= box.right - (nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1 ? 28 : -1);
+          };
+          await until(page, `(${whole})()`, `${what} leave one cut off or faded when it is reached by keyboard`);
+        }
       }
     }),
     async calm() {   // reduced motion: the same controls, with nothing moving
@@ -354,12 +363,12 @@ async function check(engine, url) {
     },
   };
   browser = await playwright[engine].launch();
-  // a few at a time: all at once, page loads crowd each other past the limit
-  const queue = Object.entries(tasks);
-  const work = async () => {
-    for (let next; (next = queue.shift());) await next[1]().catch((e) => failures.push(`${engine}: ${next[0]}: ${e.message.split("\n")[0]}`));
-  };
-  await Promise.all([work(), work(), work(), work()]);
+  for (const [name, task] of Object.entries(tasks)) {
+    if (taken.has(name)) continue;
+    taken.add(name);
+    await task().catch((e) => failures.push(`${engine}: ${name}: ${e.message.split("\n")[0]}`));
+    for (const context of browser.contexts()) await context.close();
+  }
   await browser.close();
   return failures;
 }
@@ -367,7 +376,9 @@ async function check(engine, url) {
 (async () => {
   const engines = process.argv.length > 2 ? process.argv.slice(2) : ["chromium", "firefox", "webkit"];
   const server = await serve(), url = `http://127.0.0.1:${server.address().port}/`;
-  const failures = (await Promise.all(engines.map((e) => check(e, url)))).flat();
+  // four workers an engine share its tasks: all at once, page loads crowd each other past the limit. Each
+  // has a browser of its own, as pages in one Firefox compete for the keyboard's focus
+  const failures = (await Promise.all(engines.flatMap((e) => { const taken = new Set(); return [1, 2, 3, 4].map(() => check(e, url, taken)); }))).flat();
   server.close();
   console.log(failures.length ? `${failures.length} failed:\n  ${failures.join("\n  ")}` : `every control works in ${engines.join(", ")}`);
   process.exit(failures.length ? 1 : 0);

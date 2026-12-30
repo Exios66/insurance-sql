@@ -2898,6 +2898,10 @@ window.LedgerMotion = (function () {
       more();
     };
     tabs.addEventListener("scroll", more, { passive: true });
+    // a browser may leave a half-hidden tab where it is when the keyboard reaches it; a click must not move it
+    tabs.addEventListener("focusin", (e) => {
+      if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
     new ResizeObserver(settle).observe(tabs);
     if (document.fonts) document.fonts.ready.then(settle);
   }
