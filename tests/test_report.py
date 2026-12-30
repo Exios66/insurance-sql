@@ -140,6 +140,19 @@ def console_payload(page: str) -> dict:
     return json.loads(data.replace("<\\/", "</"))
 
 
+def test_every_theme_colour_cross_fades():
+    """A token left out snaps to the new theme while the rest of the page is still fading."""
+    css = (ROOT / "report" / "style.css").read_text()
+    token = r"(--[\w-]+):\s*(#\w+|rgba?\([^)]*\))"
+    light = dict(re.findall(token, re.search(r"^:root \{(.*?)^\}", css, re.S | re.M)[1]))
+    dark = dict(re.findall(token, re.search(r'^:root\[data-theme="dark"\] \{(.*?)^\}', css, re.S | re.M)[1]))
+    assert light.keys() == dark.keys()
+    registered = dict(re.findall(r'@property (--[\w-]+) \{ syntax: "<color>"; inherits: true; initial-value: (.*?); \}', css))
+    assert registered == light
+    fading = re.search(r"html\.theme-switching \{.*?transition-property: (.*?);", css, re.S)[1]
+    assert set(re.findall(r"--[\w-]+", fading)) == light.keys()
+
+
 def test_console_carries_every_casebook_query_verbatim():
     page = build_report.render_console()
     data = console_payload(page)
@@ -175,3 +188,37 @@ def test_every_page_has_the_five_tabs():
         assert re.findall(r'href="([^"]+)"', tabs) == ["index.html", "pricing.html", "ledger.html", "console.html",
                                                        "performance.html"]
         assert re.findall(r'href="([^"]+)" aria-current="page"', tabs) == [name]
+
+
+def test_committed_search_index_is_current():
+    committed = (ROOT / "docs" / "search-index.js").read_text()
+    assert committed == build_report.render_search_index(), (
+        "docs/search-index.js is stale: run `make report` and commit the result")
+
+
+def test_every_search_result_opens_a_real_place():
+    pages = {name: render() for name, render in PAGES.items()}
+    stems = {p.stem for p in (ROOT / "casebook").glob("*.sql")}
+    entries = build_report.search_index(pages)
+    for e in entries:
+        page, _, anchor = e["url"].partition("#")
+        ids = re.findall(r'\bid="([^"]+)"', pages[page])
+        assert not anchor or ids.count(anchor) == 1 or (page == "console.html" and anchor in stems), e
+        assert e["title"] and "<" not in e["title"] + e["text"], e
+    # every chart, glossary term, query and published table can be found
+    everything = re.sub(r"<script>.*?</script>", "", "".join(pages.values()), flags=re.S)
+    kinds = [e["kind"] for e in entries]
+    assert kinds.count("Chart") == everything.count("<figure")
+    assert kinds.count("Term") == everything.count("<dt ") and "<dt>" not in everything
+    assert kinds.count("Query") == len(stems)
+    assert kinds.count("Table") == len(console_payload(pages["console.html"])["tables"])
+
+
+@pytest.mark.parametrize("name", PAGES)
+def test_quick_menu_leads_to_the_next_page_and_the_portfolio(name):
+    menu = re.search(r'<nav class="quick".*?</nav>', PAGES[name](), re.S).group(0)
+    links = re.findall(r'<a href="([^"]+)"', menu)
+    order = list(dict.fromkeys(h for h, _, _ in build_report.TABS))
+    following = order[(order.index(name) + 1) % len(order)]
+    assert following in links and name not in links and len(links) == len(set(links))
+    assert any(h.startswith(build_report.PORTFOLIO_URL) for h in links)

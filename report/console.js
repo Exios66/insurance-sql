@@ -5,7 +5,7 @@
    ranges it needs. */
 (function () {
   "use strict";
-  const D = window.CASE_DATA;
+  const D = window.CASE_DATA, M = window.LedgerMotion;
   const byStem = new Map(D.queries.map((q) => [q.stem, q]));
   const $ = (id) => document.getElementById(id);
   const editor = $("sql"), runBtn = $("run"), restoreBtn = $("restore"), status = $("status");
@@ -33,7 +33,8 @@
     if (current) edits.set(current, editor.value);
     current = stem;
     const q = byStem.get(stem);
-    $("query-title").textContent = `Chapter ${q.chapter}. ${q.title}`;
+    const title = `Chapter ${q.chapter}. ${q.title}`;
+    $("query-title").textContent = title;
     $("query-meta").innerHTML = q.meta;   // built at publish time from the casebook's own header
     const note = $("query-note");
     note.textContent = q.note;
@@ -127,10 +128,23 @@
     errorBox.textContent = "";
   }
 
+  /* the button's icon and label follow the query: play, working, and a tick when rows arrive */
+  const runLabel = $("run-label");
+  let settle;
+  function runState(state) {
+    clearTimeout(settle);
+    runBtn.dataset.state = state;
+    $("sheet").classList.toggle("is-running", state === "running");
+    M.morph(runLabel, state === "running" ? "Running" : "Run query");
+    if (state === "done") settle = setTimeout(() => { runBtn.dataset.state = "idle"; }, 1600);
+  }
+
   async function run() {
     if (running) return;
     running = true;
     runBtn.disabled = true;
+    let outcome = "idle";
+    runState("running");
     clearResult();
     const stem = current, sql = editor.value;
     let started = false;
@@ -144,6 +158,7 @@
       const seconds = (performance.now() - t0) / 1000;
       if (stem !== current) { status.textContent = READY; return; }   // the reader moved on while it ran
       show(table, stem);
+      outcome = "done";
       const n = table.numRows;
       status.textContent = `${n.toLocaleString("en-US")} ${n === 1 ? "row" : "rows"} in ` +
         `${seconds < 10 ? seconds.toFixed(2) : seconds.toFixed(1)} s, on DuckDB ${version} in this browser.`;
@@ -160,6 +175,7 @@
     } finally {
       running = false;
       runBtn.disabled = false;
+      runState(outcome);
     }
   }
 

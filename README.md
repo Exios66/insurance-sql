@@ -102,7 +102,7 @@ uv sync      # Python 3.13, dbt-duckdb, test dependencies
 make all     # lint the SQL, fetch + hash-check the data, build and test the warehouse, run the golden tests
 ```
 
-`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing), `docs/ledger.html` (SQL patterns, synthetic), `docs/console.html` (the SQL console) and `docs/performance.html` (query performance), from the exported results. `make lint` runs sqlfluff over the dbt models, their tests and the casebook, with the rules in [`.sqlfluff`](.sqlfluff), which also names each rule left off and why. `make results` exports the results and the console's tables. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
+`make report` rebuilds the published pages, `docs/index.html` (reserving), `docs/pricing.html` (pricing), `docs/ledger.html` (SQL patterns, synthetic), `docs/console.html` (the SQL console) and `docs/performance.html` (query performance), with the index their search reads (`docs/search-index.js`), from the exported results. `make interface-check` uses the pages' controls in Chromium, Firefox and WebKit. `make lint` runs sqlfluff over the dbt models, their tests and the casebook, with the rules in [`.sqlfluff`](.sqlfluff), which also names each rule left off and why. `make results` exports the results and the console's tables. The warehouse is written to `build/loss_ledger.duckdb`; the headline numbers are exported to [`results/results.json`](results/results.json), per-book estimates to [`results/backtest_by_triangle.csv`](results/backtest_by_triangle.csv), and every method's per-book intervals to [`results/methods_by_triangle.csv`](results/methods_by_triangle.csv).
 
 ## How it works
 
@@ -161,11 +161,12 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_casebook.py` | Every casebook query reproduces its mart from the published Parquet files alone, and every published file matches the warehouse |
 | `test_postgres.py` (`make postgres`) | The staging, quality and reserving models, bootstrap included, give the same tables on Postgres 16 as on DuckDB, and the functions Postgres is given agree with DuckDB's at edge inputs |
 | `test_performance.py` | Chapter 13's committed timings hold every case the page tells, each pair of queries gave the same answer, and the fixes it times are on by default |
+| `check_interface.cjs` (`make interface-check`) | Search, theme, quick menu, enlarged charts, copy buttons and text morphs work by pointer and keyboard in three browser engines, on a desktop and a phone, hold still under reduced motion, and every enlarged chart shows the same data as the one on the page |
 | `make lint` (sqlfluff) | Every model, dbt test and casebook query follows one style: lower-case keywords, explicit join types and sort directions, qualified columns, no implicit joins |
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
-`make all` runs every one of these checks but the Postgres comparisons in `test_postgres.py`, which need a server (`make postgres`); it does run that file's check of the comparison's tolerance. `make all` must pass from a clean clone before anything is merged into `main`.
+`make all` runs every one of these checks but two: the Postgres comparisons in `test_postgres.py`, which need a server (`make postgres`), though it does run that file's check of the comparison's tolerance; and the browser check in `check_interface.cjs`, which needs Node and Playwright (`make interface-check`). `make all` must pass from a clean clone before anything is merged into `main`.
 
 ## Data
 
@@ -189,10 +190,10 @@ The pricing case, and the claim amounts and exposures of the synthetic ledger, u
 ├── dbt/                 models (staging → intermediate → marts), seeds, macros, tests
 ├── tests/               golden tests against chainladder, SciPy and Mack (1993)
 ├── casebook/            one standalone query per chapter, run by the SQL console
-├── scripts/             data fetch with hash check; results and console-data export; browser check; Postgres build; performance study
+├── scripts/             data fetch with hash check; results and console-data export; browser checks; Postgres build; performance study
 ├── data/manifest.csv    raw data source and SHA-256 pin (data/raw/ is git-ignored)
 ├── results/             exported headline numbers and per-book estimates; chapter 13's timings
-├── report/              template, styles and charts for the published report
+├── report/              templates, styles, charts, controls and motion for the published report
 ├── .sqlfluff            the SQL lint rules (make lint), and the ones left off with their reasons
 ├── docs/                the built report and the console's Parquet tables (served by GitHub Pages; generated, do not edit)
 ├── prototype/           the original feasibility prototype, kept for provenance
