@@ -79,7 +79,8 @@
   tip.className = "tooltip";
   tip.setAttribute("role", "status");
   document.body.appendChild(tip);
-  function showTip(evt, html) {
+  function showTip(evt, html, silent) {   // silent: what is focused already says the same
+    tip.setAttribute("aria-live", silent ? "off" : "polite");
     tip.innerHTML = html;
     tip.style.display = "block";
     const r = tip.getBoundingClientRect();
@@ -133,19 +134,26 @@
   function crosshair(f, xs, fn, label) {
     /* nearest-x crosshair over the whole plot area. It is also a keyboard slider: arrow keys
        step one point, Page Up and Page Down ten, Home and End jump to the ends, and screen
-       readers hear the same text as the tooltip. */
+       readers hear the tooltip's text as the slider's value. Nothing inside an image is sure
+       to reach them, so the chart becomes a group with its label, and the drawing is hidden. */
+    f.svg.setAttribute("role", "group");
+    f.g.setAttribute("aria-hidden", "true");
     const v = el("line", { y1: f.py[1], y2: f.py[0], class: "crosshair" }, f.g);
     v.style.display = "none";
     const r = el("rect", { x: f.px[0], y: f.py[1], width: f.px[1] - f.px[0], height: f.py[0] - f.py[1], class: "hit",
       tabindex: 0, role: "slider", "aria-label": label, "aria-valuemin": 1, "aria-valuemax": xs.length }, f.svg);
     let cur = 0;
-    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "");
-    function place(i) {
+    const plain = (html) => html.replace(/<br>/g, ". ").replace(/<[^>]+>/g, "").replace(/ · /g, ", ");
+    function set(i) {
       cur = i;
-      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
       r.setAttribute("aria-valuenow", i + 1);
       r.setAttribute("aria-valuetext", plain(fn(i)));
     }
+    function place(i) {
+      set(i);
+      v.setAttribute("x1", f.x(xs[i])); v.setAttribute("x2", f.x(xs[i])); v.style.display = "";
+    }
+    set(0);   // a slider has a value before anyone moves it
     function atPoint(i) {
       const pt = f.svg.createSVGPoint(); pt.x = f.x(xs[i]); pt.y = f.py[1];
       const s = pt.matrixTransform(f.svg.getScreenCTM());
@@ -157,10 +165,10 @@
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
       place(best);
-      showTip(e, fn(best));
+      showTip(e, fn(best), true);
     });
     r.addEventListener("mouseleave", () => { v.style.display = "none"; hideTip(); });
-    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur)); });
+    r.addEventListener("focus", () => { place(cur); showTip(atPoint(cur), fn(cur), true); });
     r.addEventListener("blur", () => { v.style.display = "none"; hideTip(); });
     r.addEventListener("keydown", (e) => {
       const last = xs.length - 1;
@@ -172,7 +180,7 @@
       else return;
       e.preventDefault();
       place(i);
-      showTip(atPoint(i), fn(i));
+      showTip(atPoint(i), fn(i), true);
     });
   }
 

@@ -213,6 +213,33 @@ async function check(engine, url) {
       await until(page, () => !document.querySelector(".morph"), "a finished morph leaves its letters behind");
       await until(page, () => document.querySelector(".copy-label").textContent === "Copy", "the copy button does not reset");
     },
+    async sliders() {   // a chart read by arrow keys: a screen reader finds the slider, its value, and hears each step once
+      for (const [name, count] of [["index.html", 1], ["pricing.html", 1], ["ledger.html", 2]]) {
+        const page = await open(name), sliders = page.locator('main [role="slider"]');
+        expect(await sliders.count() === count, `${name}: expected ${count} chart sliders`);
+        for (let i = 0; i < count; i++) {
+          const slider = sliders.nth(i), what = `${name}: chart slider ${i + 1}`;
+          const read = () => slider.evaluate((e) => ({ now: +e.getAttribute("aria-valuenow"), max: +e.getAttribute("aria-valuemax"),
+            text: e.getAttribute("aria-valuetext") || "", image: !!e.closest('[role="img"], [aria-hidden="true"]'),
+            tip: document.querySelector(".tooltip").getAttribute("aria-live") }));
+          const first = await read();
+          expect(first.now === 1 && first.text, `${what} has no value until it is used`);
+          expect(!first.image, `${what} is inside an image, which can hide it from screen readers`);
+          await slider.focus();
+          await page.keyboard.press("ArrowRight");
+          const next = await read();
+          expect(next.now === 2 && next.text !== first.text && !/[<>&·]/.test(next.text), `${what} does not say its new value plainly`);
+          expect(next.tip === "off", `${what} is read twice, by its value and by the tooltip`);
+          await page.keyboard.press("End");
+          expect((await read()).now === next.max, `${what} does not reach the end`);
+        }
+        if (engine === "chromium") {   // and in the tree the browser hands to a screen reader
+          const cdp = await page.context().newCDPSession(page), { nodes } = await cdp.send("Accessibility.getFullAXTree");
+          const heard = nodes.filter((n) => !n.ignored && n.role.value === "slider" && n.name.value && n.value !== undefined);
+          expect(heard.length === count, `${name}: a screen reader is given ${heard.length} of ${count} chart sliders`);
+        }
+      }
+    },
     async calm() {   // reduced motion: the same controls, with nothing moving
       const page = await open("index.html", { reducedMotion: "reduce" });
       const moving = () => page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".morph").length);
