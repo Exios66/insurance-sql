@@ -319,14 +319,19 @@ async function check(engine, url, taken) {
         expect(!r.over && !r.up, `${what} make something scroll that should not`);
         if (width >= 1024) expect(r.fits, `${what} do not all fit`);
         await page.locator(".cases a").first().focus();
+        const whole = () => {
+          const a = document.activeElement.getBoundingClientRect(), nav = document.activeElement.closest(".cases"), box = nav?.getBoundingClientRect();
+          return !!nav && a.left >= box.left + (nav.scrollLeft > 1 ? 28 : -1) && a.right <= box.right - (nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1 ? 28 : -1);
+        };
         for (let i = 1; i < 5; i++) {
           await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
-          const whole = () => {
-            const a = document.activeElement.getBoundingClientRect(), nav = document.activeElement.closest(".cases"), box = nav?.getBoundingClientRect();
-            return !!nav && a.left >= box.left + (nav.scrollLeft > 1 ? 28 : -1) && a.right <= box.right - (nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1 ? 28 : -1);
-          };
           await until(page, `(${whole})()`, `${what} leave one cut off or faded when it is reached by keyboard`);
         }
+        await page.locator(name === "performance.html" ? ".cases a >> nth=0" : ".cases a >> nth=4").focus();   // the end furthest from the open page's
+        await page.setViewportSize({ width: width - 10, height: 800 });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await until(page, `(${whole})()`, `${what} lose the one in use when the window is resized`);
+        await page.evaluate(() => document.activeElement.blur());   // the next width starts from the open page's
       }
     }),
     async calm() {   // reduced motion: the same controls, with nothing moving

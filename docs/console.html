@@ -2317,7 +2317,7 @@ window.LedgerMotion = (function () {
       tabs.classList.toggle("more-after", tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 1);
     };
     const settle = () => {
-      const a = tabs.querySelector("[aria-current]");
+      const a = tabs.querySelector(":focus-visible") || tabs.querySelector("[aria-current]");   // a resize keeps the tab in use
       if (a) tabs.scrollLeft = a.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - a.offsetWidth) / 2;   // at once: nothing moves on arrival
       more();
     };
