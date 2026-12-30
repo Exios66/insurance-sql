@@ -214,8 +214,9 @@ async function check(engine, url) {
       await until(page, () => document.querySelector(".copy-label").textContent === "Copy", "the copy button does not reset");
     },
     async sliders() {   // every chart is one Tab stop, read by arrow keys: a screen reader finds it, its value, and hears each step once
-      for (const name of ["index.html", "pricing.html", "ledger.html"]) {
-        const page = await open(name, { reducedMotion: "reduce" }), sliders = page.locator('main [role="slider"]'), count = await sliders.count();
+      for (const file of ["index.html", "pricing.html", "ledger.html"]) for (const size of [DESKTOP, PHONE]) {
+        const name = `${file} at ${size.viewport.width} px`;
+        const page = await open(file, { ...size, reducedMotion: "reduce" }), sliders = page.locator('main [role="slider"]'), count = await sliders.count();
         const charts = await page.evaluate(() => ({ drawn: document.querySelectorAll("main svg.chart").length,
           stops: document.querySelectorAll('main svg.chart [tabindex="0"], main svg.chart[tabindex="0"]').length }));
         expect(count > 0 && count === charts.drawn, `${name}: ${count} of ${charts.drawn} charts can be read by arrow keys`);
@@ -224,7 +225,7 @@ async function check(engine, url) {
           const slider = sliders.nth(i), what = `${name}: chart slider ${i + 1}`;
           const read = () => slider.evaluate((e) => ({ now: +e.getAttribute("aria-valuenow"), max: +e.getAttribute("aria-valuemax"),
             text: e.getAttribute("aria-valuetext") || "", name: e.getAttribute("aria-label"), image: !!e.closest('[role="img"], [aria-hidden="true"]'),
-            tip: document.querySelector(".tooltip").getAttribute("aria-hidden"), shown: document.querySelector(".tooltip").style.display === "block" }));
+            tip: document.querySelector(".tooltip").getAttribute("aria-live"), shown: document.querySelector(".tooltip").style.display === "block" }));
           const first = await read();
           expect(first.now === 1 && first.text && first.name, `${what} has no name or value until it is used`);
           expect(!first.image, `${what} is inside an image, which can hide it from screen readers`);
@@ -232,13 +233,21 @@ async function check(engine, url) {
           await page.keyboard.press("ArrowRight");
           const next = await read();
           expect(next.now === 2 && next.text !== first.text && !/[<>&·]/.test(next.text), `${what} does not say its new value plainly`);
-          expect(next.tip === "true", `${what} is read twice, by its value and by the tooltip`);
+          expect(next.tip === "off", `${what} is read twice, by its value and by the tooltip`);
           await page.keyboard.press("End");
           const end = await read();
           expect(end.now === end.max && end.shown, `${what} does not reach the end, or shows nothing there`);
           expect(await slider.evaluate((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }), `${what} steps out of view`);
           await page.keyboard.press("Escape");
           expect(!(await read()).shown, `${what}: Escape does not put the tooltip away`);
+          // by pointer alone nothing is focused, so the tooltip has to speak
+          await slider.evaluate((e) => { e.blur(); e.scrollIntoView({ block: "center" }); });
+          const box = await slider.evaluate((e) => { const m = e.classList.contains("stepper") ? e.ownerSVGElement.querySelector(".hit") : e; m.scrollIntoView({ block: "center" });
+            const r = m.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+          await page.mouse.move(...box);
+          const hover = await read();
+          expect(hover.shown && hover.tip === "polite", `${what}: a value read by pointer is not shown and announced`);
+          await page.mouse.move(0, 0);
         }
         if (engine === "chromium") {   // and in the tree the browser hands to a screen reader
           const cdp = await page.context().newCDPSession(page), { nodes } = await cdp.send("Accessibility.getFullAXTree");

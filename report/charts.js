@@ -77,9 +77,11 @@
   /* ---------- tooltip ---------- */
   const tip = document.createElement("div");
   tip.className = "tooltip";
-  tip.setAttribute("aria-hidden", "true");   // for the eye: a chart's slider says the same to a screen reader
+  tip.setAttribute("role", "status");
   document.body.appendChild(tip);
-  function showTip(evt, html) {
+  /* read by pointer, the tooltip announces itself; it is silent while a focused slider says the same */
+  function showTip(evt, html, silent = false) {
+    tip.setAttribute("aria-live", silent ? "off" : "polite");
     tip.innerHTML = html;
     tip.style.display = "block";
     const r = tip.getBoundingClientRect();
@@ -111,7 +113,7 @@
       r.setAttribute("aria-valuetext", plain(read(i)));
     }
     function go(i) { set(i); place(i, r); }
-    function show() { go(cur); showTip(at(cur, r), read(cur)); }
+    function show() { go(cur); showTip(at(cur, r), read(cur), true); }
     set(0);   // a slider has a value before anyone moves it
     r.addEventListener("focus", show);
     r.addEventListener("blur", () => { hide(); hideTip(); });
@@ -161,7 +163,7 @@
     all.forEach((t, i) => t.addEventListener("click", (e) => {   // a pointer leaves the keyboard where it chose
       s.go(i);
       s.rect.focus({ preventScroll: true });
-      showTip(e, marks.get(t)());
+      showTip(e, marks.get(t)(), true);
     }));
   }
 
@@ -215,7 +217,7 @@
       let best = 0;
       xs.forEach((xv, i) => { if (Math.abs(f.x(xv) - loc.x) < Math.abs(f.x(xs[best]) - loc.x)) best = i; });
       s.go(best);
-      showTip(e, fn(best));
+      showTip(e, fn(best), document.activeElement === s.rect);
     });
     s.rect.addEventListener("mouseleave", () => { hide(); hideTip(); });
   }
