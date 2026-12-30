@@ -1606,17 +1606,20 @@ window.LedgerMotion = (function () {
   tip.setAttribute("role", "status");
   document.body.appendChild(tip);
   /* read by pointer, the tooltip announces itself; it is silent while a focused slider says the same */
+  let shown = "";
   function showTip(evt, html, silent = false) {
-    tip.setAttribute("aria-live", silent ? "off" : "polite");
-    tip.innerHTML = html;
-    tip.style.display = "block";
+    if (html !== shown) {   // moving within one mark must not say it again
+      tip.setAttribute("aria-live", silent ? "off" : "polite");
+      tip.innerHTML = shown = html;
+      tip.style.display = "block";
+    }
     const r = tip.getBoundingClientRect();
     let x = evt.clientX + 14, y = evt.clientY + 14;
     if (x + r.width > window.innerWidth - 8) x = Math.max(8, evt.clientX - r.width - 14);
     if (y + r.height > window.innerHeight - 8) y = evt.clientY - r.height - 14;
     tip.style.left = x + "px"; tip.style.top = y + "px";
   }
-  function hideTip() { tip.style.display = "none"; }
+  function hideTip() { tip.style.display = "none"; shown = ""; }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
 
   /* ---------- reading a chart by keyboard ---------- */
@@ -2785,6 +2788,7 @@ window.LedgerMotion = (function () {
       for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
     };
     new ResizeObserver(fit).observe(pre);
+    document.fonts?.addEventListener("loadingdone", fit);   // a late font changes the code's width, not its box's
   });
 })();
 </script>

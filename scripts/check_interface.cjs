@@ -33,21 +33,26 @@ async function check(engine, url) {
   const failures = [];
   let browser;
   const expect = (ok, what) => { if (!ok) failures.push(`${engine}: ${what}`); };
-  const open = async (name, options = {}) => {
+  const open = async (name, options = {}, fontDelay = 0) => {
     const context = await browser.newContext({ ...DESKTOP, colorScheme: "light", ...options });
     context.setDefaultTimeout(LIMIT);
     const page = await context.newPage();
     page.on("pageerror", (e) => failures.push(`${engine}: ${name}: page error: ${e.message}`));
+    if (fontDelay) await page.route("**/*.woff2", async (route) => { await new Promise((r) => setTimeout(r, fontDelay)); await route.continue(); });
     await page.goto(url + name);
     return page;
   };
   const until = async (page, fn, what, arg) => {
-    try { await page.waitForFunction(fn, arg, { timeout: 5000 }); return true; } catch { expect(false, what); return false; }
+    try { await page.waitForFunction(fn, arg, { timeout: 5000 }); return true; } catch (e) {
+      expect(false, e.name === "TimeoutError" ? what : `${what} (${e.message.split("\n")[0]})`);   // a crash is not a slow page
+      return false;
+    }
   };
   const focused = (page) => page.evaluate(() => document.activeElement.id || document.activeElement.className);
 
   // a click that cannot land should say so soon, not after Playwright's half minute
   const LIMIT = 8000;
+  const each = (what, files, task) => Object.fromEntries(files.map((file) => [`${what}, ${file}`, () => task(file)]));
   const tasks = {
     async search() {
       const page = await open("index.html");
@@ -213,8 +218,8 @@ async function check(engine, url) {
       await until(page, () => !document.querySelector(".morph"), "a finished morph leaves its letters behind");
       await until(page, () => document.querySelector(".copy-label").textContent === "Copy", "the copy button does not reset");
     },
-    async sliders() {   // every chart is one Tab stop, read by arrow keys: a screen reader finds it, its value, and hears each step once
-      for (const file of ["index.html", "pricing.html", "ledger.html"]) for (const size of [DESKTOP, PHONE]) {
+    ...each("charts", ["index.html", "pricing.html", "ledger.html"], async (file) => {   // every chart is one Tab stop, read by arrow keys: a screen reader finds it, its value, and hears each step once
+      for (const size of [DESKTOP, PHONE]) {
         const name = `${file} at ${size.viewport.width} px`;
         const page = await open(file, { ...size, reducedMotion: "reduce" }), sliders = page.locator('main [role="slider"]'), count = await sliders.count();
         const charts = await page.evaluate(() => ({ drawn: document.querySelectorAll("main svg.chart").length,
@@ -247,6 +252,9 @@ async function check(engine, url) {
           await page.mouse.move(...box);
           const hover = await read();
           expect(hover.shown && hover.tip === "polite", `${what}: a value read by pointer is not shown and announced`);
+          await page.evaluate(() => { window.words = document.querySelector(".tooltip").firstChild; });
+          await page.mouse.move(box[0], box[1] + 1);   // down: a pixel across can be the next point
+          expect(await page.evaluate(() => window.words === document.querySelector(".tooltip").firstChild), `${what}: moving within one mark says it again`);
           await page.mouse.move(0, 0);
         }
         if (engine === "chromium") {   // and in the tree the browser hands to a screen reader
@@ -256,6 +264,8 @@ async function check(engine, url) {
         }
         await page.context().close();
       }
+    }),
+    async triangle() {   // a grid: Up and Down change row, and a pointer and the keyboard share one place in it
       const page = await open("index.html"), triangle = page.locator('#triangle [role="slider"]');
       const cell = () => triangle.getAttribute("aria-valuetext");
       await triangle.focus();
@@ -266,21 +276,26 @@ async function check(engine, url) {
       await page.locator("#triangle .hit:not([role])").nth(34).click();
       expect((await cell()).startsWith(`Accident year ${year + 3}, development year 5.`), "choosing a cell by pointer does not move the triangle's slider");
       expect(await triangle.evaluate((e) => e === document.activeElement), "choosing a cell by pointer does not leave the keyboard there");
+      const chosen = await page.locator("#triangle .hit:not([role])").nth(34).boundingBox();
+      await page.mouse.move(chosen.x + chosen.width / 2 + 3, chosen.y + chosen.height / 2 + 3);
+      expect(await page.getAttribute(".tooltip", "aria-live") === "off", "moving within a chosen cell says it again");
       await page.locator("#triangle .controls button").nth(1).click();
       expect(await triangle.count() === 1 && +await triangle.getAttribute("aria-valuenow") === 1, "another book's triangle has no slider");
       await page.locator("#triangle .enlarge").click();
       await until(page, () => document.querySelector('dialog[open] [role="slider"][aria-valuetext]'), "an enlarged triangle has no slider");
     },
-    async tables() {   // code that is too wide can be scrolled by keyboard, and every table says which column a header heads
-      for (const name of PAGES) for (const size of [DESKTOP, PHONE]) {
-        const page = await open(name, size);
+    ...each("code and tables", PAGES, async (name) => {   // code that is too wide can be scrolled by keyboard, and every table says which column a header heads
+      for (const size of [DESKTOP, PHONE]) {
+        const page = await open(name, size, 400);   // late fonts: the code is measured before they arrive, and again after
+        await page.evaluate(() => document.fonts.ready);
         await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
-        const stuck = () => [...document.querySelectorAll("main pre")].filter((e) => (e.scrollWidth > e.clientWidth) !== (e.tabIndex === 0 && !!e.getAttribute("aria-label"))).length;
+        const stuck = () => [...document.querySelectorAll("main pre")].filter((e) => e.scrollWidth > e.clientWidth
+          ? e.tabIndex !== 0 || !e.getAttribute("aria-label") : e.hasAttribute("tabindex")).length;
         await until(page, `(${stuck})() === 0`, `${name}: at ${size.viewport.width} px, code that scrolls cannot be reached by keyboard, or code that does not scroll takes a Tab stop`);
         expect(await page.evaluate(() => document.querySelectorAll("main th:not([scope])").length) === 0, `${name}: table headers without a scope`);
         await page.context().close();
       }
-    },
+    }),
     async calm() {   // reduced motion: the same controls, with nothing moving
       const page = await open("index.html", { reducedMotion: "reduce" });
       const moving = () => page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".morph").length);

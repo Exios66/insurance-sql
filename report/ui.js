@@ -421,5 +421,6 @@
       for (const k in named) if (wide) pre.setAttribute(k, named[k]); else pre.removeAttribute(k);
     };
     new ResizeObserver(fit).observe(pre);
+    document.fonts?.addEventListener("loadingdone", fit);   // a late font changes the code's width, not its box's
   });
 })();
