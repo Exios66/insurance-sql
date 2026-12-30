@@ -62,6 +62,8 @@ async function check(engine, url) {
       await until(page, () => location.hash === "#term-cape-cod", "Enter does not go to the selected result");
       await until(page, () => { const r = document.getElementById("term-cape-cod").getBoundingClientRect(); return r.top > 40 && r.bottom < innerHeight; },
         "the result is not scrolled into view");
+      expect(await page.evaluate(() => { const at = document.activeElement;
+        return at.id === "term-cape-cod" && getComputedStyle(at).outlineStyle === "solid"; }), "focus is not shown on the result");
       expect(await page.evaluate(() => !document.querySelector(".finder.is-open") && !document.querySelector(".toc").inert), "the search stays open after a result");
       await page.evaluate(() => document.activeElement.blur());
       await page.keyboard.press("/");
@@ -87,13 +89,29 @@ async function check(engine, url) {
       await page.keyboard.press("Enter");
       await until(page, () => /Chapter 12/.test(document.getElementById("query-title").textContent), "a query on the open page is not chosen");
     },
+    async indexRetry() {   // an index that arrives broken, or not at all, is fetched again on the next key
+      const page = await open("index.html");
+      for (const broken of [{ status: 200, contentType: "text/javascript", body: "" }, { status: 503, body: "" }]) {
+        await page.reload();
+        await page.route("**/search-index.js", (route) => route.fulfill(broken));
+        await page.click("#finder-open");
+        await until(page, () => /did not load/.test(document.getElementById("finder-note").textContent), "a failed index is not reported");
+        await page.unroute("**/search-index.js");
+        await page.keyboard.type("cape cod");
+        await until(page, () => document.querySelector(".hit-row"), `search does not recover from a failed index (${broken.status})`);
+      }
+    },
+    async forcedColours() {   // forced colours hold still too, scrolling included
+      const page = await open("index.html", { forcedColors: "active" });
+      if (!await page.evaluate(() => matchMedia("(forced-colors: active)").matches)) return;   // this engine cannot emulate them
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior) === "auto", "forced colours still scroll smoothly");
+    },
     async theme() {
       const page = await open("index.html");
       const back = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
       const light = await back();
       await page.click("#theme-toggle");
-      await page.waitForTimeout(450);
-      expect(await back() !== light, "the theme button changes nothing");
+      await until(page, (was) => getComputedStyle(document.body).backgroundColor !== was, "the theme button changes nothing", light);
       expect(await page.getAttribute("#theme-toggle", "aria-label") === "Switch to light theme", "the theme button's label is stale");
       await page.goto(url + "pricing.html");
       expect(await page.evaluate(() => document.documentElement.dataset.theme) === "dark", "the theme is not kept on the next page");
@@ -107,7 +125,7 @@ async function check(engine, url) {
         await page.click("#quick-toggle");
         await page.waitForTimeout(700);
         const inside = await page.evaluate(() => [...document.querySelectorAll("#quick-list a, #quick-list button")]
-          .every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.height >= 44; }));
+          .every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && r.height >= 44; }));
         expect(inside, "a quick menu item is off screen or under 44 px");
         await page.keyboard.press("ArrowUp");
         expect(await focused(page) === "quick-top", "the arrow keys do not move through the quick menu");
@@ -124,6 +142,25 @@ async function check(engine, url) {
           "the search opened from the quick menu is off screen");
       }
     },
+    async quickMenuShort() {   // a phone on its side, or a page zoomed to 400%: every item can still be brought into view
+      for (const viewport of [{ width: 568, height: 320 }, { width: 320, height: 256 }]) {
+        const page = await open("pricing.html", { viewport });
+        await page.evaluate(() => scrollTo({ top: 1600, behavior: "instant" }));
+        await until(page, () => document.querySelector(".quick.is-on"), "the quick menu does not appear on scrolling");
+        await page.click("#quick-toggle");
+        await page.waitForTimeout(700);
+        const lost = [];
+        for (let i = 0; i < await page.locator("#quick-list li").count(); i++) {   // up the list, as the arrow key goes
+          await page.keyboard.press("ArrowUp");
+          const seen = await page.waitForFunction(() => {
+            const e = document.activeElement, r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return e.closest("#quick-list") && r.left >= 0 && r.right <= innerWidth && hit && e.contains(hit);
+          }, null, { timeout: 1500 }).catch(() => null);
+          if (!seen) lost.push(await page.evaluate(() => document.activeElement.textContent.trim()));
+        }
+        expect(!lost.length, `at ${viewport.width} by ${viewport.height} px the quick menu hides ${lost.join(", ")}`);
+      }
+    },
     async enlarge() {
       for (const [name, size] of [["index.html", DESKTOP], ["index.html", PHONE], ["pricing.html", DESKTOP], ["ledger.html", PHONE]]) {
         const page = await open(name, size);
@@ -132,11 +169,22 @@ async function check(engine, url) {
         for (let i = 0; i < count; i++) {
           const button = page.locator(".enlarge").nth(i), what = await button.getAttribute("aria-label");
           await button.scrollIntoViewIfNeeded();
+          await page.evaluate(() => {   // the narrowest the sheet gets on its way, as a share of its own width
+            window.narrowest = 1;
+            const look = () => {
+              const sheet = document.querySelector("dialog[open] .lightbox-sheet");
+              if (sheet) window.narrowest = Math.min(window.narrowest, sheet.getBoundingClientRect().width / sheet.offsetWidth);
+              if (!sheet || sheet.getAnimations().length) requestAnimationFrame(look);
+            };
+            look();
+          });
           await button.click();
-          await until(page, () => document.querySelector("dialog.is-shown") && !document.querySelector(".genie"), `${what}: does not open`);
+          await until(page, () => document.querySelector("dialog.is-shown") && !document.querySelector(".lightbox-sheet").getAnimations().length, `${what}: does not open`);
+          expect(await page.evaluate(() => window.narrowest) > 0.85, `${what}: opens with more than a slight lean`);
+          expect(await page.evaluate(() => !!document.activeElement.closest("dialog")), `${what}: focus is not in the enlarged chart`);
           const state = await page.evaluate(() => ({ svg: document.querySelectorAll(".lightbox-chart svg").length,
-            seen: getComputedStyle(document.querySelector(".lightbox-sheet")).visibility, tip: !!document.querySelector("dialog .tooltip") }));
-          expect(state.svg > 0 && state.seen === "visible" && state.tip, `${what}: is empty or hidden`);
+            seen: getComputedStyle(document.querySelector(".lightbox-sheet")).opacity, tip: !!document.querySelector("dialog .tooltip") }));
+          expect(state.svg > 0 && state.seen === "1" && state.tip, `${what}: is empty or hidden`);
           const same = await page.evaluate((n) => {
             const data = (box) => [...box.querySelectorAll("details.table-view")].map((d) => d.textContent).join();
             const small = data(document.querySelectorAll("main figure")[n]);
@@ -150,7 +198,7 @@ async function check(engine, url) {
             expect(Math.abs(await width() - before) < 0.5, "the enlarged triangle changes size with the book");
           }
           await page.keyboard.press("Escape");
-          await until(page, () => !document.querySelector("dialog[open]") && !document.querySelector(".genie"), `${what}: does not close`);
+          await until(page, () => !document.querySelector("dialog[open]"), `${what}: does not close`);
           await until(page, (l) => document.activeElement.getAttribute("aria-label") === l && !document.querySelector("dialog .tooltip"),
             `${what}: focus or the tooltip is not returned`, what);
         }
@@ -158,19 +206,16 @@ async function check(engine, url) {
     },
     async labels() {
       const page = await open("console.html");
-      await page.locator(".ch-list a").nth(3).click();
-      const title = await page.locator(".ch-list a").nth(3).locator(".ch-q").textContent();
-      expect((await page.textContent("#query-title")).endsWith(title), "a morphing title does not hold its new text at once");
-      await until(page, () => !document.querySelector(".morph"), "a finished morph leaves its letters behind");
       const copy = page.locator(".copy").first();
       await copy.scrollIntoViewIfNeeded();
       await copy.click();
       await until(page, () => /^(Copied|Selected)$/.test(document.querySelector(".copy-label").textContent), "the copy button does not confirm");
+      await until(page, () => !document.querySelector(".morph"), "a finished morph leaves its letters behind");
       await until(page, () => document.querySelector(".copy-label").textContent === "Copy", "the copy button does not reset");
     },
     async calm() {   // reduced motion: the same controls, with nothing moving
       const page = await open("index.html", { reducedMotion: "reduce" });
-      const moving = () => page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".genie, .morph").length);
+      const moving = () => page.evaluate(() => document.getAnimations().length + document.querySelectorAll(".morph").length);
       await page.click("#finder-open");
       expect(await moving() === 0, "the search moves under reduced motion");
       await page.keyboard.press("Escape");

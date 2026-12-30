@@ -3,7 +3,8 @@
    simply shown. Durations and easing match the portfolio's (--motion-* in style.css).
      morph(el, text)          one label turns into the next, letter by letter
      arc(el, dx, dy, opts)    an element travels a curve between an offset and its seat
-     genie(el, target, opts)  a sheet is drawn into, or poured out of, a small button */
+     genie(el, target, opts)  a sheet leans in from its button, or back towards it
+   Keep them small: motion here is feedback, and should not be what the reader looks at. */
 window.LedgerMotion = (function () {
   "use strict";
   const query = matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)");
@@ -11,7 +12,6 @@ window.LedgerMotion = (function () {
   const EASE = "cubic-bezier(.2, .7, .2, 1)";
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const mix = (a, b, t) => a + (b - a) * t;
-  const smooth = (t) => t * t * (3 - 2 * t);
 
   /* ---------- text morph ---------- */
   /* Which letters stay: in a short label the longest common subsequence, in a long one only
@@ -75,7 +75,7 @@ window.LedgerMotion = (function () {
       moves.push([s, frames, options]);
     };
     [...from].forEach((ch, i) => { if (!used.has(i)) letter(ch, before[i],
-      [{ opacity: 1 }, { opacity: 0, transform: "translateY(-.32em) scale(.9)", filter: "blur(2px)" }],
+      [{ opacity: 1 }, { opacity: 0, transform: "translateY(-.18em)" }],
       { duration: 170, easing: "ease-in" }); });
     [...to].forEach((ch, i) => {
       if (map.has(i)) {
@@ -83,7 +83,7 @@ window.LedgerMotion = (function () {
         if (a && b) letter(ch, b, [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }],
           { duration: 320, easing: EASE });
       } else letter(ch, after[i],
-        [{ opacity: 0, transform: "translateY(.36em) scale(.9)", filter: "blur(2px)" }, { opacity: 1, transform: "none", filter: "blur(0)" }],
+        [{ opacity: 0, transform: "translateY(.18em)" }, { opacity: 1, transform: "none" }],
         { duration: 260, delay: 60 + Math.min(i, 20) * 9, easing: EASE });
     });
     host.appendChild(layer);
@@ -95,8 +95,8 @@ window.LedgerMotion = (function () {
     const end = () => {
       if (over) return;
       over = true;
+      layer.remove();   // first, so that nothing after it can leave the letters on the page
       running.forEach((a) => a.cancel());
-      layer.remove();
       el.classList.remove("is-morphing");
       morphing.delete(el);
     };
@@ -107,79 +107,32 @@ window.LedgerMotion = (function () {
 
   /* ---------- arc ---------- */
   /* a quadratic curve from (dx, dy) to the element's own place, bowed sideways by `bend` */
-  function arc(el, dx, dy, { bend = 0.35, back = false, duration = 360, delay = 0 } = {}) {
+  function arc(el, dx, dy, { bend = 0.2, back = false, duration = 360, delay = 0 } = {}) {
     if (still()) return null;
     const cx = dx / 2 + dy * bend, cy = dy / 2 - dx * bend, frames = [];
     for (let k = 0; k <= 12; k++) {
       const t = k / 12, u = 1 - t;
-      frames.push({ transform: `translate(${u * u * dx + 2 * u * t * cx}px, ${u * u * dy + 2 * u * t * cy}px) scale(${mix(0.4, 1, t)})`,
+      frames.push({ transform: `translate(${u * u * dx + 2 * u * t * cx}px, ${u * u * dy + 2 * u * t * cy}px) scale(${mix(0.92, 1, t)})`,
         opacity: clamp(t * 2.4) });
     }
     return el.animate(back ? frames.reverse() : frames,
-      { duration, delay, easing: back ? "cubic-bezier(.5, 0, .8, .4)" : "cubic-bezier(.2, .9, .25, 1.06)", fill: "both" });
+      { duration, delay, easing: back ? "cubic-bezier(.5, 0, .8, .4)" : EASE, fill: "both" });
   }
 
   /* ---------- genie ---------- */
-  /* The sheet is cut into bands. Each frame places every band's top and bottom edge on the
-     curve between the sheet and the button, and a projective transform fits the band between
-     them, so the outline stays smooth with few bands. The rows nearest the button go first;
-     where the button lies behind the sheet, the shorter side goes in as one piece. */
-  function genie(el, target, { back = false, layer = document.body, duration = 480 } = {}) {
-    if (still()) return Promise.resolve();
+  /* A hint of one: the sheet fades in from a slight tilt, its edge nearest the button narrowed
+     towards it, and leaves the same way. It never becomes a funnel, so its text stays legible. */
+  async function genie(el, target, { back = false, duration = 240 } = {}) {
+    if (still()) return;
     const r = el.getBoundingClientRect(), t = target.getBoundingClientRect();
-    if (!r.width || !r.height) return Promise.resolve();
-    const tx = t.left + t.width / 2, ty = t.top + t.height / 2, tw = Math.max(4, t.width * 0.7);
-    const source = el.cloneNode(true);
-    source.querySelectorAll(".hit, .sr-only, details > :not(summary)").forEach((n) => n.remove());
-    source.removeAttribute("id");
-    source.style.cssText = `position:absolute;left:0;margin:0;width:${r.width}px;height:${r.height}px;max-width:none;max-height:none;visibility:visible`;
-    const nodes = source.querySelectorAll("*").length;
-    const N = Math.max(6, Math.min(16, Math.floor(6000 / nodes))), h = r.height / N;
-    const ghost = document.createElement("div");
-    ghost.className = "genie";
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.inert = true;
-    const bands = Array.from({ length: N }, (_, i) => {
-      const band = document.createElement("div"), copy = i ? source.cloneNode(true) : source;
-      band.style.cssText = `width:${r.width}px;height:${h + (i < N - 1 ? 1 : 0)}px`;
-      copy.style.top = -i * h + "px";
-      band.appendChild(copy);
-      ghost.appendChild(band);
-      return band;
-    });
-    layer.appendChild(ghost);
-    bands.forEach((b) => { b.firstChild.scrollTop = el.scrollTop; });
-    el.style.visibility = "hidden";
-    const down = r.bottom - ty > ty - r.top, reach = Math.max(1, down ? r.bottom - ty : ty - r.top);
-    const edge = (v, p) => {
-      const y0 = r.top + v * r.height, far = Math.max(0, down ? y0 - ty : ty - y0) / reach;
-      const qx = smooth(clamp((p - far * 0.34) / 0.56)), qy = Math.pow(clamp((p - 0.12 - far * 0.2) / 0.68), 1.8);
-      const w = mix(r.width, tw, qx);
-      return { x: mix(r.left + r.width / 2, tx, qx) - w / 2, y: mix(y0, ty, qy), w };
-    };
-    const place = (p) => {
-      ghost.style.opacity = 1 - clamp((p - 0.88) / 0.12);
-      let a = edge(0, p);
-      for (let i = 0; i < N; i++) {
-        const b = edge((i + 1) / N, p), k = a.w / b.w, g = (k - 1) / h;
-        bands[i].style.transform = `matrix3d(${a.w / r.width},0,0,0, ${(b.x * k - a.x) / h},${(b.y * k - a.y) / h},0,${g}, 0,0,1,0, ${a.x},${a.y},0,1)`;
-        a = b;
-      }
-    };
-    return new Promise((resolve) => {
-      let t0 = null, painted = false;   // the clock starts once the bands have been painted
-      const finish = () => { ghost.remove(); el.style.visibility = ""; resolve(); };
-      const step = (now) => {
-        if (!ghost.isConnected) return finish();
-        if (!painted) { painted = true; return requestAnimationFrame(step); }
-        if (t0 === null) t0 = now;
-        const p = clamp((now - t0) / duration);
-        place(back ? p : 1 - p);
-        if (p < 1) requestAnimationFrame(step); else finish();
-      };
-      place(back ? 0 : 1);
-      requestAnimationFrame(step);
-    });
+    const x = clamp((t.left + t.width / 2 - r.left) / r.width), y = clamp((t.top + t.height / 2 - r.top) / r.height);
+    const away = { opacity: 0, transform: `perspective(1200px) rotateX(${y < 0.5 ? 6 : -6}deg) scale(.96)` };
+    const here = { opacity: 1, transform: "perspective(1200px) rotateX(0deg) scale(1)" };
+    el.style.transformOrigin = `${100 * x}% ${100 * y}%`;
+    const move = el.animate(back ? [here, away] : [away, here], { duration, easing: back ? "ease-in" : EASE, fill: "both" });
+    const over = new Promise((resolve) => setTimeout(resolve, duration + 300));   // open or close even if the browser stalls it
+    await Promise.race([move.finished.catch(() => {}), over]);
+    move.cancel();
   }
 
   return { still, morph, arc, genie };

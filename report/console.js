@@ -34,7 +34,7 @@
     current = stem;
     const q = byStem.get(stem);
     const title = `Chapter ${q.chapter}. ${q.title}`;
-    if (fromHash) $("query-title").textContent = title; else M.morph($("query-title"), title);
+    $("query-title").textContent = title;
     $("query-meta").innerHTML = q.meta;   // built at publish time from the casebook's own header
     const note = $("query-note");
     note.textContent = q.note;

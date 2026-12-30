@@ -49,9 +49,6 @@
         const r = sheet.getBoundingClientRect();
         sheet.style.setProperty("--gx", at.clientX - r.left + "px");
         sheet.style.setProperty("--gy", at.clientY - r.top + "px");
-        // the halo leans towards the pointer: -1 to 1 across the sheet
-        sheet.style.setProperty("--lx", ((at.clientX - r.left) / r.width * 2 - 1).toFixed(2));
-        sheet.style.setProperty("--ly", ((at.clientY - r.top) / r.height * 2 - 1).toFixed(2));
       });
     }, { passive: true });
   }
@@ -94,8 +91,8 @@
     if (!loading) loading = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = "search-index.js";
-      s.onload = () => (window.LEDGER_INDEX ? resolve(window.LEDGER_INDEX) : reject(new Error("empty index")));
-      s.onerror = () => { s.remove(); loading = null; reject(new Error("no index")); };
+      s.onerror = () => { s.remove(); loading = null; reject(new Error("no index")); };   // the next key tries again
+      s.onload = () => (window.LEDGER_INDEX ? resolve(window.LEDGER_INDEX) : s.onerror());
       document.head.appendChild(s);
     });
     return loading;
@@ -260,8 +257,9 @@
       const b = menuBtn.getBoundingClientRect();
       return rows.map((li, i) => {
         const r = li.getBoundingClientRect();
-        return M.arc(li, b.left + b.width / 2 - (r.right - 24), b.top + b.height / 2 - (r.top + r.height / 2),
-          { back, duration: back ? 180 : 380, delay: back ? (rows.length - 1 - i) * 18 : i * 38 });
+        // a short way along the curve from the button, not the whole flight
+        return M.arc(li, (b.left + b.width / 2 - (r.right - 24)) * 0.12, (b.top + b.height / 2 - (r.top + r.height / 2)) * 0.12,
+          { back, duration: back ? 120 : 240, delay: back ? (rows.length - 1 - i) * 10 : i * 24 });
       }).filter(Boolean);
     };
     const setMenu = (open, refocus) => {
@@ -272,6 +270,7 @@
       if (open) {
         closing = null;
         items.hidden = false;
+        items.scrollTop = items.scrollHeight;   // on a short screen the list scrolls: begin at the button's end
         fly(false).forEach((a) => a.finished.then(() => a.cancel(), () => {}));
       } else {
         const moves = closing = fly(true);
@@ -321,7 +320,7 @@
     });
   }
 
-  /* ---------- enlarge a chart: poured out of its button, and drawn back into it ---------- */
+  /* ---------- enlarge a chart: it leans in from its button, and back towards it ---------- */
   const GROW = '<path d="M14 10 20 4M15 4h5v5"/>', GROW2 = '<path d="M10 14 4 20M9 20H4v-5"/>';
   const drawings = window.LedgerCharts;
   if (drawings && typeof HTMLDialogElement === "function") {
@@ -340,6 +339,7 @@
       const title = caption.querySelector("b");
       if (title) { title.id = "lightbox-title"; box.setAttribute("aria-labelledby", "lightbox-title"); pan.setAttribute("aria-labelledby", "lightbox-title"); }
       box.showModal();
+      box.querySelector(".lightbox-close").focus({ preventScroll: true });   // left to itself, Chromium may choose the sheet, then drop it
       box.appendChild(drawings.tip);   // a dialog covers the page, so the tooltip comes with it
       // drawn at its full desktop size, then scaled up to the sheet; a phone pans across it
       stage.style.width = "760px";
@@ -352,7 +352,7 @@
       stage.style.width = "";
       sheet.scrollTop = pan.scrollLeft = 0;
       box.classList.add("is-shown");
-      await M.genie(sheet, btn, { layer: box });
+      await M.genie(sheet, btn);
       busy = false;
     };
     const close = async () => {
@@ -360,7 +360,7 @@
       busy = true;
       drawings.hideTip();
       box.classList.remove("is-shown");
-      await M.genie(sheet, button, { layer: box, back: true, duration: 440 });
+      await M.genie(sheet, button, { back: true, duration: 180 });
       box.close();
     };
     box.addEventListener("close", () => {   // also reached when the browser closes it without asking

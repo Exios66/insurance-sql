@@ -166,7 +166,7 @@ All of the actuarial work happens in SQL ([`dbt/models`](dbt/models)), on DuckDB
 | `test_results.py` | The committed `results/` and the numbers quoted in this README match the pipeline |
 | `data/manifest.csv` | Every raw file is SHA-256 pinned; any change stops the build |
 
-`make all` runs every one of these checks but the Postgres comparisons in `test_postgres.py`, which need a server (`make postgres`); it does run that file's check of the comparison's tolerance. `make all` must pass from a clean clone before anything is merged into `main`.
+`make all` runs every one of these checks but two: the Postgres comparisons in `test_postgres.py`, which need a server (`make postgres`), though it does run that file's check of the comparison's tolerance; and the browser check in `check_interface.cjs`, which needs Node and Playwright (`make interface-check`). `make all` must pass from a clean clone before anything is merged into `main`.
 
 ## Data
 

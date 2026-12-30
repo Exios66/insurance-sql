@@ -140,6 +140,19 @@ def console_payload(page: str) -> dict:
     return json.loads(data.replace("<\\/", "</"))
 
 
+def test_every_theme_colour_cross_fades():
+    """A token left out snaps to the new theme while the rest of the page is still fading."""
+    css = (ROOT / "report" / "style.css").read_text()
+    token = r"(--[\w-]+):\s*(#\w+|rgba?\([^)]*\))"
+    light = dict(re.findall(token, re.search(r"^:root \{(.*?)^\}", css, re.S | re.M)[1]))
+    dark = dict(re.findall(token, re.search(r'^:root\[data-theme="dark"\] \{(.*?)^\}', css, re.S | re.M)[1]))
+    assert light.keys() == dark.keys()
+    registered = dict(re.findall(r'@property (--[\w-]+) \{ syntax: "<color>"; inherits: true; initial-value: (.*?); \}', css))
+    assert registered == light
+    fading = re.search(r"html\.theme-switching \{.*?transition-property: (.*?);", css, re.S)[1]
+    assert set(re.findall(r"--[\w-]+", fading)) == light.keys()
+
+
 def test_console_carries_every_casebook_query_verbatim():
     page = build_report.render_console()
     data = console_payload(page)
