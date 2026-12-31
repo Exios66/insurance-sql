@@ -170,6 +170,21 @@
     }));
   }
 
+  /* a box takes a Tab stop only while its content overflows, so the arrow keys can scroll it and
+     nobody tabs to one that has nothing to scroll; `named` is set and removed with the stop */
+  function tabStop(box, named = {}) {
+    const set = { tabindex: "0", ...named };
+    const fit = () => {
+      const over = box.scrollWidth > box.clientWidth || box.scrollHeight > box.clientHeight;
+      if (over !== box.hasAttribute("tabindex"))
+        for (const k in set) if (over) box.setAttribute(k, set[k]); else box.removeAttribute(k);
+    };
+    const watch = new ResizeObserver(fit);
+    watch.observe(box);
+    if (box.firstElementChild) watch.observe(box.firstElementChild);   // new rows change the table, not its box
+    return fit;
+  }
+
   /* ---------- table view ---------- */
   function table(host, head, rows, caption) {
     const det = document.createElement("details");
@@ -178,15 +193,15 @@
     const tbl = document.createElement("table");
     tbl.innerHTML = "<thead><tr>" + head.map((h) => `<th scope="col">${h}</th>`).join("") + "</tr></thead><tbody>" +
       rows.map((r) => "<tr>" + r.map((c) => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody>";
-    /* the box that scrolls is a labelled, focusable region, so keyboards can scroll it too */
+    /* the box that scrolls is a labelled region, which keyboards can scroll too */
     const box = document.createElement("div");
     box.className = "table-scroll";
-    box.tabIndex = 0;
     box.setAttribute("role", "region");
     const title = host.closest("figure")?.querySelector("figcaption b")?.textContent;
     box.setAttribute("aria-label", [title || "Chart", caption || "data table"].join(": "));
     box.appendChild(tbl);
     det.appendChild(box);
+    tabStop(box);
     host.appendChild(det);
   }
   function legend(host, items) {
@@ -827,6 +842,9 @@
     markCurrent();
   }
 
+  /* the page's own tables keep their stop without this script; with it, only where they scroll */
+  document.querySelectorAll(".table-scroll[tabindex]").forEach((box) => tabStop(box));
+
   /* a scroll hint above a wide table, shown only while the table overflows its box */
   document.querySelectorAll(".scroll-hint").forEach((hint) => {
     const box = hint.nextElementSibling;
@@ -836,5 +854,5 @@
   });
 
   /* ui.js draws a second, larger copy of a chart in the enlarged view */
-  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip };
+  window.LedgerCharts = { draw: (name, host) => charts[name](host), tip, hideTip, tabStop };
 })();

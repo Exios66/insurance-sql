@@ -29,7 +29,7 @@ function serve() {
   return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-async function check(engine, url) {
+async function check(engine, url, taken) {
   const failures = [];
   let browser;
   const expect = (ok, what) => { if (!ok) failures.push(`${engine}: ${what}`); };
@@ -37,7 +37,8 @@ async function check(engine, url) {
     const context = await browser.newContext({ ...DESKTOP, colorScheme: "light", ...options });
     context.setDefaultTimeout(LIMIT);
     const page = await context.newPage();
-    page.on("pageerror", (e) => failures.push(`${engine}: ${name}: page error: ${e.message}`));
+    // leaving a page before its cross-fade ends is not a fault, though Chromium reports it as one
+    page.on("pageerror", (e) => { if (!/^Transition was (skipped|aborted)\b/.test(e.message)) failures.push(`${engine}: ${name}: page error: ${e.message}`); });
     if (fontDelay) await page.route("**/*.woff2", async (route) => { await new Promise((r) => setTimeout(r, fontDelay)); await route.continue(); });
     await page.goto(url + name);
     return page;
@@ -292,8 +293,45 @@ async function check(engine, url) {
         const stuck = () => [...document.querySelectorAll("main pre")].filter((e) => e.scrollWidth > e.clientWidth
           ? e.tabIndex !== 0 || !e.getAttribute("aria-label") : e.hasAttribute("tabindex")).length;
         await until(page, `(${stuck})() === 0`, `${name}: at ${size.viewport.width} px, code that scrolls cannot be reached by keyboard, or code that does not scroll takes a Tab stop`);
+        const idle = () => [...document.querySelectorAll(".table-scroll")].filter((e) => (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight) !== (e.tabIndex === 0)).length;
+        await until(page, `(${idle})() === 0`, `${name}: at ${size.viewport.width} px, a table that scrolls cannot be reached by keyboard, or one that does not scroll takes a Tab stop`);
         expect(await page.evaluate(() => document.querySelectorAll("main th:not([scope])").length) === 0, `${name}: table headers without a scope`);
         await page.context().close();
+      }
+    }),
+    ...each("page tabs", PAGES, async (name) => {   // one tidy row at every width, with the open page's tab in view
+      const page = await open(name);
+      for (const width of [1280, 1024, 800, 375, 320]) {
+        await page.setViewportSize({ width, height: 800 });
+        const row = () => {
+          const nav = document.querySelector(".cases"), box = nav.getBoundingClientRect(), tabs = [...nav.children];
+          const lines = (e) => e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight);
+          const here = nav.querySelector("[aria-current]").getBoundingClientRect();
+          return { rows: new Set(tabs.map((a) => Math.round(a.getBoundingClientRect().top))).size,
+            wraps: tabs.flatMap((a) => [...a.querySelectorAll("b, a > span")]).some((e) => lines(e) > 1.5),
+            seen: here.left >= box.left - 1 && here.right <= box.right + 1, fits: nav.scrollWidth <= nav.clientWidth,
+            up: getComputedStyle(nav).overflowY !== "visible" && nav.scrollHeight > nav.clientHeight, over: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+        };
+        const what = `${name} at ${width} px: the page tabs`;
+        await until(page, `(${row})().seen`, `${what} hide the open page's`);
+        const r = await page.evaluate(row);
+        expect(r.rows === 1 && !r.wraps, `${what} are not one row of single lines`);
+        expect(!r.over && !r.up, `${what} make something scroll that should not`);
+        if (width >= 1024) expect(r.fits, `${what} do not all fit`);
+        await page.locator(".cases a").first().focus();
+        const whole = () => {
+          const a = document.activeElement.getBoundingClientRect(), nav = document.activeElement.closest(".cases"), box = nav?.getBoundingClientRect();
+          return !!nav && a.left >= box.left + (nav.scrollLeft > 1 ? 28 : -1) && a.right <= box.right - (nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1 ? 28 : -1);
+        };
+        for (let i = 1; i < 5; i++) {
+          await page.keyboard.press(engine === "webkit" ? "Alt+Tab" : "Tab");
+          await until(page, `(${whole})()`, `${what} leave one cut off or faded when it is reached by keyboard`);
+        }
+        await page.locator(name === "performance.html" ? ".cases a >> nth=0" : ".cases a >> nth=4").focus();   // the end furthest from the open page's
+        await page.setViewportSize({ width: width - 10, height: 800 });
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        await until(page, `(${whole})()`, `${what} lose the one in use when the window is resized`);
+        await page.evaluate(() => document.activeElement.blur());   // the next width starts from the open page's
       }
     }),
     async calm() {   // reduced motion: the same controls, with nothing moving
@@ -330,12 +368,12 @@ async function check(engine, url) {
     },
   };
   browser = await playwright[engine].launch();
-  // a few at a time: all at once, page loads crowd each other past the limit
-  const queue = Object.entries(tasks);
-  const work = async () => {
-    for (let next; (next = queue.shift());) await next[1]().catch((e) => failures.push(`${engine}: ${next[0]}: ${e.message.split("\n")[0]}`));
-  };
-  await Promise.all([work(), work(), work(), work()]);
+  for (const [name, task] of Object.entries(tasks)) {
+    if (taken.has(name)) continue;
+    taken.add(name);
+    await task().catch((e) => failures.push(`${engine}: ${name}: ${e.message.split("\n")[0]}`));
+    for (const context of browser.contexts()) await context.close();
+  }
   await browser.close();
   return failures;
 }
@@ -343,7 +381,9 @@ async function check(engine, url) {
 (async () => {
   const engines = process.argv.length > 2 ? process.argv.slice(2) : ["chromium", "firefox", "webkit"];
   const server = await serve(), url = `http://127.0.0.1:${server.address().port}/`;
-  const failures = (await Promise.all(engines.map((e) => check(e, url)))).flat();
+  // four workers an engine share its tasks: all at once, page loads crowd each other past the limit. Each
+  // has a browser of its own, as pages in one Firefox compete for the keyboard's focus
+  const failures = (await Promise.all(engines.flatMap((e) => { const taken = new Set(); return [1, 2, 3, 4].map(() => check(e, url, taken)); }))).flat();
   server.close();
   console.log(failures.length ? `${failures.length} failed:\n  ${failures.join("\n  ")}` : `every control works in ${engines.join(", ")}`);
   process.exit(failures.length ? 1 : 0);

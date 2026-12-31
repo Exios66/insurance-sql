@@ -196,6 +196,7 @@ The pages keep the ledger look and move the way the portfolio does: the same eas
 | Theme button | Light or dark, shared with the portfolio | The sun sets and the moon rises on one arc, while the colour tokens cross-fade, chart marks included |
 | Quick menu | Appears once the header is behind the reader: top, search, next page, console, code, portfolio | Items settle one after another along a short curve from the button; three ruled lines fold into a cross |
 | Enlarge a chart | The full desktop drawing, scaled up; a phone pans across it | A hint of a genie: the sheet fades in from a slight tilt towards its button, and leaves the same way |
+| Page tabs | One row at every width. Below 900 px it scrolls sideways, starts at the open page, and fades at an edge with more beyond it | The strip is placed at once; nothing moves on arrival |
 | Reading a chart | Hover or tap a mark, or focus the chart: each is one Tab stop, stepped by the arrow keys, Page Up and Down, Home and End, and a screen reader hears the tooltip's words | The focus ring sits on the mark being read; nothing animates |
 | Run, Copy, choosing a book | | A short label or figure turns into the next one, and the button's icon swaps; the SQL's edge stays lit while DuckDB works |
 
